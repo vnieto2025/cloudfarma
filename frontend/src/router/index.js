@@ -8,17 +8,40 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/ingresar', name: 'ingresar', component: () => import('@/views/IngresarView.vue'), meta: { publica: true } },
+    { path: '/clave', name: 'clave', component: () => import('@/views/ClaveView.vue'), meta: { publica: true, abierta: true } },
+    { path: '/registro', name: 'registro', component: () => import('@/views/RegistroView.vue'), meta: { publica: true } },
+    { path: '/registro/verificar', name: 'registro-verificar', component: () => import('@/views/RegistroView.vue'), meta: { publica: true, abierta: true } },
     {
       path: '/',
       component: AppLayout,
       children: [
         { path: '', name: 'tablero', component: () => import('@/views/TableroView.vue'), meta: { permisos: ['tablero.ver'] } },
         { path: 'inicio', name: 'inicio', component: () => import('@/views/InicioView.vue') },
+        { path: 'cuenta', name: 'cuenta', component: () => import('@/views/CuentaView.vue') },
+        {
+          path: 'configuracion',
+          component: () => import('@/views/ConfiguracionView.vue'),
+          meta: { permisos: ['config.empresa', 'config.usuarios', 'config.terminales'] },
+          children: [
+            { path: '', name: 'configuracion', redirect: () => primeraPestana(useAuthStore()) },
+            { path: 'empresa', name: 'config-empresa', component: () => import('@/views/config/ConfigEmpresa.vue'), meta: { permisos: ['config.empresa'] } },
+            { path: 'sedes', name: 'config-sedes', component: () => import('@/views/config/ConfigSedes.vue'), meta: { permisos: ['config.empresa'] } },
+            { path: 'terminales', name: 'config-terminales', component: () => import('@/views/config/ConfigTerminales.vue'), meta: { permisos: ['config.terminales'] } },
+            { path: 'usuarios', name: 'config-usuarios', component: () => import('@/views/config/ConfigUsuarios.vue'), meta: { permisos: ['config.usuarios'] } },
+          ],
+        },
+        { path: 'auditoria', name: 'auditoria', component: () => import('@/views/AuditoriaView.vue'), meta: { permisos: ['auditoria.ver'] } },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
+
+function primeraPestana(auth) {
+  if (auth.can('config.usuarios')) return { name: 'config-usuarios' }
+  if (auth.can('config.empresa')) return { name: 'config-empresa' }
+  return { name: 'config-terminales' }
+}
 
 // Primera pantalla del menú que el usuario puede abrir; si no hay ninguna, la de bienvenida
 export function primeraPantalla(auth) {
@@ -33,7 +56,7 @@ router.beforeEach(async (to) => {
   const auth = useAuthStore()
   await auth.iniciar()
   if (to.meta.publica) {
-    return to.name === 'ingresar' && auth.autenticado ? primeraPantalla(auth) : true
+    return !to.meta.abierta && auth.autenticado ? primeraPantalla(auth) : true
   }
   if (!auth.autenticado) {
     return { name: 'ingresar', query: to.fullPath !== '/' ? { r: to.fullPath } : {} }

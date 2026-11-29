@@ -14,10 +14,19 @@ from Models.usuario_rol_model import UsuarioRolModel
 from Models.rol_permiso_model import RolPermisoModel
 from Models.usuario_sede_model import UsuarioSedeModel
 from Models.sede_model import SedeModel
-from Utils.tools import como_uuid
+from Models.terminal_model import TerminalModel
+from Utils.tools import como_uuid, now
+from datetime import timedelta
 
 # Respuesta para la interfaz cuando la acción pide autorización del supervisor (F1-02 §4.3)
 REQUIERE_SUPERVISOR = "REQUIERE_SUPERVISOR"
+TERMINAL_HORAS = 12
+
+
+def exigir_terminal(ctx: dict):
+    """ Operaciones de caja (abrir turno, vender, cobrar): sesión con terminal verificada (RN-PLA-02) """
+    if not ctx.get("terminal_verificada"):
+        raise prohibido("terminal_no_verificada", "Esta operación solo se hace desde una terminal autorizada.")
 
 
 def sesion_invalida(mensaje="La sesión ya no es válida. Ingresa de nuevo."):
@@ -104,6 +113,11 @@ def cargar_contexto(token_data: dict, ip: str = None, agente: str = None) -> dic
         if ctx["empresa"]["estado"] == "cancelada":
             raise sesion_invalida("La cuenta de la empresa está cancelada.")
         ctx.update({"ip": ip, "agente": agente})
+        # RN-PLA-02: la caja exige terminal activa verificada en las últimas 12 horas
+        terminal = db.get(TerminalModel, sesion.terminal_id) if sesion.terminal_id else None
+        ctx["terminal_verificada"] = bool(terminal and terminal.estado == "activa" and sesion.terminal_verificada_en
+                                          and sesion.terminal_verificada_en > now() - timedelta(hours=TERMINAL_HORAS))
+        ctx["terminal"] = {"id": terminal.id, "nombre": terminal.nombre, "caja_id": terminal.caja_id} if ctx["terminal_verificada"] else None
         return ctx
     finally:
         db.close()

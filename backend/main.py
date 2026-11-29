@@ -6,6 +6,15 @@ import Models  # noqa: F401 (registra todas las tablas; el esquema lo crean las 
 from Middleware.get_json import JSONMiddleware
 from Config.db import engine
 from Router.Auth import auth_router
+from Router.Registro import registro_router
+from Router.Usuario import usuario_router
+from Router.Rol import rol_router
+from Router.Sesion import sesion_router
+from Router.Auditoria import auditoria_router
+from Router.Empresa import empresa_router
+from Router.Sede import sede_router
+from Router.Terminal import terminal_router
+from Router.Autorizacion import autorizacion_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -29,6 +38,15 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(registro_router)
+app.include_router(usuario_router)
+app.include_router(rol_router)
+app.include_router(sesion_router)
+app.include_router(auditoria_router)
+app.include_router(empresa_router)
+app.include_router(sede_router)
+app.include_router(terminal_router)
+app.include_router(autorizacion_router)
 
 
 # Para Docker y los monitores: responde si la aplicación llega a la base de datos

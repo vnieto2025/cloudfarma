@@ -15,12 +15,19 @@ export class ApiError extends Error {
 let getToken = () => null
 let renovar = async () => false
 let onSesionPerdida = () => {}
+let pedirAutorizacion = null
 
 // El store de sesión registra aquí cómo leer el token, cómo renovarlo y qué hacer si la sesión se pierde
 export function configureApi(opciones) {
   getToken = opciones.getToken
   renovar = opciones.renovar
   onSesionPerdida = opciones.onSesionPerdida
+}
+
+// La ventana del supervisor (SupervisorDialog) se registra aquí: recibe { permiso, entidad, entidadId }
+// y devuelve el token de autorización, o null si el usuario cancela
+export function configurarSupervisor(funcion) {
+  pedirAutorizacion = funcion
 }
 
 export async function enviar(path, body = {}, headersExtra = {}) {
@@ -47,7 +54,7 @@ function revisar(response, json) {
   }
 }
 
-export async function post(path, body = {}, headersExtra = {}) {
+async function postUnaVez(path, body, headersExtra) {
   let response = await enviar(path, body, headersExtra)
   // El token de acceso dura 10 minutos: se renueva una vez con la cookie y se repite la petición
   if (response.status === 401 && getToken() && (await renovar())) {
@@ -59,7 +66,19 @@ export async function post(path, body = {}, headersExtra = {}) {
   return json
 }
 
+// opciones.entidad / opciones.entidadId: a qué registro aplica una acción que puede pedir supervisor (F1-02 §5)
+export async function post(path, body = {}, opciones = {}) {
+  try {
+    return await postUnaVez(path, body, opciones.headers || {})
+  } catch (error) {
+    if (error.codigo !== 'REQUIERE_SUPERVISOR' || !pedirAutorizacion) throw error
+    const autorizacion = await pedirAutorizacion({ permiso: error.extra?.permiso, entidad: opciones.entidad, entidadId: opciones.entidadId })
+    if (!autorizacion) throw new ApiError('La acción quedó sin autorizar.', 403, null, 'CANCELADA')
+    return postUnaVez(path, body, { ...(opciones.headers || {}), 'X-Autorizacion': autorizacion })
+  }
+}
+
 // Atajo: solo los datos de la respuesta
-export async function postData(path, body = {}, headersExtra = {}) {
-  return (await post(path, body, headersExtra)).data
+export async function postData(path, body = {}, opciones = {}) {
+  return (await post(path, body, opciones)).data
 }

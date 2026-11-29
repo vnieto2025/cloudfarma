@@ -59,23 +59,51 @@ def problema_clave(clave: str):
     return None
 
 
+RETO_MINUTOS = 10
+
+
+def _firmar(payload: dict) -> str:
+    return encode(payload=payload, key=os.getenv("MY_SECRET_KEY"), algorithm="HS256")
+
+
 def crear_acceso(usuario_id, empresa_id, sesion_id) -> str:
-    payload = {
+    return _firmar({
+        "tipo": "acceso",
         "usuario_id": str(usuario_id),
         "empresa_id": str(empresa_id),
         "sesion_id": str(sesion_id),
         "exp": now() + timedelta(minutes=ACCESO_MINUTOS),
-    }
-    return encode(payload=payload, key=os.getenv("MY_SECRET_KEY"), algorithm="HS256")
+    })
+
+
+def crear_reto(usuario_id, empresa_id) -> str:
+    """ Clave ya verificada, falta el segundo paso (código TOTP o configurarlo). No sirve como acceso """
+    return _firmar({
+        "tipo": "reto",
+        "usuario_id": str(usuario_id),
+        "empresa_id": str(empresa_id),
+        "exp": now() + timedelta(minutes=RETO_MINUTOS),
+    })
+
+
+def _leer(token: str, tipo: str, vencido: str) -> dict:
+    try:
+        datos = decode(token or "", key=os.getenv("MY_SECRET_KEY"), algorithms=["HS256"])
+    except ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail={"codigo": "token_vencido", "mensaje": vencido})
+    except Exception:
+        raise HTTPException(status_code=401, detail={"codigo": "token_invalido", "mensaje": "Ingresa de nuevo."})
+    if datos.get("tipo") != tipo:
+        raise HTTPException(status_code=401, detail={"codigo": "token_invalido", "mensaje": "Ingresa de nuevo."})
+    return datos
 
 
 def validar_acceso(token: str) -> dict:
-    try:
-        return decode(token, key=os.getenv("MY_SECRET_KEY"), algorithms=["HS256"])
-    except ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail={"codigo": "token_vencido", "mensaje": "La sesión venció."})
-    except Exception:
-        raise HTTPException(status_code=401, detail={"codigo": "token_invalido", "mensaje": "Ingresa de nuevo."})
+    return _leer(token, "acceso", "La sesión venció.")
+
+
+def validar_reto(token: str) -> dict:
+    return _leer(token, "reto", "Pasó mucho tiempo. Ingresa de nuevo.")
 
 
 def sha256(valor: str) -> str:
@@ -89,6 +117,19 @@ def iguales(a: str, b: str) -> bool:
 def nuevo_secreto() -> str:
     """ 256 bits aleatorios en texto seguro para URL """
     return secrets.token_urlsafe(32)
+
+
+def token_compuesto(empresa_id, registro_id, secreto) -> str:
+    """ empresa.registro.secreto: la empresa permite abrir la consulta con RLS; sin el secreto no sirve """
+    return f"{empresa_id}.{registro_id}.{secreto}"
+
+
+def leer_token_compuesto(valor: str):
+    from Utils.tools import como_uuid
+    partes = (valor or "").split(".")
+    if len(partes) != 3 or not como_uuid(partes[0]) or not como_uuid(partes[1]) or not partes[2]:
+        return None
+    return como_uuid(partes[0]), como_uuid(partes[1]), partes[2]
 
 
 def valor_cookie_refresh(empresa_id, sesion_id, secreto) -> str:

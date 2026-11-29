@@ -44,10 +44,57 @@ def post(client, path, body=None, token=None, **kwargs):
     return client.post(path, json=body or {}, headers=headers, **kwargs)
 
 
+# Secretos TOTP que las pruebas configuran, por correo
+SECRETOS = {}
+
+
+def codigo_totp(correo):
+    """ Código vigente. Se olvida el último paso usado: las pruebas ingresan varias veces en el mismo medio minuto """
+    from Config.db import admin_engine
+    from Utils import totp
+    with admin_engine.begin() as conexion:
+        conexion.execute(text("UPDATE usuario SET mfa_ultimo_paso = NULL WHERE correo = :c"), {"c": correo})
+    return totp.codigo(SECRETOS[correo], totp.paso_actual())
+
+
+def segundo_paso(client, correo, data):
+    """ Completa el 2FA: lo configura la primera vez (administradores) o escribe el código """
+    if data.get("paso") == "configurar_2fa":
+        preparado = post(client, "/auth/2fa/preparar_ingreso", {"reto": data["reto"]}).json()["data"]
+        SECRETOS[correo] = preparado["secreto"]
+        r = post(client, "/auth/2fa/activar_ingreso", {"reto": data["reto"], "codigo": codigo_totp(correo)})
+        assert r.status_code == 200, r.text
+        return r.json()["data"]
+    if data.get("paso") == "2fa":
+        r = post(client, "/auth/2fa", {"reto": data["reto"], "codigo": codigo_totp(correo)})
+        assert r.status_code == 200, r.text
+        return r.json()["data"]
+    return data
+
+
 def ingresar(client, correo, clave=DEMO_CLAVE, empresa_id=None):
     r = post(client, "/auth/ingresar", {"correo": correo, "clave": clave, **({"empresa_id": empresa_id} if empresa_id else {})})
     assert r.status_code == 200, r.text
-    return r.json()["data"]
+    return segundo_paso(client, correo, r.json()["data"])
+
+
+def token_de(client, correo, **kwargs):
+    return ingresar(client, correo, **kwargs)["token"]
+
+
+@pytest.fixture
+def correos(monkeypatch):
+    """ Captura los correos enviados en vez de escribirlos en la bandeja de desarrollo """
+    from Utils import correo
+    enviados = []
+    monkeypatch.setattr(correo, "enviar", lambda para, asunto, texto: enviados.append({"para": para, "asunto": asunto, "texto": texto}))
+    return enviados
+
+
+def enlace_en(texto: str) -> str:
+    """ Token del enlace (?t=...) dentro del texto de un correo """
+    import re
+    return re.search(r"[?&]t=([^\s]+)", texto).group(1)
 
 
 def empresa_de(correo):

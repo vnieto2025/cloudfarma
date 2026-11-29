@@ -63,6 +63,7 @@ def rol_aplicacion(engine, usuario, clave):
         conn.execute(text(f'REVOKE UPDATE, DELETE ON auditoria, parametro FROM "{usuario}"'))
         conn.execute(text(f'REVOKE ALL ON alembic_version FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION ingreso_empresas(citext) TO "{usuario}"'))
+        conn.execute(text(f'GRANT EXECUTE ON FUNCTION nit_registrado(text) TO "{usuario}"'))
 
 
 def catalogo(engine):
@@ -89,19 +90,19 @@ DEMO = [
         "empresa": {"nit": "900123456", "dv": 8, "razon_social": "Droguería La Salud S.A.S.", "nombre_comercial": "Droguería La Salud"},
         "sede": "Sede Centro",
         "usuarios": [
-            ("Paula Gómez", "admin@lasalud.demo", "administrador", False),
-            ("Laura Ríos", "regente@lasalud.demo", "regente", False),
-            ("Andrés Pérez", "cajero@lasalud.demo", "cajero", False),
-            ("Jorge Mesa", "bodega@lasalud.demo", "bodega", False),
-            ("Contadora Demo", "contador@demo.co", "contador", True),
+            ("Paula Gómez", "admin@lasalud.demo", "administrador", False, "Dueña"),
+            ("Laura Ríos", "regente@lasalud.demo", "regente", False, "Regente de farmacia"),
+            ("Andrés Pérez", "cajero@lasalud.demo", "cajero", False, "Cajero"),
+            ("Jorge Mesa", "bodega@lasalud.demo", "bodega", False, "Auxiliar de bodega"),
+            ("Contadora Demo", "contador@demo.co", "contador", True, "Contadora externa"),
         ],
     },
     {
         "empresa": {"nit": "901765432", "dv": 1, "razon_social": "Droguería San Jorge S.A.S.", "nombre_comercial": "Droguería San Jorge"},
         "sede": "Sede Principal",
         "usuarios": [
-            ("Marta Díaz", "admin@sanjorge.demo", "administrador", False),
-            ("Contadora Demo", "contador@demo.co", "contador", True),
+            ("Marta Díaz", "admin@sanjorge.demo", "administrador", False, "Dueña"),
+            ("Contadora Demo", "contador@demo.co", "contador", True, "Contadora externa"),
         ],
     },
 ]
@@ -119,10 +120,10 @@ def demo():
                 print("ya existe", empresa["nombre_comercial"])
                 continue
             creada = crear_empresa(db, empresa, definicion["sede"])
-            for nombre, correo, plantilla, solo_lectura in definicion["usuarios"]:
+            for nombre, correo, plantilla, solo_lectura, cargo in definicion["usuarios"]:
                 usuario = UsuarioModel({"id": nuevo_id(), "empresa_id": creada["empresa_id"], "nombre": nombre, "correo": correo,
                                         "hash_clave": hash_clave(DEMO_CLAVE), "debe_cambiar_clave": False,
-                                        "es_solo_lectura": solo_lectura})
+                                        "es_solo_lectura": solo_lectura, "cargo": cargo})
                 db.add(usuario)
                 db.flush()
                 db.add(UsuarioRolModel({"empresa_id": creada["empresa_id"], "usuario_id": usuario.id, "rol_id": creada["roles"][plantilla]}))

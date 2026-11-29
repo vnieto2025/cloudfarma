@@ -60,7 +60,7 @@ async function salir() {
 
       <div class="pie">
         <div class="cuenta">
-          <span class="nombre">{{ auth.usuario?.nombre }}</span>
+          <RouterLink :to="{ name: 'cuenta' }" class="nombre" title="Mi cuenta">{{ auth.usuario?.nombre }}</RouterLink>
           <button class="salir" type="button" @click="salir">Salir</button>
         </div>
         <a class="soporte" :href="soporte" target="_blank" rel="noopener">
@@ -84,6 +84,8 @@ async function salir() {
   display: grid;
   grid-template-columns: var(--menu-ancho) minmax(0, 1fr);
   min-height: 100vh;
+  /* La columna del menú es oscura de arriba abajo aunque la página sea más alta que la ventana */
+  background: linear-gradient(to right, var(--marca-oscuro) var(--menu-ancho), transparent var(--menu-ancho));
 }
 
 svg {
@@ -200,6 +202,7 @@ svg {
 
 .nombre {
   overflow: hidden;
+  text-decoration: none;
   color: var(--texto-apagado-oscuro);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -241,6 +244,7 @@ svg {
 @media (max-width: 900px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
+    background: none;
   }
 
   .barra-movil {

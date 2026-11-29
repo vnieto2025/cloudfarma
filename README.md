@@ -32,11 +32,15 @@ pnpm dev                            # http://localhost:5173 (la API va por /api)
 ```
 
 Usuarios de ejemplo (clave `farmacia2026`): `admin@lasalud.demo`, `regente@lasalud.demo`, `cajero@lasalud.demo`,
-`bodega@lasalud.demo`, `admin@sanjorge.demo` y `contador@demo.co` (en las dos droguerías).
+`bodega@lasalud.demo`, `admin@sanjorge.demo` y `contador@demo.co` (en las dos droguerías). Los administradores deben
+activar la verificación en dos pasos en su primer ingreso (Google Authenticator, Microsoft Authenticator o Authy).
+
+Sin `SMTP_HOST` en `.env`, los correos (enlaces para definir o recuperar la clave, confirmación del registro) no se
+envían: quedan en `backend/correos_dev.jsonl`.
 
 ## Pruebas
 
 ```bash
 cd backend && env/Scripts/python -m pytest tests -q     # usa la base DB_NAME_TEST, que se recrea en cada corrida
-cd e2e && python ingreso.py                              # con backend y frontend corriendo
+cd e2e && python correr_todo.py                          # recrea la base cloudfarma_e2e y levanta todo solo
 ```

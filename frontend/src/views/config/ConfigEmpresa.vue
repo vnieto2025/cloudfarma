@@ -1,0 +1,193 @@
+<script setup>
+import { onMounted, ref } from 'vue'
+import { postData } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
+import { useAction } from '@/composables/useAction'
+import { formatMoney } from '@/utils/format'
+import AppModal from '@/components/AppModal.vue'
+
+// Configuración → Empresa (F1-02 §8 y §9): datos fiscales y parámetros. Un parámetro no se sobrescribe:
+// cada cambio es una vigencia nueva desde hoy o desde una fecha futura (RN-PLA-03)
+const auth = useAuthStore()
+const { busy, attempt, quiet } = useAction()
+
+const empresa = ref(null)
+const parametros = ref([])
+const datos = ref(null)
+const editar = ref(null)
+
+const PLANTILLAS = { administrador: 'Administrador', regente: 'Regente', cajero: 'Cajero', bodega: 'Bodega', contador: 'Contador' }
+
+async function load() {
+  const r = await quiet(() => postData('/empresa/get'))
+  if (!r) return
+  empresa.value = r.empresa
+  parametros.value = r.parametros
+  datos.value = { razon_social: r.empresa.razon_social, nombre_comercial: r.empresa.nombre_comercial }
+}
+
+function texto(p) {
+  const v = p.valor
+  if (v == null) return '—'
+  switch (p.clave) {
+    case 'semaforo_vencimiento': return `Rojo ≤ ${v.rojo_dias} días · ámbar ≤ ${v.ambar_dias} días`
+    case 'alerta_vencimiento_dias': return `${v.valor} días antes`
+    case 'descuento_manual_umbral_pct': return `${v.valor} %`
+    case 'precio_cantidades_mixtas': return v.modo === 'optimizar' ? 'El mejor precio para el cliente' : 'Precio por unidad'
+    case 'denominaciones': return v.map((d) => formatMoney(d)).join(' · ')
+    case 'ubicaciones_activas': return v.valor ? 'Sí' : 'No (todo en General)'
+    case '2fa_obligatorio_roles': return v.map((r) => PLANTILLAS[r] || r).join(', ')
+    default: return JSON.stringify(v)
+  }
+}
+
+async function guardarDatos() {
+  const r = await attempt(() => postData('/empresa/update', datos.value), { success: 'Datos de la empresa actualizados.' })
+  if (r !== undefined) {
+    await Promise.all([load(), auth.recargar()])
+  }
+}
+
+function abrir(p) {
+  const v = p.valor
+  editar.value = {
+    clave: p.clave, nombre: p.nombre, vigente_desde: '',
+    valor: p.clave === 'denominaciones' ? v.join(', ') : p.clave === '2fa_obligatorio_roles' ? [...v] : { ...v },
+  }
+}
+
+async function guardarParametro() {
+  const { clave, valor, vigente_desde: desde } = editar.value
+  let enviar = valor
+  if (clave === 'denominaciones') enviar = String(valor).split(/[,\s]+/).filter(Boolean).map((d) => Number(d.replace(/\D/g, '')))
+  if (['alerta_vencimiento_dias', 'descuento_manual_umbral_pct'].includes(clave)) enviar = { valor: Number(valor.valor) }
+  if (clave === 'semaforo_vencimiento') enviar = { rojo_dias: Number(valor.rojo_dias), ambar_dias: Number(valor.ambar_dias) }
+  const r = await attempt(() => postData('/empresa/guardar_parametro', { clave, valor: enviar, vigente_desde: desde || null }),
+    { success: 'Parámetro guardado.' })
+  if (r === undefined) return
+  editar.value = null
+  await load()
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div v-if="empresa" class="dos-tercios">
+    <section class="tarjeta" aria-labelledby="t-param">
+      <h2 id="t-param">Parámetros</h2>
+      <p class="muted">Cada cambio queda con su fecha de vigencia; el historial no se borra.</p>
+      <ul class="lista-datos">
+        <li v-for="p in parametros" :key="p.clave">
+          <span>{{ p.nombre }}</span>
+          <span class="valor">
+            <strong>{{ texto(p) }}</strong>
+            <small v-if="p.programado" class="badge azul">Cambia el {{ p.programado.vigente_desde }}</small>
+            <button class="btn btn-secundario btn-sm" type="button" :aria-label="`Cambiar ${p.nombre}`" @click="abrir(p)">Cambiar</button>
+          </span>
+        </li>
+      </ul>
+    </section>
+
+    <aside class="tarjeta" aria-labelledby="t-empresa">
+      <h2 id="t-empresa">Datos de la empresa</h2>
+      <ul class="lista-datos">
+        <li><span>NIT</span><strong>{{ empresa.nit }}-{{ empresa.dv }}</strong></li>
+        <li><span>Plan</span><strong>{{ empresa.plan }}</strong></li>
+        <li><span>Estado</span><span class="badge" :class="empresa.estado === 'activa' ? 'verde' : 'ambar'">
+          {{ empresa.estado === 'prueba' ? `En prueba hasta ${empresa.prueba_hasta}` : empresa.estado }}</span></li>
+      </ul>
+      <form class="datos" @submit.prevent="guardarDatos">
+        <div class="field">
+          <label for="e-razon">Razón social</label>
+          <input id="e-razon" v-model="datos.razon_social" class="input" required maxlength="150">
+        </div>
+        <div class="field">
+          <label for="e-comercial">Nombre comercial</label>
+          <input id="e-comercial" v-model="datos.nombre_comercial" class="input" required maxlength="80">
+        </div>
+        <div class="form-actions">
+          <button class="btn" type="submit" :disabled="busy">Guardar datos</button>
+        </div>
+      </form>
+    </aside>
+
+    <AppModal :open="!!editar" :title="editar?.nombre || ''" width="30rem" @close="editar = null">
+      <form v-if="editar" @submit.prevent="guardarParametro">
+        <div class="form-grid">
+          <template v-if="editar.clave === 'semaforo_vencimiento'">
+            <div class="field"><label for="p-rojo">Rojo: faltan hasta (días)</label>
+              <input id="p-rojo" v-model="editar.valor.rojo_dias" class="input" type="number" min="1" required></div>
+            <div class="field"><label for="p-ambar">Ámbar: faltan hasta (días)</label>
+              <input id="p-ambar" v-model="editar.valor.ambar_dias" class="input" type="number" min="2" required></div>
+          </template>
+          <div v-else-if="['alerta_vencimiento_dias', 'descuento_manual_umbral_pct'].includes(editar.clave)" class="field">
+            <label for="p-valor">{{ editar.clave === 'alerta_vencimiento_dias' ? 'Días antes del vencimiento' : 'Porcentaje' }}</label>
+            <input id="p-valor" v-model="editar.valor.valor" class="input" type="number" min="0" required>
+          </div>
+          <div v-else-if="editar.clave === 'precio_cantidades_mixtas'" class="field">
+            <label for="p-modo">Cuando se venden cantidades mixtas</label>
+            <select id="p-modo" v-model="editar.valor.modo" class="input">
+              <option value="optimizar">El mejor precio para el cliente</option>
+              <option value="unidad">Precio por unidad</option>
+            </select>
+          </div>
+          <div v-else-if="editar.clave === 'denominaciones'" class="field">
+            <label for="p-denom">Denominaciones (separadas por coma)</label>
+            <input id="p-denom" v-model="editar.valor" class="input" required>
+          </div>
+          <label v-else-if="editar.clave === 'ubicaciones_activas'" class="check">
+            <input v-model="editar.valor.valor" type="checkbox"> Usar ubicaciones (estantes, vitrinas, neveras)
+          </label>
+          <fieldset v-else-if="editar.clave === '2fa_obligatorio_roles'" class="roles">
+            <legend>Roles que deben usar verificación en dos pasos</legend>
+            <label v-for="(nombre, plantilla) in PLANTILLAS" :key="plantilla" class="check">
+              <input v-model="editar.valor" type="checkbox" :value="plantilla" :disabled="plantilla === 'administrador'"> {{ nombre }}
+            </label>
+          </fieldset>
+          <div class="field">
+            <label for="p-desde">Vigente desde (vacío = hoy)</label>
+            <input id="p-desde" v-model="editar.vigente_desde" class="input" type="date">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-secundario" type="button" @click="editar = null">Cancelar</button>
+          <button class="btn" type="submit" :disabled="busy">Guardar</button>
+        </div>
+      </form>
+    </AppModal>
+  </div>
+</template>
+
+<style scoped>
+.valor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  text-align: right;
+}
+
+.datos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.roles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.roles legend {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+</style>

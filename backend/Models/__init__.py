@@ -15,3 +15,5 @@ from Models.autorizacion_supervisor_model import AutorizacionSupervisorModel  # 
 from Models.auditoria_model import AuditoriaModel  # noqa: F401
 from Models.parametro_model import ParametroModel  # noqa: F401
 from Models.idempotencia_model import IdempotenciaModel  # noqa: F401
+from Models.enlace_acceso_model import EnlaceAccesoModel  # noqa: F401
+from Models.registro_pendiente_model import RegistroPendienteModel  # noqa: F401

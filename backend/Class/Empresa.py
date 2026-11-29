@@ -1,0 +1,117 @@
+from datetime import date
+from Utils.tools import Tools, CustomException, clean_text, fecha_local, nuevo_id
+from Utils.catalogo import PARAMETROS_EMPRESA
+from Utils.parametros import vigente, invalidar
+from Models.rol_model import PLANTILLAS_ROL
+from Querys.base import Querys
+from Models.empresa_model import EmpresaModel
+from Models.parametro_model import ParametroModel
+
+NOMBRES_PARAMETRO = {
+    "semaforo_vencimiento": "Semáforo de vencimiento",
+    "alerta_vencimiento_dias": "Alerta de vencimiento",
+    "descuento_manual_umbral_pct": "Descuento manual sin supervisor hasta",
+    "precio_cantidades_mixtas": "Precio con cantidades mixtas",
+    "denominaciones": "Denominaciones de billetes y monedas",
+    "ubicaciones_activas": "Usar ubicaciones",
+    "2fa_obligatorio_roles": "Verificación en dos pasos obligatoria para",
+}
+
+
+def entero(valor, minimo, maximo, nombre):
+    if isinstance(valor, bool) or not isinstance(valor, int) or not minimo <= valor <= maximo:
+        raise CustomException(f"{nombre} debe ser un número entero entre {minimo} y {maximo}.")
+    return valor
+
+
+def validar_parametro(clave: str, valor):
+    """ Cada parámetro de empresa tiene su forma (F1-02 §8) """
+    if clave == "semaforo_vencimiento":
+        rojo = entero((valor or {}).get("rojo_dias"), 1, 365, "Los días en rojo")
+        ambar = entero((valor or {}).get("ambar_dias"), 1, 730, "Los días en ámbar")
+        if ambar <= rojo:
+            raise CustomException("Los días en ámbar deben ser más que los días en rojo.")
+        return {"rojo_dias": rojo, "ambar_dias": ambar}
+    if clave == "alerta_vencimiento_dias":
+        return {"valor": entero((valor or {}).get("valor"), 1, 730, "Los días de alerta")}
+    if clave == "descuento_manual_umbral_pct":
+        return {"valor": entero((valor or {}).get("valor"), 0, 100, "El umbral de descuento")}
+    if clave == "precio_cantidades_mixtas":
+        if (valor or {}).get("modo") not in ("optimizar", "unidad"):
+            raise CustomException("El modo de precio debe ser «optimizar» o «unidad».")
+        return {"modo": valor["modo"]}
+    if clave == "denominaciones":
+        if not isinstance(valor, list) or not valor:
+            raise CustomException("Indica al menos una denominación.")
+        valores = sorted({entero(v, 50, 1000000, "Cada denominación") for v in valor}, reverse=True)
+        return valores
+    if clave == "ubicaciones_activas":
+        if not isinstance((valor or {}).get("valor"), bool):
+            raise CustomException("Indica si se usan ubicaciones.")
+        return {"valor": valor["valor"]}
+    if clave == "2fa_obligatorio_roles":
+        if not isinstance(valor, list) or any(v not in PLANTILLAS_ROL for v in valor):
+            raise CustomException("Los roles no son válidos.")
+        if "administrador" not in valor:
+            raise CustomException("El administrador siempre debe usar verificación en dos pasos.")
+        return sorted(set(valor))
+    raise CustomException("Ese parámetro no existe.")
+
+
+class Empresa:
+    """ Datos de la empresa y parámetros con vigencia (F1-02 §8 y §9, Configuración → Empresa) """
+
+    def __init__(self, db, ctx: dict):
+        self.db = db
+        self.ctx = ctx
+        self.tools = Tools()
+        self.querys = Querys(db, ctx)
+
+    def get(self, data: dict):
+        empresa = self.db.get(EmpresaModel, self.ctx["empresa_id"])
+        parametros = []
+        for clave in PARAMETROS_EMPRESA:
+            fila = vigente(self.db, empresa.id, clave)
+            futura = self.db.query(ParametroModel).filter(ParametroModel.empresa_id == empresa.id, ParametroModel.clave == clave,
+                                                          ParametroModel.vigente_desde > fecha_local()).order_by(
+                ParametroModel.vigente_desde).first()
+            parametros.append({
+                "clave": clave, "nombre": NOMBRES_PARAMETRO[clave], "valor": fila.valor if fila else None,
+                "vigente_desde": fila.vigente_desde if fila else None,
+                "programado": {"valor": futura.valor, "vigente_desde": futura.vigente_desde} if futura else None,
+            })
+        return self.tools.output(200, "Datos de la empresa.", {
+            "empresa": {"id": empresa.id, "nit": empresa.nit, "dv": empresa.dv, "razon_social": empresa.razon_social,
+                        "nombre_comercial": empresa.nombre_comercial, "logo_url": empresa.logo_url, "plan": empresa.plan,
+                        "estado": empresa.estado, "prueba_hasta": empresa.prueba_hasta},
+            "parametros": parametros,
+        })
+
+    # El NIT no cambia (identifica a la empresa ante la DIAN); razón social y nombre comercial sí
+    def update(self, data: dict):
+        empresa = self.db.query(EmpresaModel).filter(EmpresaModel.id == self.ctx["empresa_id"]).with_for_update().first()
+        antes = {"razon_social": empresa.razon_social, "nombre_comercial": empresa.nombre_comercial}
+        empresa.razon_social = clean_text(data["razon_social"])
+        empresa.nombre_comercial = clean_text(data["nombre_comercial"])
+        despues = {"razon_social": empresa.razon_social, "nombre_comercial": empresa.nombre_comercial}
+        self.querys.audit("plataforma.empresa.editar", "empresa", empresa.id, antes=antes, despues=despues, commit=False)
+        self.db.commit()
+        return self.tools.output(200, "Datos de la empresa actualizados.")
+
+    # RN-PLA-03: no se modifica; se crea una vigencia nueva desde hoy o una fecha futura
+    def guardar_parametro(self, data: dict):
+        clave = data["clave"]
+        if clave not in PARAMETROS_EMPRESA:
+            raise CustomException("Ese parámetro no existe.")
+        valor = validar_parametro(clave, data.get("valor"))
+        desde = date.fromisoformat(data["vigente_desde"]) if data.get("vigente_desde") else fecha_local()
+        if desde < fecha_local():
+            raise CustomException("La vigencia no puede empezar en el pasado.")
+        anterior = vigente(self.db, self.ctx["empresa_id"], clave)
+        self.db.add(ParametroModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "clave": clave, "valor": valor,
+                                    "vigente_desde": desde}))
+        self.querys.audit("plataforma.parametro.crear", "parametro", None, antes={clave: anterior.valor if anterior else None},
+                          despues={clave: valor, "vigente_desde": desde.isoformat()}, commit=False)
+        self.db.commit()
+        invalidar(self.ctx["empresa_id"])
+        return self.tools.output(201, "Parámetro guardado." if desde == fecha_local() else f"Parámetro programado desde el {desde:%d/%m/%Y}.")

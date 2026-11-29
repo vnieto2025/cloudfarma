@@ -47,6 +47,10 @@ def test_cinco_intentos_bloquean_quince_minutos(client):
     # Ni con la clave correcta entra mientras dura el bloqueo
     correcta = post(client, "/auth/ingresar", {"correo": "bodega@lasalud.demo", "clave": "farmacia2026"})
     assert correcta.status_code == 401 and "Intenta de nuevo" in correcta.json()["message"]
+    from sqlalchemy import text
+    from Config.db import admin_engine
+    with admin_engine.begin() as c:  # lo libera para las demás pruebas
+        c.execute(text("UPDATE usuario SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE correo = 'bodega@lasalud.demo'"))
 
 
 def test_correo_en_dos_empresas_pide_elegir(client):

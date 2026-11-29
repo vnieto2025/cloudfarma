@@ -2,6 +2,26 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { configureApi, enviar, post } from '@/services/api'
 
+// Terminal emparejada en este navegador (F1-02 §6.2): su token se guarda aquí y se presenta al ingresar
+const LLAVE_TERMINAL = 'cf_terminal'
+
+export function terminalGuardada() {
+  try {
+    return JSON.parse(localStorage.getItem(LLAVE_TERMINAL) || 'null')
+  } catch {
+    return null
+  }
+}
+
+export function guardarTerminal(terminal) {
+  try {
+    if (terminal) localStorage.setItem(LLAVE_TERMINAL, JSON.stringify(terminal))
+    else localStorage.removeItem(LLAVE_TERMINAL)
+  } catch {
+    // Sin almacenamiento (modo privado): la terminal no queda emparejada en este navegador
+  }
+}
+
 // Sesión (F1-02 §3). El token de acceso vive solo en memoria; el refresh va en una cookie httpOnly que
 // JavaScript no puede leer. Al recargar la página, la sesión se recupera con /auth/refrescar.
 export const useAuthStore = defineStore('auth', () => {
@@ -49,12 +69,39 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // Devuelve { elegir_empresa } si el correo está en varias droguerías con la misma clave
+  // Respuesta de cualquier paso del ingreso: sesión abierta, elegir droguería o segundo paso (2FA).
+  // Devuelve null si ya hay sesión; si no, los datos del paso siguiente
+  async function recibir(data) {
+    if (data.token) {
+      aplicar(data)
+      await verificarTerminal()
+      return null
+    }
+    return data
+  }
+
   async function ingresar(correo, clave, empresaId = null) {
     const { data } = await post('/auth/ingresar', { correo, clave, ...(empresaId ? { empresa_id: empresaId } : {}) })
-    if (data.elegir_empresa) return data
-    aplicar(data)
-    return null
+    return recibir(data)
+  }
+
+  // Si este navegador es una terminal emparejada, la sesión queda con terminal verificada (RN-PLA-02)
+  async function verificarTerminal() {
+    const terminal = terminalGuardada()
+    if (!terminal) return
+    try {
+      await post('/terminal/verificar', { terminal_id: terminal.terminal_id, token: terminal.token })
+      const { data } = await post('/auth/yo')
+      usuario.value = data
+    } catch (error) {
+      // Revocada o de otra droguería: este navegador deja de ser terminal
+      if (error.status === 403 || error.status === 404) guardarTerminal(null)
+    }
+  }
+
+  async function recargar() {
+    const { data } = await post('/auth/yo')
+    usuario.value = data
   }
 
   async function salir() {
@@ -79,5 +126,5 @@ export const useAuthStore = defineStore('auth', () => {
     },
   })
 
-  return { token, usuario, listo, autenticado, permisos, iniciar, ingresar, salir, renovar, can }
+  return { token, usuario, listo, autenticado, permisos, iniciar, ingresar, recibir, recargar, salir, renovar, can, verificarTerminal }
 })
