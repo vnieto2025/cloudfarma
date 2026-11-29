@@ -157,6 +157,59 @@ def productos_demo(db, empresa_id, usuario_id):
             servicio.save(datos, commit=False)
 
 
+def inventario_demo(db, empresa_id, usuario_id):
+    """ Ubicaciones del boceto y existencias de ejemplo, con un lote vencido y otros por vencer (solo --demo) """
+    from datetime import timedelta
+    from Models.ubicacion_model import UbicacionModel
+    from Models.producto_model import ProductoModel
+    from Models.presentacion_model import PresentacionModel
+    from Models.ajuste_model import AjusteModel
+    from Utils.inventario import ServicioInventario
+    from Utils.catalogo import PLANTILLAS
+    from Utils.tools import fecha_local
+    sede_id = db.execute(text("SELECT id FROM sede WHERE empresa_id = :e ORDER BY nombre LIMIT 1"), {"e": empresa_id}).scalar()
+
+    def ubicacion(nombre, codigo, condicion="ambiente", prioridad=100, padre=None, descripcion=None, temps=None):
+        u = UbicacionModel({"id": nuevo_id(), "empresa_id": empresa_id, "sede_id": sede_id, "nombre": nombre, "codigo": codigo, "condicion": condicion,
+                            "vendible": condicion not in ("cuarentena", "devoluciones"), "prioridad_venta": prioridad, "padre_id": padre.id if padre else None,
+                            "descripcion": descripcion, "temp_min_c10": temps[0] if temps else None, "temp_max_c10": temps[1] if temps else None})
+        db.add(u)
+        db.flush()
+        return u
+    exhibicion = ubicacion("Exhibición", "CEN-EXH", prioridad=10)
+    vitrina1 = ubicacion("Vitrina A · nivel 1", "CEN-EXH-A-01", prioridad=10, padre=exhibicion, descripcion="Analgésicos")
+    vitrina2 = ubicacion("Vitrina A · nivel 2", "CEN-EXH-A-02", prioridad=10, padre=exhibicion, descripcion="Antiinflamatorios y antialérgicos")
+    gondola = ubicacion("Góndola B · nivel 1", "CEN-EXH-B-01", prioridad=10, padre=exhibicion, descripcion="Cuidado personal")
+    nevera = ubicacion("Nevera 1", "CEN-NEV-1", "refrigerado", 20, descripcion="Insulinas y vacunas", temps=(20, 80))
+    gabinete = ubicacion("Gabinete con llave", "CEN-CTRL", "control_especial", 30, descripcion="Medicamentos controlados")
+    bodega = db.query(UbicacionModel).filter(UbicacionModel.empresa_id == empresa_id, UbicacionModel.codigo == "CEN-BOD").first()
+    bodega.descripcion = "Estantes 01 a 06"
+
+    ctx = {"empresa_id": empresa_id, "usuario_id": usuario_id, "permisos": PLANTILLAS["administrador"]["permisos"]}
+    servicio = ServicioInventario(db, ctx)
+    ajuste = AjusteModel({"id": nuevo_id(), "empresa_id": empresa_id, "sede_id": sede_id, "tipo": "carga_inicial", "motivo_codigo": "carga_inicial",
+                          "observacion": "Inventario de ejemplo", "usuario_id": usuario_id})
+    db.add(ajuste)
+    db.flush()
+    hoy = fecha_local()
+    productos = {p.nombre: p for p in db.query(ProductoModel).filter(ProductoModel.empresa_id == empresa_id).all()}
+
+    def cargar(nombre, lote, dias, ubic, unidades, costo_caja):
+        p = productos[nombre]
+        factor = servicio.factor_mostrar(p)
+        servicio.registrar_entrada(p, servicio.lote(p, lote, hoy + timedelta(days=dias)), ubic, unidades, "carga_inicial", "ajuste", ajuste.id,
+                                   costo_milesimas=round(costo_caja * 1000 / factor))
+    cargar("Ibuprofeno 400 mg", "IB402", 200, vitrina2, 404, 8900)
+    cargar("Ibuprofeno 400 mg", "IB517", 520, bodega, 500, 8700)
+    cargar("Loratadina 10 mg", "L2309", 12, vitrina2, 18, 4100)
+    cargar("Loratadina 10 mg", "L1999", -2, vitrina1, 4, 4100)
+    cargar("Amoxicilina 500 mg", "AX774", 47, bodega, 100, 13100)
+    cargar("Insulina glargina 100 UI/mL", "IG220", 120, nevera, 2, 81000)
+    cargar("Clonazepam 2 mg", "CZ118", 300, gabinete, 42, 15200)
+    cargar("Vitamina C 1 g x 12", "VC015", 63, vitrina1, 24, 6300)
+    cargar("Protector solar FPS 50", "PS801", 700, gondola, 9, 26000)
+
+
 def demo():
     """ Dos droguerías de ejemplo. Se crean con el rol de la aplicación: prueba de punta a punta que RLS deja crear """
     db = SessionLocal()
@@ -180,6 +233,7 @@ def demo():
             if definicion["usuarios"][0][1] == "admin@lasalud.demo":
                 admin_id = db.execute(text("SELECT id FROM usuario WHERE correo = 'admin@lasalud.demo'")).scalar()
                 productos_demo(db, creada["empresa_id"], admin_id)
+                inventario_demo(db, creada["empresa_id"], admin_id)
             db.commit()
             print("creada", empresa["nombre_comercial"], "- clave de los usuarios:", DEMO_CLAVE)
     finally:

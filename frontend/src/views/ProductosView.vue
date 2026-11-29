@@ -37,6 +37,7 @@ const equivalentes = ref(null)
 const documento = ref(null)
 const inactivar = ref(null)
 const precios = ref(null)
+const existencias = ref(null)
 
 const puedeEditar = computed(() => auth.can('catalogo.editar'))
 
@@ -55,6 +56,8 @@ async function abrir(id) {
     if (ficha.value?.id !== r.id) pestana.value = 'general'
     ficha.value = r
     equivalentes.value = null
+    existencias.value = null
+    if (pestana.value === 'lotes') verExistencias()
     router.replace({ query: { ...route.query, p: id } })
   }
 }
@@ -118,6 +121,13 @@ async function subirDocumento() {
 async function quitarDocumento(d) {
   if (await attempt(() => postData('/catalogo/quitar_documento', { documento_id: d.id })) !== undefined) await abrir(ficha.value.id)
 }
+
+async function verExistencias() {
+  if (!auth.can('inventario.ver') || ficha.value.tipo === 'servicio') return
+  existencias.value = await quiet(() => postData('/inventario/existencias', { producto_id: ficha.value.id }))
+}
+
+watch(pestana, (p) => { if (p === 'lotes' && !existencias.value) verExistencias() })
 
 async function verEquivalentes() {
   equivalentes.value = await quiet(() => postData('/producto/equivalentes', { producto_id: ficha.value.id }))
@@ -242,7 +252,7 @@ onMounted(async () => {
         <h2>{{ ficha.nombre }}</h2>
         <p class="muted">{{ [ficha.laboratorio, ficha.producto_maestro_id ? 'datos del catálogo maestro' : null].filter(Boolean).join(' · ') || ficha.categoria }}</p>
         <div class="chips pestanas" role="tablist">
-          <button v-for="[clave, nombre] in [['general', 'General'], ['presentaciones', 'Presentaciones'], ['precios', 'Precios'], ['documentos', 'Documentos']]"
+          <button v-for="[clave, nombre] in [['general', 'General'], ['presentaciones', 'Presentaciones'], ['precios', 'Precios'], ['lotes', 'Lotes'], ['documentos', 'Documentos']]"
                   :key="clave" class="chip" :class="{ activo: pestana === clave }" type="button" role="tab" :aria-selected="pestana === clave"
                   @click="pestana = clave">{{ nombre }}</button>
         </div>
@@ -317,6 +327,25 @@ onMounted(async () => {
           <p class="muted">Impuesto: {{ opciones?.impuestos.find((i) => i.id === ficha.impuesto_id)?.nombre || 'sin asignar' }} ·
             {{ ficha.precio_incluye_impuesto ? 'incluido en el precio' : 'se suma al precio' }}</p>
           <button v-if="auth.permisos['catalogo.precios'] === 'directo'" class="btn btn-secundario" type="button" @click="abrirPrecios">Cambiar precios</button>
+        </template>
+
+        <template v-else-if="pestana === 'lotes'">
+          <p v-if="ficha.tipo === 'servicio'" class="muted">Los servicios no tienen inventario.</p>
+          <template v-else-if="existencias">
+            <ul class="lista-datos">
+              <li v-for="s in existencias.vendible_por_sede" :key="s.sede"><span>Para vender en {{ s.sede }}</span><strong>{{ s.cantidad }}</strong></li>
+              <li v-if="existencias.costo_promedio != null"><span>Costo promedio por {{ ficha.unidad_minima }}</span><strong>{{ formatMoney(existencias.costo_promedio) }}</strong></li>
+            </ul>
+            <p class="etiqueta-seccion">Por lote y ubicación (sale primero el que vence antes)</p>
+            <ul class="lista-datos">
+              <li v-for="e in existencias.existencias" :key="`${e.lote_id}-${e.ubicacion_id}`">
+                <span>Lote {{ e.lote }} · {{ e.ubicacion }}<small class="sub">{{ e.vence_en ? `vence ${fechaCorta(e.vence_en)} ${e.vence_en.slice(0, 4)}` : 'sin vencimiento' }}{{ e.sede !== existencias.vendible_por_sede[0]?.sede ? ` · ${e.sede}` : '' }}</small></span>
+                <span class="derecha-lote"><strong>{{ e.cantidad }}</strong>
+                  <span class="badge" :class="{ vencido: 'vencido', rojo: 'rojo', ambar: 'ambar', verde: 'verde' }[e.estado]">{{ e.vendible ? { vencido: 'Vencido', rojo: 'Rojo', ambar: 'Ámbar', verde: 'Al día' }[e.estado] : 'No vendible' }}</span></span>
+              </li>
+              <li v-if="!existencias.existencias.length"><span>Sin existencias.</span></li>
+            </ul>
+          </template>
         </template>
 
         <template v-else>
@@ -546,6 +575,13 @@ onMounted(async () => {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.derecha-lote {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 
 .tachado {

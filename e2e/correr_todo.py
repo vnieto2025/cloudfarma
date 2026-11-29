@@ -17,7 +17,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 BACKEND = RAIZ / "backend"
 FRONTEND = RAIZ / "frontend"
 PYTHON_BACKEND = BACKEND / "env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-RECORRIDOS = ["ingreso", "plataforma", "catalogo"]
+RECORRIDOS = ["ingreso", "plataforma", "catalogo", "inventario"]
 BASE = os.getenv("DB_NAME_E2E", "cloudfarma_e2e")
 ENTORNO = {**os.environ, "DB_NAME": BASE, "APP_ENV": "development", "PUBLIC_URL": "http://localhost:5180"}
 
