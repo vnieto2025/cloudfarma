@@ -19,7 +19,7 @@ FRONTEND = RAIZ / "frontend"
 PYTHON_BACKEND = BACKEND / "env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 RECORRIDOS = ["ingreso", "plataforma", "catalogo", "inventario", "operaciones"]
 BASE = os.getenv("DB_NAME_E2E", "cloudfarma_e2e")
-ENTORNO = {**os.environ, "DB_NAME": BASE, "APP_ENV": "development", "PUBLIC_URL": "http://localhost:5180"}
+ENTORNO = {**os.environ, "DB_NAME": BASE, "APP_ENV": "development", "PUBLIC_URL": "http://localhost:5180", "LIMITE_PUBLICO": "100000"}
 
 
 def recrear_base():

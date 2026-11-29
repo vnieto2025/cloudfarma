@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 import Models  # noqa: F401 (registra todas las tablas; el esquema lo crean las migraciones con seed.py)
 from Middleware.get_json import JSONMiddleware
+from Middleware.seguridad import SeguridadMiddleware
 from Config.db import engine
 from Router.Auth import auth_router
 from Router.Registro import registro_router
@@ -48,6 +49,7 @@ app.title = "CloudFarma"
 app.version = "0.1.0"
 
 app.add_middleware(JSONMiddleware)
+app.add_middleware(SeguridadMiddleware)
 app.add_middleware(
     CORSMiddleware,
     # El frontend va en el mismo dominio (en desarrollo, por el proxy de Vite); fuera de ahí, solo su dirección pública
