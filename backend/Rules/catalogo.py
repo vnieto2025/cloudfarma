@@ -127,7 +127,19 @@ def val_logo(params):
     return [campo("string", "logo", params["archivo"], limite={"min": 20, "max": 8_000_000})]
 
 
+def val_cargar(params):
+    return [campo("string", "archivo", params["archivo"], limite={"min": 20, "max": 8_000_000}),
+            campo("string", "nombre del archivo", params["nombre_archivo"], limite={"min": 1, "max": 120})]
+
+
+def val_importacion(params):
+    return [uuid("importación", params["importacion_id"]), campo("bool", "todo o nada", params.get("todo_o_nada"), False)]
+
+
 RULES = {
+    "/importacion/cargar": val_cargar,
+    "/importacion/validar": val_importacion,
+    "/importacion/aplicar": val_importacion,
     "/producto/list": val_list,
     "/producto/get": val_producto,
     "/producto/save": val_save,

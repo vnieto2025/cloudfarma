@@ -154,12 +154,12 @@ class Producto:
 
     # ---------- Guardar ----------
 
-    def save(self, data: dict):
+    def save(self, data: dict, commit=True, permitir_sin_invima=False):
         producto_id = como_uuid(data.get("producto_id"))
         producto = self.querys.get_own(ProductoModel, producto_id, "producto", lock=True) if producto_id else None
         if producto and not producto.activo:
             raise CustomException("El producto está inactivo. Actívalo antes de editarlo.")
-        campos, principios = self.validar(data)
+        campos, principios = self.validar(data, permitir_sin_invima)
         antes = self.ficha(producto) if producto else None
 
         if producto:
@@ -186,11 +186,13 @@ class Producto:
                               despues={k: despues[k] for k in claves}, commit=False)
         else:
             self.querys.audit("catalogo.producto.crear", "producto", producto.id, despues={"nombre": producto.nombre}, commit=False)
+        if not commit:
+            return producto
         self.db.commit()
         return self.tools.output(200 if antes else 201, "Producto actualizado." if antes else "Producto creado.",
                                  filtrar(self.ctx, self.ficha(producto)))
 
-    def validar(self, data: dict):
+    def validar(self, data: dict, permitir_sin_invima=False):
         nombre = clean_text(data["nombre"])
         if not nombre or not 3 <= len(nombre) <= 120:
             raise CustomException("El nombre debe tener entre 3 y 120 caracteres.")
@@ -234,7 +236,8 @@ class Producto:
                 raise CustomException("Un medicamento debe tener al menos un principio activo con su concentración.")
             if not forma:
                 raise CustomException("Un medicamento debe tener forma farmacéutica.")
-            if not clean_text(data.get("registro_invima")):
+            # La importación lo deja pasar como advertencia: queda en "Sin INVIMA" para completarlo
+            if not clean_text(data.get("registro_invima")) and not permitir_sin_invima:
                 raise CustomException("Un medicamento debe tener registro INVIMA.")
 
         refrigerado = data.get("refrigerado") is True

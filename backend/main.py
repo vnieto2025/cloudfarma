@@ -19,6 +19,7 @@ from Router.Terminal import terminal_router
 from Router.Autorizacion import autorizacion_router
 from Router.Catalogo import catalogo_router
 from Router.Producto import producto_router
+from Router.Importacion import importacion_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -53,6 +54,7 @@ app.include_router(terminal_router)
 app.include_router(autorizacion_router)
 app.include_router(catalogo_router)
 app.include_router(producto_router)
+app.include_router(importacion_router)
 
 
 class Archivos(StaticFiles):
