@@ -1,0 +1,13 @@
+# Secretos y entornos
+.env
+backend/.env
+backend/env/
+e2e/.venv/
+# Generados
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+frontend/dist/
+e2e/capturas/
+backend/media/

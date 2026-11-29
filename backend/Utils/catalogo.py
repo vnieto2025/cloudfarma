@@ -1,0 +1,91 @@
+"""
+Catálogo fijo de CloudFarma: permisos (F1-02 §4.1), plantillas de rol (F1-02 §4.2) y parámetros (F1-02 §8).
+seed.py lo sincroniza con la base; al crear una empresa se copian las plantillas a sus roles.
+"""
+from datetime import date
+
+# codigo: (modulo, tipo, supervisable, descripcion)
+PERMISOS = {
+    "tablero.ver": ("tablero", "modulo", False, "Ver el tablero"),
+    "caja.vender": ("caja", "accion", False, "Vender en caja"),
+    "caja.anular_linea": ("caja", "accion", True, "Quitar una línea ya agregada"),
+    "caja.anular_venta": ("caja", "accion", True, "Anular una venta"),
+    "caja.descuento_manual": ("caja", "accion", True, "Descuento manual (sobre el umbral)"),
+    "caja.cambiar_precio": ("caja", "accion", True, "Cambiar precio en caja"),
+    "caja.abrir_cajon": ("caja", "accion", True, "Abrir cajón sin venta"),
+    "caja.devolucion": ("caja", "accion", True, "Devoluciones"),
+    "caja.editar_base": ("caja", "accion", True, "Editar base del turno"),
+    "catalogo.ver": ("catalogo", "modulo", False, "Ver productos"),
+    "catalogo.editar": ("catalogo", "accion", False, "Crear y editar productos, presentaciones, códigos"),
+    "catalogo.precios": ("catalogo", "accion", False, "Cambiar precios"),
+    "catalogo.importar": ("catalogo", "accion", False, "Importaciones"),
+    "inventario.ver": ("inventario", "modulo", False, "Ver existencias, lotes, kardex"),
+    "inventario.ajustar": ("inventario", "accion", True, "Ajustes positivos y negativos"),
+    "inventario.merma": ("inventario", "accion", True, "Registrar mermas"),
+    "inventario.trasladar": ("inventario", "accion", False, "Traslados"),
+    "inventario.contar": ("inventario", "accion", False, "Conteos"),
+    "inventario.cerrar_conteo": ("inventario", "accion", True, "Cerrar conteo y aplicar diferencias"),
+    "inventario.carga_inicial": ("inventario", "accion", False, "Carga inicial de inventario"),
+    "ubicaciones.editar": ("inventario", "accion", False, "Crear y editar ubicaciones"),
+    "ver.costos": ("visibilidad", "visibilidad", False, "Ver costos y márgenes"),
+    "ver.utilidad": ("visibilidad", "visibilidad", False, "Ver utilidad en tablero y reportes"),
+    "ver.otras_sedes": ("visibilidad", "visibilidad", False, "Ver existencias de otras sedes"),
+    "ver.datos_sensibles": ("visibilidad", "visibilidad", False, "Ver fórmulas y datos de pacientes"),
+    "config.empresa": ("configuracion", "accion", False, "Datos de la empresa, parámetros"),
+    "config.usuarios": ("configuracion", "accion", False, "Usuarios, roles, sesiones"),
+    "config.terminales": ("configuracion", "accion", False, "Emparejar y revocar terminales"),
+    "auditoria.ver": ("auditoria", "modulo", False, "Ver auditoría"),
+    "reportes.ver": ("reportes", "modulo", False, "Ver reportes"),
+    "reportes.exportar": ("reportes", "accion", False, "Exportar"),
+}
+
+D, S = "directo", "con_supervisor"
+
+CAJA_SUPERVISABLE = ["caja.anular_linea", "caja.anular_venta", "caja.devolucion", "caja.descuento_manual",
+                     "caja.cambiar_precio", "caja.abrir_cajon", "caja.editar_base"]
+INVENTARIO_SUPERVISABLE = ["inventario.ajustar", "inventario.merma", "inventario.cerrar_conteo"]
+INVENTARIO_OPERAR = ["inventario.trasladar", "inventario.contar", "inventario.carga_inicial"]
+
+
+def _todos(codigos, modo=D):
+    return {codigo: modo for codigo in codigos}
+
+
+# Plantillas de rol (F1-02 §4.2): permiso -> modo
+PLANTILLAS = {
+    "administrador": {"nombre": "Administrador", "permisos": _todos(PERMISOS)},
+    "regente": {"nombre": "Regente", "permisos": _todos(
+        [p for p in PERMISOS if not p.startswith("config.") and p != "auditoria.ver"])},
+    "cajero": {"nombre": "Cajero", "permisos": {
+        "caja.vender": D, **_todos(CAJA_SUPERVISABLE, S),
+        "catalogo.ver": D, "inventario.ver": D, "ver.otras_sedes": D,
+    }},
+    "bodega": {"nombre": "Bodega", "permisos": {
+        "catalogo.ver": D, "catalogo.editar": D, "inventario.ver": D, **_todos(INVENTARIO_SUPERVISABLE, S),
+        **_todos(INVENTARIO_OPERAR), "ubicaciones.editar": D, "ver.otras_sedes": D,
+    }},
+    "contador": {"nombre": "Contador", "permisos": {
+        "catalogo.ver": D, "inventario.ver": D, "ver.costos": D, "ver.utilidad": D, "ver.otras_sedes": D,
+        "reportes.ver": D, "reportes.exportar": D,
+    }},
+}
+
+INICIO_UVT = date(2026, 1, 1)
+
+# Parámetros globales de CloudFarma (empresa_id NULL)
+PARAMETROS_GLOBALES = {
+    "uvt": ({"valor": 52374}, INICIO_UVT),
+    "tope_pos_uvt": ({"valor": 5}, INICIO_UVT),
+    "dias_prueba": ({"valor": 30}, INICIO_UVT),
+}
+
+# Parámetros de cada empresa al crearla (F1-02 §8)
+PARAMETROS_EMPRESA = {
+    "semaforo_vencimiento": {"rojo_dias": 30, "ambar_dias": 90},
+    "alerta_vencimiento_dias": {"valor": 90},
+    "descuento_manual_umbral_pct": {"valor": 10},
+    "precio_cantidades_mixtas": {"modo": "optimizar"},
+    "denominaciones": [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50],
+    "ubicaciones_activas": {"valor": True},
+    "2fa_obligatorio_roles": ["administrador"],
+}

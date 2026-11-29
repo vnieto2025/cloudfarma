@@ -1,0 +1,39 @@
+> Parte de la documentación de CloudFarma. Índice: [docs/00-indice.md](00-indice.md). Reglas de trabajo: [CLAUDE.md](../CLAUDE.md).
+
+# 21. Decisiones y pendientes
+
+### 21.1 Decisiones tomadas
+
+| ID | Decisión |
+|---|---|
+| ADR-001 | CloudFarma es **SaaS multiempresa**, cobro **por sede**, mínimo 2 usuarios |
+| ADR-002 | **Núcleo compartido con RestaurantERP** |
+| ADR-003 | **100 % navegador y nube en el MVP**; sin agente local |
+| ADR-004 | Inventario en **unidades mínimas** con presentaciones como conversiones y control de **cajas abiertas** |
+| ADR-005 | **Lotes con ubicación** y venta **FEFO**; ubicaciones opcionales por empresa |
+| ADR-006 | **Nada se borra**; corrección por documentos |
+| ADR-007 | Las equivalencias **solo** sugieren mismo principio activo, concentración y forma; **no** se calculan combinaciones de concentración ni dosis |
+| ADR-008 | Comprobante digital con **enlace seguro** en QR; WhatsApp por enlace en el MVP |
+| ADR-009 | Impresión, facturación y mensajería detrás de **conectores** |
+| ADR-010 | Interfaz según los bocetos aprobados (sección 7–11); caja de escritorio en 3 columnas, tablet en 2 |
+| ADR-011 | Alertas de interacciones medicamentosas **fuera de alcance** (requiere base clínica licenciada y conlleva responsabilidad) |
+| ADR-012 | **Mismo stack y estructura que RestaurantERP** (decisión del dueño del producto, 2026-11-28): frontend Vue 3 en **JavaScript** (no TypeScript) con Pinia y sin librerías de interfaz; backend FastAPI con capas **Router → Class → Querys → Rules** y modelos SQLAlchemy + Alembic. Los endpoints son **POST `/modulo/accion`** con cuerpo JSON y header `accept: application/json`, y responden `{code, message, data}`; reemplazan las rutas REST `/api/v1/...` de los documentos de fase (misma función, otro estilo). Se conserva el modelo de datos de F1-01: UUID v7 generados por la aplicación, RLS con `app_empresa_id()`, triggers de inmutabilidad y nombres en español |
+| ADR-013 | Roles de base de datos: `cf_app` (la API) sin `BYPASSRLS` y sin ser dueño; todas las tablas con `FORCE ROW LEVEL SECURITY`. El dueño de las tablas (`cf_migraciones`, en desarrollo `postgres`) necesita `BYPASSRLS` para sembrar los parámetros globales. `cf_app` no puede modificar `permiso` ni hacer `UPDATE`/`DELETE` en `auditoria` y `parametro` |
+| ADR-014 | **Ingreso sin empresa conocida:** la función `ingreso_empresas(correo)` (`SECURITY DEFINER`) devuelve solo en qué empresas existe un correo activo; la clave se verifica después, ya dentro de cada empresa y con RLS. Si la misma clave sirve en varias droguerías, el usuario elige a cuál entra. La respuesta de error es igual exista o no el correo |
+| ADR-015 | **Refresh en cookie** `cf_refresh` (`httpOnly`, `SameSite=Strict`, `Secure` en producción) con el formato `empresa.sesión.secreto`; en la base solo queda el SHA-256 del secreto. La interfaz y la API van en el **mismo origen** (en desarrollo, proxy `/api` de Vite). La renovación se serializa entre pestañas (`navigator.locks`) para no disparar la detección de refresh reutilizado |
+| ADR-016 | **Se difieren hasta que un módulo los necesite:** Redis (la caché de parámetros va en memoria del proceso), almacenamiento S3/MinIO (las fotos se guardan en disco como en RestaurantERP, detrás de una función que se podrá cambiar), WebAuthn (bloque 2 de la fase 1, con TOTP primero) y el modo sin conexión (fase 2). Las peticiones no se registran en una tabla de log: la auditoría cubre las acciones |
+| ADR-017 | Resuelve **P-05**: el código de dominio va en **español** (tablas, columnas, clases, rutas y mensajes), igual que RestaurantERP; los nombres técnicos del framework quedan en inglés |
+
+### 21.2 Pendientes
+
+| ID | Pendiente | Responsable |
+|---|---|---|
+| P-01 | Estrategia de costos de facturación electrónica (opción A/B, cupos por plan) | Dueño del producto |
+| P-02 | Factura electrónica en todas las ventas vs. tiquete POS + factura | Dueño del producto + contador |
+| P-03 | Verificación de toda la tabla de normativa (sección 17) | Dueño del producto + asesor farmacéutico/legal |
+| P-04 | Precios definitivos de planes | Tras pilotos |
+| ~~P-05~~ | ~~Idioma del código~~ → resuelto en ADR-017 | Equipo de desarrollo |
+| P-06 | Fuente de datos para sembrar el catálogo maestro (datos públicos oficiales de medicamentos) | Desarrollo [POR VERIFICAR licencia y disponibilidad] |
+| P-07 | Ubicación de Promociones en el menú (recomendado: grupo Vender) | Diseño |
+| P-08 | Proveedor de impresión en la nube a soportar primero (Star o Epson) | Desarrollo, tras pruebas con equipos |
+| P-09 | Plazos de retención de auditoría y documentos | Legal |
