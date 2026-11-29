@@ -8,6 +8,8 @@ import { formatMoney, nuevaClave } from '@/utils/format'
 import PageHeader from '@/components/PageHeader.vue'
 import KpiCard from '@/components/KpiCard.vue'
 import AppModal from '@/components/AppModal.vue'
+import OperacionDialog from '@/components/OperacionDialog.vue'
+import ImportarProductos from '@/components/ImportarProductos.vue'
 
 // Lotes y vencimientos (modulos/11-05, boceto aprobado): semáforo, filtros y "Mover a cuarentena".
 // La liquidación automática llega con el módulo de promociones.
@@ -22,6 +24,10 @@ const q = ref('')
 const datos = ref(null)
 const ubicaciones = ref([])
 const mover = ref(null)
+const operacion = ref(null)
+const importar = ref(false)
+const traslados = ref([])
+const anular = ref(null)
 
 const verCostos = computed(() => auth.can('ver.costos'))
 const puedeMover = computed(() => auth.can('inventario.trasladar'))
@@ -29,6 +35,30 @@ const semaforo = computed(() => datos.value?.semaforo || { rojo_dias: 30, ambar_
 
 async function load() {
   datos.value = await quiet(() => postData('/inventario/lotes', { sede_id: sedeId.value, filtro: filtro.value, q: q.value || null }))
+  traslados.value = ((await quiet(() => postData('/inventario/traslados'))) || []).filter((t) => t.estado === 'en_transito')
+}
+
+function origen(l) {
+  return { producto_id: l.producto_id, producto: l.producto, lote_id: l.lote_id, lote: l.lote, ubicacion_id: l.ubicacion_id, ubicacion: l.ubicacion,
+           unidades: l.unidades, cantidad: l.cantidad }
+}
+
+async function hecho() {
+  operacion.value = null
+  await load()
+}
+
+async function recibir(t) {
+  if (await attempt(() => postData('/inventario/traslado_recibir', { traslado_id: t.id }, { headers: { 'Idempotency-Key': nuevaClave() } }),
+    { success: 'Traslado recibido: ya está en el inventario.' }) !== undefined) await load()
+}
+
+async function confirmarAnular() {
+  const r = await attempt(() => postData('/inventario/traslado_anular', { traslado_id: anular.value.id, motivo: anular.value.motivo },
+    { headers: { 'Idempotency-Key': anular.value.clave } }), { success: 'Traslado anulado: las unidades volvieron al origen.' })
+  if (r === undefined) return
+  anular.value = null
+  await load()
 }
 
 let espera
@@ -95,6 +125,9 @@ onMounted(load)
       <select v-if="auth.usuario?.sedes?.length > 1" v-model="sedeId" class="input" aria-label="Sede" @change="load">
         <option v-for="s in auth.usuario.sedes" :key="s.id" :value="s.id">{{ s.nombre }}</option>
       </select>
+      <button v-if="auth.can('inventario.carga_inicial')" class="btn btn-secundario" type="button" @click="importar = true">Importar inventario</button>
+      <button v-if="auth.can('inventario.carga_inicial')" class="btn btn-secundario" type="button" @click="operacion = { modo: 'carga' }">Cargar inventario</button>
+      <button v-if="auth.can('inventario.ajustar')" class="btn btn-secundario" type="button" @click="operacion = { modo: 'ajuste' }">Ajuste</button>
       <button v-if="puedeMover" class="btn" type="button" @click="filtro = 'vencidos'">Mover a cuarentena</button>
     </PageHeader>
 
@@ -130,7 +163,13 @@ onMounted(load)
                 <td><span class="badge" :class="vence(l)[1]">{{ vence(l)[0] }}</span></td>
                 <td v-if="verCostos" class="num">{{ formatMoney(l.valor_costo) }}</td>
                 <td><span class="badge" :class="estado(l)[1]">{{ estado(l)[0] }}</span></td>
-                <td><button v-if="accion(l)" class="enlace" type="button" @click="abrirMover(l, accion(l).destino)">{{ accion(l).texto }}</button></td>
+                <td class="acciones-fila">
+                  <button v-if="accion(l)" class="enlace" type="button" @click="abrirMover(l, accion(l).destino)">{{ accion(l).texto }}</button>
+                  <button v-if="auth.can('inventario.merma') && (l.estado === 'vencido' || !l.vendible)" class="enlace" type="button"
+                          @click="operacion = { modo: 'merma', origen: origen(l) }">Dar de baja</button>
+                  <button v-if="puedeMover && l.estado !== 'vencido'" class="enlace" type="button" @click="operacion = { modo: 'traslado', origen: origen(l) }">Trasladar</button>
+                  <button v-if="auth.can('inventario.ajustar')" class="enlace" type="button" @click="operacion = { modo: 'ajuste', origen: origen(l) }">Ajustar</button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -138,6 +177,20 @@ onMounted(load)
         </div>
       </section>
 
+      <div class="columna-derecha">
+      <aside v-if="traslados.length" class="tarjeta panel" aria-labelledby="t-traslados">
+        <h2 id="t-traslados">Traslados en camino</h2>
+        <ul class="lista-datos">
+          <li v-for="t in traslados" :key="t.id" class="traslado">
+            <span><strong>{{ t.origen }} → {{ t.destino }}</strong>
+              <small class="sub">{{ t.lineas.map((x) => `${x.producto} · ${x.lote} · ${x.unidades} u`).join('; ') }}</small></span>
+            <span class="acciones-fila">
+              <button v-if="t.puedo_recibir" class="btn btn-sm" type="button" :disabled="busy" @click="recibir(t)">Recibir</button>
+              <button v-if="puedeMover" class="enlace" type="button" @click="anular = { ...t, motivo: '', clave: nuevaClave() }">Anular</button>
+            </span>
+          </li>
+        </ul>
+      </aside>
       <aside class="tarjeta panel" aria-labelledby="t-semaforo">
         <h2 id="t-semaforo">Semáforo de vencimiento</h2>
         <p class="etiqueta-seccion">Rangos</p>
@@ -151,7 +204,22 @@ onMounted(load)
           La liquidación automática por vencimiento llega con el módulo de promociones.</p>
         <RouterLink v-if="auth.can('config.empresa')" :to="{ name: 'config-empresa' }" class="btn btn-secundario">Cambiar los rangos</RouterLink>
       </aside>
+      </div>
     </div>
+
+    <OperacionDialog v-if="operacion" :modo="operacion.modo" :origen="operacion.origen" @cerrar="operacion = null" @hecho="hecho" />
+    <ImportarProductos v-if="importar" base="/importacion_inventario" titulo="Importar inventario inicial desde Excel" elementos="líneas de inventario"
+                       :sede-id="sedeId" @cerrar="importar = false" @importado="load" />
+    <AppModal :open="!!anular" title="Anular traslado" width="28rem" @close="anular = null">
+      <form v-if="anular" @submit.prevent="confirmarAnular">
+        <p class="muted">Las unidades vuelven a {{ anular.origen }}.</p>
+        <div class="field"><label for="a-motivo">Motivo</label><input id="a-motivo" v-model="anular.motivo" class="input" required minlength="3" maxlength="200"></div>
+        <div class="form-actions">
+          <button class="btn btn-secundario" type="button" @click="anular = null">Cancelar</button>
+          <button class="btn" type="submit" :disabled="busy">Anular</button>
+        </div>
+      </form>
+    </AppModal>
 
     <AppModal :open="!!mover" :title="mover?.tipo === 'cuarentena' ? 'Mover a cuarentena' : 'Pasar a exhibición'" width="30rem" @close="mover = null">
       <form v-if="mover" @submit.prevent="confirmarMover">
@@ -232,6 +300,23 @@ onMounted(load)
   background: var(--superficie-suave);
   color: var(--texto-secundario);
   font-size: 13px;
+}
+
+.columna-derecha {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.acciones-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.traslado {
+  flex-wrap: wrap;
 }
 
 .panel .btn {

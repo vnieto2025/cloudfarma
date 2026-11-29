@@ -4,7 +4,14 @@ import { postData, descargar, leerBase64, mediaUrl } from '@/services/api'
 import { useAction } from '@/composables/useAction'
 import AppModal from '@/components/AppModal.vue'
 
-// Asistente de importación (F1-03 §8): subir → relacionar columnas → validar → aplicar
+// Asistente de importación (F1-03 §8): subir → relacionar columnas → validar → aplicar.
+// Sirve para productos y para el inventario inicial (F1-04 §9.1)
+const props = defineProps({
+  base: { type: String, default: '/importacion' },
+  titulo: { type: String, default: 'Importar productos desde Excel' },
+  elementos: { type: String, default: 'productos' },
+  sedeId: { type: String, default: null },
+})
 const emit = defineEmits(['cerrar', 'importado'])
 const { busy, attempt } = useAction()
 
@@ -24,7 +31,7 @@ async function elegir(evento) {
   if (!archivo) return
   if (!/\.(xlsx|csv)$/i.test(archivo.name)) return alert('El archivo debe ser .xlsx o .csv')
   const base64 = await leerBase64(archivo)
-  const r = await attempt(() => postData('/importacion/cargar', { archivo: base64, nombre_archivo: archivo.name }))
+  const r = await attempt(() => postData(`${props.base}/cargar`, { archivo: base64, nombre_archivo: archivo.name }))
   if (!r) return
   cargado.value = r
   mapeo.value = { ...r.mapeo }
@@ -41,15 +48,15 @@ function cambiar(indice, campo) {
 }
 
 async function validar() {
-  const r = await attempt(() => postData('/importacion/validar', { importacion_id: cargado.value.id, mapeo: mapeo.value }))
+  const r = await attempt(() => postData(`${props.base}/validar`, { importacion_id: cargado.value.id, mapeo: mapeo.value, ...(props.sedeId ? { sede_id: props.sedeId } : {}) }))
   if (!r) return
   validado.value = r
   paso.value = 'validar'
 }
 
 async function aplicar() {
-  const r = await attempt(() => postData('/importacion/aplicar', { importacion_id: cargado.value.id, todo_o_nada: todoONada.value }),
-    { success: (d) => `Se importaron ${d.aplicadas} productos.` })
+  const r = await attempt(() => postData(`${props.base}/aplicar`, { importacion_id: cargado.value.id, todo_o_nada: todoONada.value, ...(props.sedeId ? { sede_id: props.sedeId } : {}) }),
+    { success: (d) => `Se importaron ${d.aplicadas} ${props.elementos}.` })
   if (!r) return
   resultado.value = r
   paso.value = 'listo'
@@ -58,20 +65,22 @@ async function aplicar() {
 </script>
 
 <template>
-  <AppModal :open="true" title="Importar productos desde Excel" width="62rem" @close="emit('cerrar')">
+  <AppModal :open="true" :title="titulo" width="62rem" @close="emit('cerrar')">
     <ol class="pasos" aria-label="Pasos de la importación">
       <li v-for="([clave, nombre], i) in PASOS" :key="clave" :class="{ activo: paso === clave }" :aria-current="paso === clave ? 'step' : null">
         <span>{{ i + 1 }}</span> {{ nombre }}</li>
     </ol>
 
     <section v-if="paso === 'subir'" class="seccion">
-      <p>Sube un Excel (.xlsx) o CSV con tus productos, hasta 20.000 filas. Las columnas pueden tener otros nombres o estar en
-        otro orden: en el siguiente paso las relacionas.</p>
+      <p>Sube un Excel (.xlsx) o CSV, hasta 20.000 filas. Las columnas pueden tener otros nombres o estar en otro orden: en el
+        siguiente paso las relacionas.</p>
       <div class="acciones">
-        <button class="btn btn-secundario" type="button" @click="descargar('/importacion/plantilla')">Descargar plantilla</button>
+        <button class="btn btn-secundario" type="button" @click="descargar(`${base}/plantilla`)">Descargar plantilla</button>
         <label class="btn subir">Elegir archivo<input type="file" accept=".xlsx,.csv" class="visually-hidden" :disabled="busy" @change="elegir"></label>
       </div>
-      <p class="muted">Cada fila crea un producto con una presentación. No carga existencias: el inventario inicial se carga aparte.</p>
+      <p v-if="base === '/importacion'" class="muted">Cada fila crea un producto con una presentación. No carga existencias: el inventario inicial se carga aparte.</p>
+      <p v-else class="muted">Cada fila es un lote en una ubicación: código o nombre del producto, lote, vencimiento, código de la ubicación, cantidad
+        («2 cajas + 37 u» o en unidades) y el costo de la presentación de compra.</p>
     </section>
 
     <section v-else-if="paso === 'relacionar'" class="seccion">
@@ -111,12 +120,11 @@ async function aplicar() {
       <p v-if="validado.se_crearan.length" class="muted">Se crearán: {{ validado.se_crearan.join(', ') }}.</p>
       <div class="tabla-envoltura vista">
         <table class="tabla">
-          <thead><tr><th>Fila</th><th>Nombre</th><th>Precio</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Fila</th><th>Datos</th><th>Estado</th></tr></thead>
           <tbody>
             <tr v-for="v in validado.vista_previa" :key="v.fila">
               <td>{{ v.fila }}</td>
-              <td>{{ v.datos.nombre }}</td>
-              <td>{{ v.datos.precio }}</td>
+              <td>{{ Object.entries(v.datos).filter(([k, x]) => x && k !== 'cantidad_unidades').map(([, x]) => x).slice(0, 5).join(' · ') }}</td>
               <td>
                 <span v-if="v.errores.length" class="badge rojo">{{ v.errores.join(' ') }}</span>
                 <span v-else-if="v.advertencias.length" class="badge ambar">{{ v.advertencias.join(' ') }}</span>
@@ -131,12 +139,12 @@ async function aplicar() {
       <div class="form-actions">
         <button class="btn btn-secundario" type="button" @click="paso = 'relacionar'">Cambiar columnas</button>
         <button class="btn" type="button" :disabled="busy || !validado.correctas || (todoONada && validado.con_error > 0)" :aria-busy="busy" @click="aplicar">
-          Importar {{ validado.correctas }} productos</button>
+          Importar {{ validado.correctas }} {{ elementos }}</button>
       </div>
     </section>
 
     <section v-else class="seccion">
-      <p class="grande" role="status">Se importaron <strong>{{ resultado.aplicadas }}</strong> productos.</p>
+      <p class="grande" role="status">Se importaron <strong>{{ resultado.aplicadas }}</strong> {{ elementos }}.</p>
       <p v-if="resultado.con_error">{{ resultado.con_error }} filas quedaron sin importar.
         <a v-if="resultado.errores_url" :href="mediaUrl(resultado.errores_url)" download>Descargar el detalle</a></p>
       <div class="form-actions"><button class="btn" type="button" @click="emit('cerrar')">Listo</button></div>

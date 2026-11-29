@@ -11,6 +11,7 @@ import AppModal from '@/components/AppModal.vue'
 import ProductoForm from '@/components/ProductoForm.vue'
 import ImportarProductos from '@/components/ImportarProductos.vue'
 import EtiquetasImpresion from '@/components/EtiquetasImpresion.vue'
+import OperacionDialog from '@/components/OperacionDialog.vue'
 
 // Productos (modulos/11-03, boceto aprobado): filtros, indicadores, tabla 2/3 y ficha 1/3 con pestañas
 const auth = useAuthStore()
@@ -38,6 +39,7 @@ const documento = ref(null)
 const inactivar = ref(null)
 const precios = ref(null)
 const existencias = ref(null)
+const operacion = ref(null)
 
 const puedeEditar = computed(() => auth.can('catalogo.editar'))
 
@@ -128,6 +130,16 @@ async function verExistencias() {
 }
 
 watch(pestana, (p) => { if (p === 'lotes' && !existencias.value) verExistencias() })
+
+function operar(modo, e) {
+  operacion.value = { modo, origen: { producto_id: ficha.value.id, producto: ficha.value.nombre, lote_id: e.lote_id, lote: e.lote,
+                                     ubicacion_id: e.ubicacion_id, ubicacion: e.ubicacion, unidades: e.unidades, cantidad: e.cantidad } }
+}
+
+async function operado() {
+  operacion.value = null
+  await verExistencias()
+}
 
 async function verEquivalentes() {
   equivalentes.value = await quiet(() => postData('/producto/equivalentes', { producto_id: ficha.value.id }))
@@ -341,6 +353,11 @@ onMounted(async () => {
               <li v-for="e in existencias.existencias" :key="`${e.lote_id}-${e.ubicacion_id}`">
                 <span>Lote {{ e.lote }} · {{ e.ubicacion }}<small class="sub">{{ e.vence_en ? `vence ${fechaCorta(e.vence_en)} ${e.vence_en.slice(0, 4)}` : 'sin vencimiento' }}{{ e.sede !== existencias.vendible_por_sede[0]?.sede ? ` · ${e.sede}` : '' }}</small></span>
                 <span class="derecha-lote"><strong>{{ e.cantidad }}</strong>
+                  <span class="acciones-lote">
+                    <button v-if="auth.can('inventario.ajustar')" class="enlace" type="button" @click="operar('ajuste', e)">Ajustar</button>
+                    <button v-if="auth.can('inventario.trasladar')" class="enlace" type="button" @click="operar('traslado', e)">Trasladar</button>
+                    <button v-if="auth.can('inventario.merma')" class="enlace" type="button" @click="operar('merma', e)">Dar de baja</button>
+                  </span>
                   <span class="badge" :class="{ vencido: 'vencido', rojo: 'rojo', ambar: 'ambar', verde: 'verde' }[e.estado]">{{ e.vendible ? { vencido: 'Vencido', rojo: 'Rojo', ambar: 'Ámbar', verde: 'Al día' }[e.estado] : 'No vendible' }}</span></span>
               </li>
               <li v-if="!existencias.existencias.length"><span>Sin existencias.</span></li>
@@ -362,6 +379,7 @@ onMounted(async () => {
         </template>
 
         <div class="form-actions acciones-ficha">
+          <RouterLink v-if="auth.can('inventario.ver') && ficha.tipo !== 'servicio'" :to="{ name: 'kardex', params: { id: ficha.id } }" class="btn btn-secundario">Ver kardex</RouterLink>
           <button class="btn btn-secundario" type="button" @click="imprimirFicha">Imprimir etiquetas</button>
           <button v-if="puedeEditar" class="btn btn-secundario" type="button" @click="ficha.activo ? (inactivar = { motivo: '' }) : confirmarEstado()">
             {{ ficha.activo ? 'Inactivar' : 'Activar' }}</button>
@@ -375,6 +393,7 @@ onMounted(async () => {
                   @cerrar="editar = null" @guardado="guardado" @abrir="abrir" />
     <ImportarProductos v-if="importar" @cerrar="importar = false" @importado="cargar()" />
     <EtiquetasImpresion :etiquetas="etiquetas" @impreso="etiquetas = []" />
+    <OperacionDialog v-if="operacion" :modo="operacion.modo" :origen="operacion.origen" @cerrar="operacion = null" @hecho="operado" />
 
     <AppModal :open="!!documento" title="Agregar documento" width="30rem" @close="documento = null">
       <form v-if="documento" @submit.prevent="subirDocumento">
@@ -582,6 +601,12 @@ onMounted(async () => {
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
+}
+
+.acciones-lote {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
 }
 
 .tachado {

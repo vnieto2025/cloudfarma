@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { postData } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
@@ -10,6 +11,7 @@ import AppModal from '@/components/AppModal.vue'
 
 // Ubicaciones (modulos/11-06, boceto aprobado): árbol con condición, contenido y etiqueta del estante
 const auth = useAuthStore()
+const router = useRouter()
 const { busy, attempt, quiet } = useAction()
 
 const CONDICIONES = { ambiente: 'Ambiente', refrigerado: 'Refrigerado', control_especial: 'Control especial', cuarentena: 'Cuarentena', devoluciones: 'Devoluciones' }
@@ -63,6 +65,11 @@ async function guardar() {
 async function cambiarEstado(u) {
   if (await attempt(() => postData('/ubicacion/change_status', { ubicacion_id: u.id, activo: !u.activo }),
     { success: u.activo ? 'Ubicación inactivada.' : 'Ubicación activada.' }) !== undefined) await load()
+}
+
+async function contar(u) {
+  const r = await attempt(() => postData('/conteo/abrir', { ubicacion_id: u.id }))
+  if (r) router.push({ name: 'conteo', params: { id: r.conteo_id } })
 }
 
 function etiquetas(lista) {
@@ -131,6 +138,8 @@ onMounted(load)
           <small>{{ seleccion.nombre }} · {{ sede }}</small>
         </div>
         <div class="form-actions">
+          <button v-if="auth.can('inventario.contar') && !seleccion.tiene_hijas && seleccion.activo" class="btn btn-secundario" type="button"
+                  :disabled="busy" @click="contar(seleccion)">Contar ahora</button>
           <template v-if="puedeEditar">
             <button class="btn btn-secundario" type="button" @click="form = { ...seleccion, padre_id: seleccion.padre_id || '', temp_min: seleccion.temp_min ?? '', temp_max: seleccion.temp_max ?? '' }">Editar</button>
             <button class="btn btn-secundario" type="button" @click="nueva(seleccion)">+ Ubicación adentro</button>
