@@ -11,7 +11,10 @@ from Models.rol_model import RolModel
 from Models.rol_permiso_model import RolPermisoModel
 from Models.parametro_model import ParametroModel
 from Models.auditoria_model import AuditoriaModel
-from Utils.catalogo import PLANTILLAS, PARAMETROS_EMPRESA
+from Utils.catalogo import PLANTILLAS, PARAMETROS_EMPRESA, CATEGORIAS_INICIALES, IMPUESTOS_INICIALES, LISTA_INICIAL
+from Models.categoria_model import CategoriaModel
+from Models.impuesto_model import ImpuestoModel
+from Models.lista_precios_model import ListaPreciosModel
 from Utils.contexto import fijar_empresa
 from Utils.tools import nuevo_id, fecha_local
 
@@ -53,6 +56,13 @@ def crear_empresa(db, datos: dict, sede_nombre: str) -> dict:
     for clave, valor in PARAMETROS_EMPRESA.items():
         db.add(ParametroModel({"id": nuevo_id(), "empresa_id": empresa_id, "clave": clave, "valor": valor,
                                "vigente_desde": hoy}))
+
+    for orden, (nombre, grupo) in enumerate(CATEGORIAS_INICIALES, start=1):
+        db.add(CategoriaModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre, "grupo": grupo, "orden": orden * 10}))
+    for nombre, tipo, bp, fijo, activo in IMPUESTOS_INICIALES:
+        db.add(ImpuestoModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre, "tipo": tipo, "porcentaje_bp": bp,
+                              "valor_fijo": fijo, "activo": activo}))
+    db.add(ListaPreciosModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": LISTA_INICIAL, "defecto": True}))
 
     db.add(AuditoriaModel({"id": nuevo_id(), "empresa_id": empresa_id, "accion": "plataforma.empresa.crear",
                            "entidad": "empresa", "entidad_id": empresa_id}))

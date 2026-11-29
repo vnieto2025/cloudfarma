@@ -4,6 +4,7 @@ from Utils.catalogo import PARAMETROS_EMPRESA
 from Utils.parametros import vigente, invalidar
 from Models.rol_model import PLANTILLAS_ROL
 from Querys.base import Querys
+from Utils.imagenes import decodificar, guardar_logo
 from Models.empresa_model import EmpresaModel
 from Models.parametro_model import ParametroModel
 
@@ -115,3 +116,12 @@ class Empresa:
         self.db.commit()
         invalidar(self.ctx["empresa_id"])
         return self.tools.output(201, "Parámetro guardado." if desde == fecha_local() else f"Parámetro programado desde el {desde:%d/%m/%Y}.")
+
+    # Logo horizontal: sale en el menú y en los comprobantes. Tamaño sugerido 600 × 200 px
+    def logo(self, data: dict):
+        empresa = self.db.query(EmpresaModel).filter(EmpresaModel.id == self.ctx["empresa_id"]).with_for_update().first()
+        anterior = empresa.logo_url
+        empresa.logo_url = None if data.get("quitar") is True else guardar_logo(decodificar(data["archivo"], "El logo"), empresa.id)
+        self.querys.audit("plataforma.empresa.logo", "empresa", empresa.id, antes={"logo": anterior}, despues={"logo": empresa.logo_url}, commit=False)
+        self.db.commit()
+        return self.tools.output(200, "Logo quitado." if empresa.logo_url is None else "Logo guardado.", {"logo_url": empresa.logo_url})

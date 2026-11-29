@@ -89,3 +89,13 @@ PARAMETROS_EMPRESA = {
     "ubicaciones_activas": {"valor": True},
     "2fa_obligatorio_roles": ["administrador"],
 }
+
+
+# Datos de catálogo de cada empresa nueva (F1-01 §6)
+CATEGORIAS_INICIALES = [("Éticos", "etico"), ("Populares", "popular"), ("Cuidado personal", "cuidado_personal"), ("Bebé", "bebe"),
+                        ("Dispositivos médicos", "dispositivo"), ("Servicios", "servicio")]
+# (nombre, tipo, porcentaje en puntos básicos, valor fijo, activo). Clasificación tributaria [POR VERIFICAR] (F1-01 §6);
+# el impuesto a bolsas nace inactivo y sin valor: lo define la droguería con su contador
+IMPUESTOS_INICIALES = [("Excluido", "iva", 0, None, True), ("Exento", "iva", 0, None, True), ("IVA 19 %", "iva", 1900, None, True),
+                       ("IVA 5 %", "iva", 500, None, True), ("Impuesto a bolsas", "bolsa", None, 0, False)]
+LISTA_INICIAL = "Público general"

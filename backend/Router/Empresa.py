@@ -30,3 +30,11 @@ def empresa_guardar_parametro(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
     response = Empresa(db, request.state.user).guardar_parametro(data)
     return response
+
+
+@empresa_router.post('/empresa/logo', tags=["Empresa"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=['config.empresa']))])
+@http_decorator
+def empresa_logo(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Empresa(db, request.state.user).logo(data)
+    return response

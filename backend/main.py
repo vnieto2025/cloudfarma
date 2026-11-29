@@ -1,5 +1,7 @@
 import os
 from fastapi import FastAPI, Response
+from fastapi.staticfiles import StaticFiles
+from Utils.imagenes import MEDIA_DIR
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 import Models  # noqa: F401 (registra todas las tablas; el esquema lo crean las migraciones con seed.py)
@@ -15,6 +17,8 @@ from Router.Empresa import empresa_router
 from Router.Sede import sede_router
 from Router.Terminal import terminal_router
 from Router.Autorizacion import autorizacion_router
+from Router.Catalogo import catalogo_router
+from Router.Producto import producto_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -47,6 +51,21 @@ app.include_router(empresa_router)
 app.include_router(sede_router)
 app.include_router(terminal_router)
 app.include_router(autorizacion_router)
+app.include_router(catalogo_router)
+app.include_router(producto_router)
+
+
+class Archivos(StaticFiles):
+    """ Fotos, logos y documentos: nombres aleatorios que no cambian, así que se guardan en caché """
+
+    def file_response(self, *args, **kwargs):
+        respuesta = super().file_response(*args, **kwargs)
+        respuesta.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        respuesta.headers["X-Content-Type-Options"] = "nosniff"
+        return respuesta
+
+
+app.mount("/media", Archivos(directory=MEDIA_DIR), name="media")
 
 
 # Para Docker y los monitores: responde si la aplicación llega a la base de datos
