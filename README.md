@@ -48,4 +48,9 @@ y, si Windows lo pregunta, permite el acceso en redes privadas.
 ```bash
 cd backend && env/Scripts/python -m pytest tests -q     # usa la base DB_NAME_TEST, que se recrea en cada corrida
 cd e2e && python correr_todo.py                          # recrea la base cloudfarma_e2e y levanta todo solo
+cd backend && env/Scripts/python pruebas_carga.py         # 6.000 productos y 20.000 lotes en cloudfarma_carga; mide tiempos
 ```
+
+El proceso nocturno del inventario (consistencia y lotes vencidos) corre solo a las 00:05 dentro del servidor; a mano:
+`env/Scripts/python nocturno.py`. El estado de la fase 1 está en
+[F1-06-cierre-de-fase.md](cloudfarma/docs/fase-1/F1-06-cierre-de-fase.md).

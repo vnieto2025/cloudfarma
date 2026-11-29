@@ -109,6 +109,22 @@ with sync_playwright() as p:
     page.get_by_role("searchbox", name="Buscar productos").fill("cetirizina")
     expect(page.get_by_role("row", name=re.compile("Cetirizina 10 mg"))).to_contain_text("$5.900")
 
+    # Importación de precios por presentación
+    libro = Workbook()
+    hoja = libro.active
+    hoja.append(["Producto", "Presentación", "PVP"])
+    hoja.append(["Ibuprofeno 400 mg", "Blíster x10", "2950"])
+    ruta_precios = OUT / "precios.xlsx"
+    libro.save(ruta_precios)
+    page.get_by_role("searchbox", name="Buscar productos").fill("")
+    page.get_by_role("button", name="Importar precios").click()
+    precios = page.get_by_role("dialog", name="Importar precios desde Excel")
+    precios.locator("input[type=file]").set_input_files(str(ruta_precios))
+    precios.get_by_role("button", name="Revisar el archivo").click()
+    precios.get_by_role("button", name=re.compile("Importar 1 precios")).click()
+    expect(precios.get_by_role("status")).to_contain_text("Se importaron 1 precios")
+    precios.get_by_role("button", name="Listo").click()
+
     # Cambio masivo con vista previa
     page.get_by_role("link", name="Configuración").click()
     page.get_by_role("link", name="Impuestos y precios").click()

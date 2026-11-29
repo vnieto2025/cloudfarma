@@ -25,3 +25,5 @@ Caja y ventas, facturación electrónica, compras con proveedor, clientes y cré
 ## Criterio de salida
 
 La fase termina cuando se puede: crear una empresa con su administrador; crear usuarios con roles; emparejar una terminal; crear productos con presentaciones y códigos (o traerlos del catálogo maestro); cargar el inventario inicial por lote y ubicación; hacer ajustes, mermas, traslados y conteos; consultar el kardex; y las pruebas de FEFO, cajas abiertas, concurrencia y aislamiento entre empresas pasan.
+
+Cierre de la fase, evidencia del criterio de salida, revisión de seguridad y pruebas de carga: [F1-06-cierre-de-fase.md](F1-06-cierre-de-fase.md).

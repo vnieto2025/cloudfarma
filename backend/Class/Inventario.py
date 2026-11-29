@@ -62,49 +62,49 @@ class Inventario:
     # ---------- Lotes y vencimientos (modulos/11-05) ----------
 
     def lotes(self, data: dict):
+        """ Todo en la base de datos (semáforo, totales, filtro y orden): con 20.000 lotes responde en milisegundos (F1-05 6.3) """
         sede = Ubicacion(self.db, self.ctx).sede(data)
         filtro = data.get("filtro") or "todos"
         if filtro not in FILTROS_LOTES:
             raise CustomException("El filtro no es válido.")
         hoy = fecha_local()
         semaforo = self.semaforo()
-        filas = self.db.execute(text("""
-            SELECT l.id, l.numero, l.vence_en, p.id, p.nombre, p.tipo_venta, u.id, u.nombre, u.codigo, u.vendible, u.condicion,
-                   e.unidades, coalesce(c.costo_unitario_milesimas, 0)
-            FROM existencia e JOIN lote l ON l.id = e.lote_id JOIN producto p ON p.id = e.producto_id JOIN ubicacion u ON u.id = e.ubicacion_id
-            LEFT JOIN costo_promedio c ON c.sede_id = e.sede_id AND c.producto_id = e.producto_id
-            WHERE e.sede_id = :s AND e.unidades > 0 ORDER BY l.vence_en NULLS LAST, p.nombre"""), {"s": sede.id}).all()
-        factores = {}
-        q = normalize_text(data.get("q") or "")
-        kpis = {k: {"lotes": 0, "valor": 0} for k in ("vencido", "rojo", "ambar", "verde")}
-        resultado = []
-        for (lote_id, numero, vence, producto_id, nombre, tipo_venta, ubicacion_id, ubicacion, codigo, vendible, condicion,
-             unidades, costo) in filas:
-            estado = estado_lote(vence, semaforo, hoy)
-            valor = round(unidades * costo / 1000)
-            if vendible:
-                kpis[estado]["lotes"] += 1
-                kpis[estado]["valor"] += valor
-            if q and q not in normalize_text(nombre) and q not in normalize_text(numero):
-                continue
-            if filtro == "por_vencer" and not (vendible and estado in ("rojo", "ambar")):
-                continue
-            if filtro == "vencidos" and estado != "vencido":
-                continue
-            if filtro == "cuarentena" and vendible:
-                continue
-            if producto_id not in factores:
-                factores[producto_id] = self.servicio.factor_mostrar(self.servicio.producto(producto_id))
-            resultado.append({
-                "lote_id": lote_id, "lote": numero, "vence_en": vence, "dias": (vence - hoy).days if vence else None, "estado": estado,
-                "producto_id": producto_id, "producto": nombre, "controlado": tipo_venta == "controlado", "ubicacion_id": ubicacion_id,
-                "ubicacion": ubicacion, "codigo_ubicacion": codigo, "vendible": vendible, "en_cuarentena": condicion == "cuarentena",
-                "unidades": unidades, "cantidad": formato(unidades, factores[producto_id]), "valor_costo": valor,
-            })
-        activos = sum(v["lotes"] for v in kpis.values())
+        base = """
+            WITH filas AS (
+              SELECT l.id AS lote_id, l.numero, l.vence_en, p.id AS producto_id, p.nombre, p.tipo_venta, u.id AS ubicacion_id, u.nombre AS ubicacion,
+                     u.codigo, u.vendible, u.condicion, e.unidades, round(e.unidades * coalesce(c.costo_unitario_milesimas, 0) / 1000.0)::bigint AS valor,
+                     coalesce(CASE WHEN p.fraccionable THEN pc.factor_unidades END,
+                              (SELECT max(pr.factor_unidades) FROM presentacion pr WHERE pr.producto_id = p.id AND pr.activo AND pr.es_venta), 1) AS factor,
+                     CASE WHEN l.vence_en IS NULL THEN 'verde' WHEN l.vence_en < :hoy THEN 'vencido'
+                          WHEN l.vence_en - :hoy <= :rojo THEN 'rojo' WHEN l.vence_en - :hoy <= :ambar THEN 'ambar' ELSE 'verde' END AS estado
+              FROM existencia e JOIN lote l ON l.id = e.lote_id JOIN producto p ON p.id = e.producto_id JOIN ubicacion u ON u.id = e.ubicacion_id
+              LEFT JOIN presentacion pc ON pc.id = p.presentacion_cerrada_id
+              LEFT JOIN costo_promedio c ON c.sede_id = e.sede_id AND c.producto_id = e.producto_id
+              WHERE e.sede_id = :s AND e.unidades > 0)"""
+        params = {"s": sede.id, "hoy": hoy, "rojo": int(semaforo.get("rojo_dias", 30)), "ambar": int(semaforo.get("ambar_dias", 90))}
+        kpis = {k: {"lotes": 0, "valor_costo": 0} for k in ("vencido", "rojo", "ambar", "verde")}
+        for estado, lotes, valor in self.db.execute(text(base + " SELECT estado, count(*), coalesce(sum(valor), 0) FROM filas WHERE vendible GROUP BY estado"),
+                                                    params).all():
+            kpis[estado] = {"lotes": lotes, "valor_costo": int(valor)}
+        condiciones = []
+        if data.get("q"):
+            condiciones.append("(nombre ILIKE :q OR numero ILIKE :q)")
+            params["q"] = f"%{clean_text(data['q'])}%"
+        condiciones.append({"todos": "true", "por_vencer": "vendible AND estado IN ('rojo', 'ambar')", "vencidos": "estado = 'vencido'",
+                            "cuarentena": "NOT vendible"}[filtro])
+        donde = " AND ".join(condiciones)
+        total = self.db.execute(text(base + f" SELECT count(*) FROM filas WHERE {donde}"), params).scalar()
+        filas = self.db.execute(text(base + f" SELECT * FROM filas WHERE {donde} ORDER BY vence_en NULLS LAST, nombre LIMIT 500"), params).mappings().all()
+        resultado = [{
+            "lote_id": f["lote_id"], "lote": f["numero"], "vence_en": f["vence_en"], "dias": (f["vence_en"] - hoy).days if f["vence_en"] else None,
+            "estado": f["estado"], "producto_id": f["producto_id"], "producto": f["nombre"], "controlado": f["tipo_venta"] == "controlado",
+            "ubicacion_id": f["ubicacion_id"], "ubicacion": f["ubicacion"], "codigo_ubicacion": f["codigo"], "vendible": f["vendible"],
+            "en_cuarentena": f["condicion"] == "cuarentena", "unidades": f["unidades"], "cantidad": formato(f["unidades"], f["factor"]),
+            "valor_costo": f["valor"],
+        } for f in filas]
         return self.tools.output(200, "Lotes.", filtrar(self.ctx, {
-            "sede": {"id": sede.id, "nombre": sede.nombre}, "lotes": resultado[:500], "total": len(resultado), "activos": activos,
-            "kpis": {k: ({"lotes": v["lotes"], "valor_costo": v["valor"]}) for k, v in kpis.items()}, "semaforo": semaforo,
+            "sede": {"id": sede.id, "nombre": sede.nombre}, "lotes": resultado, "total": total, "activos": sum(v["lotes"] for v in kpis.values()),
+            "kpis": kpis, "semaforo": semaforo,
         }))
 
     # ---------- Carga inicial (F1-04 §9.1) ----------
