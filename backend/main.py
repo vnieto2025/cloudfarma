@@ -1,4 +1,6 @@
+import asyncio
 import os
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 from Utils.imagenes import MEDIA_DIR
@@ -22,13 +24,24 @@ from Router.Producto import producto_router
 from Router.Importacion import importacion_router
 from Router.Ubicacion import ubicacion_router
 from Router.Inventario import inventario_router
+from Router.Operaciones import operaciones_router
+from Router.ImportacionInventario import importacion_inventario_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
 if EN_PRODUCCION and len(os.getenv("MY_SECRET_KEY") or "") < 32:
     raise SystemExit("MY_SECRET_KEY debe tener mínimo 32 caracteres en producción.")
 
-app = FastAPI(docs_url=None if EN_PRODUCCION else "/docs", redoc_url=None,
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Proceso nocturno del inventario: consistencia y lotes vencidos (F1-05 5.8)
+    from Utils.nocturno import programar
+    tarea = asyncio.create_task(programar())
+    yield
+    tarea.cancel()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None if EN_PRODUCCION else "/docs", redoc_url=None,
               openapi_url=None if EN_PRODUCCION else "/openapi.json")
 app.title = "CloudFarma"
 app.version = "0.1.0"
@@ -59,6 +72,8 @@ app.include_router(producto_router)
 app.include_router(importacion_router)
 app.include_router(ubicacion_router)
 app.include_router(inventario_router)
+app.include_router(operaciones_router)
+app.include_router(importacion_inventario_router)
 
 
 class Archivos(StaticFiles):

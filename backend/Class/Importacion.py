@@ -51,12 +51,13 @@ SI = {"si", "s", "x", "1", "true", "verdadero"}
 PRINCIPIO = re.compile(r"^\s*(.+?)\s+([\d.,]+)\s*([a-zA-Zµ%/0-9]+)\s*$")
 
 
-def proponer(columnas: list) -> dict:
+def proponer(columnas: list, campos: dict = None) -> dict:
     """ Relación columna del archivo → campo, por similitud de nombres """
+    campos = campos or CAMPOS
     mapeo = {}
     for indice, titulo in enumerate(columnas):
         texto = normalize_text(titulo)
-        for campo, (_, _, sinonimos) in CAMPOS.items():
+        for campo, (_, _, sinonimos) in campos.items():
             if campo not in mapeo.values() and (texto in sinonimos or any(texto == normalize_text(s) for s in sinonimos)):
                 mapeo[str(indice)] = campo
                 break
@@ -72,6 +73,9 @@ def texto(valor):
 
 
 class Importacion:
+
+    TIPO = "productos"
+    CAMPOS = CAMPOS
 
     def __init__(self, db, ctx: dict):
         self.db = db
@@ -94,7 +98,7 @@ class Importacion:
         contenido = decodificar(data["archivo"], "El archivo")
         columnas, filas = leer_tabla(contenido, formato, MAX_FILAS)
         ruta = guardar_bytes(contenido, self.ctx["empresa_id"], "importaciones", formato)
-        importacion = ImportacionModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "tipo": "productos", "archivo_url": ruta,
+        importacion = ImportacionModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "tipo": self.TIPO, "archivo_url": ruta,
                                         "nombre_archivo": nombre, "estado": "cargado", "filas_total": len(filas),
                                         "creado_por": self.ctx["usuario_id"]})
         self.db.add(importacion)
@@ -102,8 +106,8 @@ class Importacion:
         self.db.commit()
         return self.tools.output(201, f"Archivo cargado: {len(filas)} filas.", {
             "id": importacion.id, "columnas": [texto(c) or f"Columna {i + 1}" for i, c in enumerate(columnas)],
-            "mapeo": proponer(columnas), "muestra": [[texto(v) for v in fila] for _, fila in filas[:5]], "filas_total": len(filas),
-            "campos": [{"campo": c, "titulo": t, "obligatorio": o} for c, (t, o, _) in CAMPOS.items()],
+            "mapeo": proponer(columnas, self.CAMPOS), "muestra": [[texto(v) for v in fila] for _, fila in filas[:5]], "filas_total": len(filas),
+            "campos": [{"campo": c, "titulo": t, "obligatorio": o} for c, (t, o, _) in self.CAMPOS.items()],
         })
 
     def leer(self, importacion):
@@ -113,6 +117,8 @@ class Importacion:
 
     def validar(self, data: dict):
         importacion = self.querys.get_own(ImportacionModel, data["importacion_id"], "importación", lock=True)
+        if importacion.tipo != self.TIPO:
+            raise CustomException("Esta importación es de otro tipo.")
         if importacion.estado == "aplicado":
             raise CustomException("Esta importación ya se aplicó.")
         mapeo = self.limpiar_mapeo(data.get("mapeo") or {})
@@ -137,10 +143,10 @@ class Importacion:
         })
 
     def limpiar_mapeo(self, mapeo: dict) -> dict:
-        limpio = {str(k): v for k, v in mapeo.items() if v in CAMPOS}
+        limpio = {str(k): v for k, v in mapeo.items() if v in self.CAMPOS}
         if len(set(limpio.values())) != len(limpio):
             raise CustomException("Dos columnas no pueden ir al mismo campo.")
-        faltan = [CAMPOS[c][0] for c, (_, obligatorio, _) in CAMPOS.items() if obligatorio and c not in limpio.values()]
+        faltan = [self.CAMPOS[c][0] for c, (_, obligatorio, _) in self.CAMPOS.items() if obligatorio and c not in limpio.values()]
         if faltan:
             raise CustomException(f"Relaciona la columna obligatoria: {', '.join(faltan)}.")
         return limpio
@@ -299,7 +305,7 @@ class Importacion:
                                  {"aplicadas": aplicadas, "con_error": importacion.filas_error, "errores_url": importacion.errores_url})
 
     def list(self, data: dict):
-        filas = self.querys.scoped(ImportacionModel).order_by(ImportacionModel.creado_en.desc()).limit(20).all()
+        filas = self.querys.scoped(ImportacionModel).filter(ImportacionModel.tipo == self.TIPO).order_by(ImportacionModel.creado_en.desc()).limit(20).all()
         return self.tools.output(200, "Importaciones.", [{
             "id": i.id, "tipo": i.tipo, "nombre_archivo": i.nombre_archivo, "estado": i.estado, "filas_total": i.filas_total,
             "filas_ok": i.filas_ok, "filas_error": i.filas_error, "errores_url": i.errores_url, "creado_en": i.creado_en,

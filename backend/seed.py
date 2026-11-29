@@ -65,6 +65,7 @@ def rol_aplicacion(engine, usuario, clave):
         conn.execute(text(f'REVOKE ALL ON alembic_version FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION ingreso_empresas(citext) TO "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION nit_registrado(text) TO "{usuario}"'))
+        conn.execute(text(f'GRANT EXECUTE ON FUNCTION empresas_para_procesos() TO "{usuario}"'))
 
 
 def catalogo(engine):

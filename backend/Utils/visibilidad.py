@@ -3,7 +3,7 @@ Visibilidad de datos sensibles en las respuestas (F1-02 §4.3): no basta con ocu
 la API no los envía a quien no tiene el permiso.
 """
 CAMPOS = {
-    "ver.costos": {"costo", "costo_promedio", "costo_unitario", "costo_total", "margen", "valor_costo"},
+    "ver.costos": {"costo", "costo_promedio", "costo_unitario", "costo_total", "margen", "valor_costo", "costo_perdido"},
     "ver.utilidad": {"utilidad", "utilidad_bruta", "margen_utilidad"},
 }
 

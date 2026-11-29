@@ -23,7 +23,7 @@ from Models.existencia_model import ExistenciaModel
 from Models.movimiento_inventario_model import MovimientoInventarioModel
 from Models.costo_promedio_model import CostoPromedioModel
 
-TIPOS_ENTRADA = {"carga_inicial", "compra", "devolucion_venta", "traslado_entrada", "ajuste_positivo"}
+TIPOS_ENTRADA = {"carga_inicial", "compra", "devolucion_venta", "traslado_entrada", "ajuste_positivo", "anulacion"}
 TIPOS_SALIDA = {"venta", "devolucion_proveedor", "traslado_salida", "ajuste_negativo", "merma"}
 
 
@@ -173,7 +173,7 @@ class ServicioInventario:
                                                      ExistenciaModel.ubicacion_id == ubicacion.id).with_for_update().populate_existing().one()
 
     def aplicar(self, existencia, producto, unidades: int, tipo: str, documento_tipo: str, documento_id, motivo=None,
-                costo_milesimas=None, permitir_negativo=False) -> MovimientoInventarioModel:
+                costo_milesimas=None, permitir_negativo=False, origen_id=None) -> MovimientoInventarioModel:
         """ Escribe el movimiento y actualiza la existencia. La caja abierta se recalcula por el invariante """
         if unidades == 0:
             raise CustomException("La cantidad no puede ser cero.")
@@ -187,7 +187,8 @@ class ServicioInventario:
             "id": nuevo_id(), "empresa_id": self.empresa_id, "sede_id": existencia.sede_id, "producto_id": producto.id,
             "lote_id": existencia.lote_id, "ubicacion_id": existencia.ubicacion_id, "tipo": tipo, "unidades": unidades,
             "delta_caja_abierta": delta, "costo_unitario_milesimas": costo_milesimas, "documento_tipo": documento_tipo,
-            "documento_id": documento_id, "motivo": motivo, "usuario_id": self.ctx["usuario_id"], "terminal_id": self.ctx.get("terminal_id"),
+            "documento_id": documento_id, "movimiento_origen_id": origen_id, "motivo": motivo, "usuario_id": self.ctx["usuario_id"],
+            "terminal_id": self.ctx.get("terminal_id"),
             "ocurrido_en": now()})
         self.db.add(movimiento)
         existencia.unidades = nuevas
@@ -224,7 +225,7 @@ class ServicioInventario:
     # ---------- Entradas ----------
 
     def registrar_entrada(self, producto, lote, ubicacion, unidades: int, tipo: str, documento_tipo: str, documento_id,
-                          motivo=None, costo_milesimas=None):
+                          motivo=None, costo_milesimas=None, origen_id=None):
         """ Carga inicial, compra, ajuste positivo, devolución de venta, traslado (entrada) """
         if tipo not in TIPOS_ENTRADA:
             raise CustomException("Tipo de entrada no válido.")
@@ -232,12 +233,14 @@ class ServicioInventario:
             raise CustomException("La cantidad que entra debe ser mayor que cero.")
         self.validar_destino(producto, ubicacion)
         self.bloquear(producto.id, ubicacion.sede_id)
-        if costo_milesimas is not None and tipo != "traslado_entrada":
+        # Con costo, entra al promedio de la sede (también al recibir un traslado de otra sede: el costo viaja con la mercancía).
+        # Los traslados dentro de la sede no pasan por aquí: no mueven el promedio
+        if costo_milesimas is not None:
             self.actualizar_costo(producto, ubicacion.sede_id, unidades, costo_milesimas)
         else:
             costo_milesimas = self.costo(producto.id, ubicacion.sede_id)
         existencia = self.existencia(lote, ubicacion, producto)
-        return self.aplicar(existencia, producto, unidades, tipo, documento_tipo, documento_id, motivo, costo_milesimas)
+        return self.aplicar(existencia, producto, unidades, tipo, documento_tipo, documento_id, motivo, costo_milesimas, origen_id=origen_id)
 
     # ---------- Salidas (§5 y §6) ----------
 
@@ -331,6 +334,20 @@ class ServicioInventario:
             costo = self.costo(producto.id, ubicacion.sede_id)
             movimientos.append(self.aplicar(existencia, producto, -cantidad, tipo, documento_tipo, documento_id, motivo, costo))
         return movimientos
+
+    def salida_de(self, producto, lote, ubicacion, unidades: int, tipo: str, documento_tipo: str, documento_id, motivo=None):
+        """ Salida de un lote y una ubicación concretos (ajuste negativo, merma, diferencia de conteo): no aplica FEFO """
+        if tipo not in TIPOS_SALIDA:
+            raise CustomException("Tipo de salida no válido.")
+        filas = self.bloquear(producto.id, ubicacion.sede_id)
+        existencia = next((f for f in filas if f.lote_id == lote.id and f.ubicacion_id == ubicacion.id), None)
+        disponible = existencia.unidades if existencia else 0
+        if unidades <= 0:
+            raise CustomException("La cantidad debe ser mayor que cero.")
+        if disponible < unidades:
+            raise CustomException(f"En {ubicacion.nombre} solo hay {formato(disponible, self.factor_mostrar(producto))} del lote {lote.numero} "
+                                  f"de «{producto.nombre}».", 409)
+        return self.aplicar(existencia, producto, -unidades, tipo, documento_tipo, documento_id, motivo, self.costo(producto.id, ubicacion.sede_id))
 
     # ---------- Traslados ----------
 
