@@ -326,7 +326,7 @@ class Auth:
         return respuesta
 
     def yo(self):
-        datos = {k: v for k, v in self.ctx.items() if k not in ("ip", "agente", "modo", "autorizacion")}
+        datos = {k: v for k, v in self.ctx.items() if k not in ("ip", "agente", "modo", "autorizacion", "idempotencia")}
         return self.tools.output(200, "Datos de la sesión.", datos)
 
     def cerrar(self, sesion, motivo: str, sospechosa=False):

@@ -30,4 +30,5 @@ class JWTBearer(HTTPBearer):
         )
         ctx["modo"] = exigir(ctx, self.permisos, autorizado=bool(request.headers.get("x-autorizacion")))
         ctx["autorizacion"] = request.headers.get("x-autorizacion")
+        ctx["idempotencia"] = request.headers.get("idempotency-key")
         request.state.user = ctx

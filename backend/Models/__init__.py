@@ -34,3 +34,12 @@ from Models.foto_producto_model import FotoProductoModel  # noqa: F401
 from Models.documento_producto_model import DocumentoProductoModel  # noqa: F401
 from Models.importacion_model import ImportacionModel  # noqa: F401
 from Models.secuencia_model import SecuenciaModel  # noqa: F401
+from Models.ubicacion_model import UbicacionModel  # noqa: F401
+from Models.lote_model import LoteModel  # noqa: F401
+from Models.existencia_model import ExistenciaModel  # noqa: F401
+from Models.movimiento_inventario_model import MovimientoInventarioModel  # noqa: F401
+from Models.costo_promedio_model import CostoPromedioModel  # noqa: F401
+from Models.ajuste_model import AjusteModel  # noqa: F401
+from Models.traslado_model import TrasladoModel  # noqa: F401
+from Models.conteo_model import ConteoModel  # noqa: F401
+from Models.conteo_linea_model import ConteoLineaModel  # noqa: F401

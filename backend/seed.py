@@ -60,7 +60,7 @@ def rol_aplicacion(engine, usuario, clave):
         conn.execute(text(f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "{usuario}"'))
         # Catálogo global: la aplicación solo lo lee
         conn.execute(text(f'REVOKE INSERT, UPDATE, DELETE ON permiso, producto_maestro FROM "{usuario}"'))
-        conn.execute(text(f'REVOKE UPDATE, DELETE ON historial_precio FROM "{usuario}"'))
+        conn.execute(text(f'REVOKE UPDATE, DELETE ON historial_precio, movimiento_inventario, ajuste FROM "{usuario}"'))
         conn.execute(text(f'REVOKE UPDATE, DELETE ON auditoria, parametro FROM "{usuario}"'))
         conn.execute(text(f'REVOKE ALL ON alembic_version FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION ingreso_empresas(citext) TO "{usuario}"'))
