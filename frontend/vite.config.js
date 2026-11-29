@@ -15,10 +15,12 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  // 5174 y 8001: no chocan con RestaurantERP (5173 y 8000) si ambos corren en el mismo equipo
   server: {
+    port: 5174,
     proxy: {
       '/api': {
-        target: process.env.VITE_BACKEND || 'http://localhost:8000',
+        target: process.env.VITE_BACKEND || 'http://localhost:8001',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },

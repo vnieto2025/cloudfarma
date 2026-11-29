@@ -83,4 +83,6 @@ def salud():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=os.getenv("APP_ENV", "production") == "development")
+    # 8001 para no chocar con RestaurantERP (8000) si ambos corren en el mismo equipo
+    uvicorn.run("main:app", host="0.0.0.0", port=int(os.getenv("APP_PORT", "8001")),
+                reload=os.getenv("APP_ENV", "production") == "development")

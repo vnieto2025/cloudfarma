@@ -20,7 +20,7 @@ def modo():
 
 
 def url_publica(ruta: str) -> str:
-    return f"{os.getenv('PUBLIC_URL', 'http://localhost:5173').rstrip('/')}{ruta}"
+    return f"{os.getenv('PUBLIC_URL', 'http://localhost:5174').rstrip('/')}{ruta}"
 
 
 def enviar(destino: str, asunto: str, texto: str):

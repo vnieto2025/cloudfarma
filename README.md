@@ -23,12 +23,12 @@ python -m venv env
 env/Scripts/pip install -r requirements-dev.txt
 cp .env.example .env            # completar claves; DB_USER debe ser dueño de la base con BYPASSRLS (ADR-013)
 env/Scripts/python seed.py --demo   # migraciones, rol cf_app, catálogo y dos droguerías de ejemplo
-env/Scripts/python main.py          # http://localhost:8000
+env/Scripts/python main.py          # http://localhost:8001
 
 # Frontend (otra terminal)
 cd frontend
 pnpm install
-pnpm dev                            # http://localhost:5173 (la API va por /api)
+pnpm dev --host                     # http://localhost:5174 y http://IP-DEL-PC:5174 (la API va por /api)
 ```
 
 Usuarios de ejemplo (clave `farmacia2026`): `admin@lasalud.demo`, `regente@lasalud.demo`, `cajero@lasalud.demo`,
@@ -37,6 +37,11 @@ activar la verificación en dos pasos en su primer ingreso (Google Authenticator
 
 Sin `SMTP_HOST` en `.env`, los correos (enlaces para definir o recuperar la clave, confirmación del registro) no se
 envían: quedan en `backend/correos_dev.jsonl`.
+
+O todo de una vez con **`iniciar.bat`** (aplica migraciones, abre backend y frontend en su ventana y el navegador).
+Los puertos 8001 y 5174 no chocan con RestaurantERP (8000 y 5173). Para que otros equipos de la red entren, abren
+`http://IP-DEL-PC:5174`; en `backend/.env` pon esa misma dirección en `PUBLIC_URL` (la usan los enlaces de los correos)
+y, si Windows lo pregunta, permite el acceso en redes privadas.
 
 ## Pruebas
 
