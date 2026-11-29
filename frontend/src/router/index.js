@@ -21,15 +21,17 @@ const router = createRouter({
         {
           path: 'configuracion',
           component: () => import('@/views/ConfiguracionView.vue'),
-          meta: { permisos: ['config.empresa', 'config.usuarios', 'config.terminales'] },
+          meta: { permisos: ['config.empresa', 'config.usuarios', 'config.terminales', 'catalogo.precios'] },
           children: [
             { path: '', name: 'configuracion', redirect: () => primeraPestana(useAuthStore()) },
             { path: 'empresa', name: 'config-empresa', component: () => import('@/views/config/ConfigEmpresa.vue'), meta: { permisos: ['config.empresa'] } },
             { path: 'sedes', name: 'config-sedes', component: () => import('@/views/config/ConfigSedes.vue'), meta: { permisos: ['config.empresa'] } },
             { path: 'terminales', name: 'config-terminales', component: () => import('@/views/config/ConfigTerminales.vue'), meta: { permisos: ['config.terminales'] } },
+            { path: 'impuestos', name: 'config-impuestos', component: () => import('@/views/config/ConfigImpuestos.vue'), meta: { permisos: ['config.empresa', 'catalogo.precios'] } },
             { path: 'usuarios', name: 'config-usuarios', component: () => import('@/views/config/ConfigUsuarios.vue'), meta: { permisos: ['config.usuarios'] } },
           ],
         },
+        { path: 'productos', name: 'productos', component: () => import('@/views/ProductosView.vue'), meta: { permisos: ['catalogo.ver'] } },
         { path: 'auditoria', name: 'auditoria', component: () => import('@/views/AuditoriaView.vue'), meta: { permisos: ['auditoria.ver'] } },
       ],
     },
@@ -40,7 +42,8 @@ const router = createRouter({
 function primeraPestana(auth) {
   if (auth.can('config.usuarios')) return { name: 'config-usuarios' }
   if (auth.can('config.empresa')) return { name: 'config-empresa' }
-  return { name: 'config-terminales' }
+  if (auth.can('config.terminales')) return { name: 'config-terminales' }
+  return { name: 'config-impuestos' }
 }
 
 // Primera pantalla del menú que el usuario puede abrir; si no hay ninguna, la de bienvenida

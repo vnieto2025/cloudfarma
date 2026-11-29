@@ -73,11 +73,13 @@ class Producto:
         fotos = self.querys.fotos_principales(ids)
         categorias = {c.id: c for c in self.querys.scoped(CategoriaModel).all()}
         laboratorios = {lab.id: lab.nombre for lab in self.querys.scoped(LaboratorioModel).all()}
+        codigos = self.querys.codigos([x.id for lista in presentaciones.values() for x in lista])
         resultado = []
         for p in productos:
             categoria = categorias.get(p.categoria_id)
             venta = [x for x in presentaciones.get(p.id, []) if x.es_venta]
-            principal = min(venta, key=lambda x: x.factor_unidades) if venta else None
+            # La presentación que se muestra en la lista es la mayor de venta (la caja), como en el boceto
+            principal = max(venta, key=lambda x: x.factor_unidades) if venta else None
             foto = fotos.get(p.id)
             resultado.append({
                 "id": p.id, "nombre": p.nombre, "tipo": p.tipo, "activo": p.activo, "laboratorio": laboratorios.get(p.laboratorio_id),
@@ -89,6 +91,7 @@ class Producto:
                 "registro_invima": p.registro_invima, "registro_invima_vence": p.registro_invima_vence,
                 "es_medicamento": self.es_medicamento(categoria, p.tipo_venta),
                 "foto": foto.miniatura_96 if foto else None,
+                "codigo": codigos[principal.id][0].codigo if principal and codigos.get(principal.id) else None,
             })
         return resultado
 

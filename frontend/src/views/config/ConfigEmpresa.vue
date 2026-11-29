@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { postData } from '@/services/api'
+import { postData, leerBase64, mediaUrl } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
 import { formatMoney } from '@/utils/format'
@@ -39,6 +39,18 @@ function texto(p) {
     case '2fa_obligatorio_roles': return v.map((r) => PLANTILLAS[r] || r).join(', ')
     default: return JSON.stringify(v)
   }
+}
+
+async function subirLogo(evento) {
+  const archivo = evento.target.files?.[0]
+  evento.target.value = ''
+  if (!archivo) return
+  const r = await attempt(async () => postData('/empresa/logo', { archivo: await leerBase64(archivo) }), { success: 'Logo guardado.' })
+  if (r) await Promise.all([load(), auth.recargar()])
+}
+
+async function quitarLogo() {
+  if (await attempt(() => postData('/empresa/logo', { quitar: true }), { success: 'Logo quitado.' }) !== undefined) await Promise.all([load(), auth.recargar()])
 }
 
 async function guardarDatos() {
@@ -97,6 +109,15 @@ onMounted(load)
         <li><span>Estado</span><span class="badge" :class="empresa.estado === 'activa' ? 'verde' : 'ambar'">
           {{ empresa.estado === 'prueba' ? `En prueba hasta ${empresa.prueba_hasta}` : empresa.estado }}</span></li>
       </ul>
+      <div class="logo">
+        <img v-if="empresa.logo_url" :src="mediaUrl(empresa.logo_url)" alt="Logo de la empresa">
+        <span v-else class="muted">Sin logo. Horizontal, tamaño sugerido 600 × 200 px.</span>
+        <div class="acciones-logo">
+          <label class="btn btn-secundario btn-sm subir">{{ empresa.logo_url ? 'Cambiar logo' : 'Subir logo' }}
+            <input type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" :disabled="busy" @change="subirLogo"></label>
+          <button v-if="empresa.logo_url" class="btn btn-secundario btn-sm" type="button" :disabled="busy" @click="quitarLogo">Quitar</button>
+        </div>
+      </div>
       <form class="datos" @submit.prevent="guardarDatos">
         <div class="field">
           <label for="e-razon">Razón social</label>
@@ -167,6 +188,29 @@ onMounted(load)
   justify-content: flex-end;
   gap: 8px;
   text-align: right;
+}
+
+.logo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.logo img {
+  max-width: 100%;
+  max-height: 4rem;
+  object-fit: contain;
+  align-self: flex-start;
+}
+
+.acciones-logo {
+  display: flex;
+  gap: 8px;
+}
+
+.subir {
+  cursor: pointer;
 }
 
 .datos {

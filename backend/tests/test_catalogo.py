@@ -244,12 +244,12 @@ def test_fotos_con_miniaturas_y_maximo_cinco(client, admin, opciones):
 
 
 def test_inactivar_con_historia_y_borrar_imposible(client, admin, opciones):
-    ficha = datos(post(client, "/producto/save", medicamento(opciones, "Amoxicilina 500 mg", [{"nombre": "Amoxicilina", "valor": 500, "unidad": "mg"}],
+    ficha = datos(post(client, "/producto/save", medicamento(opciones, "Cefalexina 500 mg", [{"nombre": "Cefalexina", "valor": 500, "unidad": "mg"}],
                                                              forma="cápsula", tipo_venta="formula"), token=admin))
     datos(post(client, "/producto/change_status", {"producto_id": ficha["id"], "activo": False, "motivo": "Ya no se trabaja"}, token=admin))
-    lista = datos(post(client, "/producto/list", {"q": "Amoxicilina"}, token=admin))
+    lista = datos(post(client, "/producto/list", {"q": "Cefalexina"}, token=admin))
     assert lista["productos"] == []
-    assert datos(post(client, "/producto/list", {"q": "Amoxicilina", "estado": "inactivos"}, token=admin))["total"] == 1
+    assert datos(post(client, "/producto/list", {"q": "Cefalexina", "estado": "inactivos"}, token=admin))["total"] == 1
     db = SessionLocal()
     try:
         fijar_empresa(db, ficha_empresa(admin))

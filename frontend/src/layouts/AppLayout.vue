@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { MENU } from '@/utils/menu'
+import { mediaUrl } from '@/services/api'
 
 // Menú lateral de 248 px y área de contenido (docs/08-navegacion.md)
 const auth = useAuthStore()
@@ -46,6 +47,7 @@ async function salir() {
       </RouterLink>
 
       <div class="selector">
+        <img v-if="auth.usuario?.empresa?.logo_url" :src="mediaUrl(auth.usuario.empresa.logo_url)" alt="" class="logo-empresa">
         <strong>{{ auth.usuario?.empresa?.nombre }}</strong>
         <span>{{ sede }}</span>
       </div>
@@ -143,6 +145,17 @@ svg {
   border-radius: var(--radio-campo);
   background: var(--marca-medio);
   font-size: 13px;
+}
+
+.logo-empresa {
+  max-width: 100%;
+  max-height: 2.5rem;
+  margin-bottom: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #fff;
+  object-fit: contain;
+  align-self: flex-start;
 }
 
 .selector strong {

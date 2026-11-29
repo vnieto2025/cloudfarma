@@ -82,3 +82,32 @@ export async function post(path, body = {}, opciones = {}) {
 export async function postData(path, body = {}, opciones = {}) {
   return (await post(path, body, opciones)).data
 }
+
+// Pide un archivo al backend (plantillas, exportaciones) y lo guarda con el nombre que este indique
+export async function descargar(path, body = {}) {
+  let response = await enviar(path, body)
+  if (response.status === 401 && getToken() && (await renovar())) response = await enviar(path, body)
+  if (!response.ok) revisar(response, await response.json().catch(() => ({})))
+  const nombre = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] || 'archivo'
+  const url = URL.createObjectURL(await response.blob())
+  const enlace = Object.assign(document.createElement('a'), { href: url, download: nombre })
+  document.body.append(enlace)
+  enlace.click()
+  enlace.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+// Archivos guardados por el backend (fotos, logos, documentos)
+export function mediaUrl(ruta) {
+  return ruta ? `${API_URL}/media/${ruta}` : null
+}
+
+// Lee un archivo del equipo como base64 (los archivos viajan dentro del JSON)
+export function leerBase64(archivo) {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader()
+    lector.onload = () => resolve(String(lector.result).split(',')[1])
+    lector.onerror = () => reject(new Error('No se pudo leer el archivo.'))
+    lector.readAsDataURL(archivo)
+  })
+}

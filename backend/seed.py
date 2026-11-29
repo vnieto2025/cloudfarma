@@ -109,6 +109,54 @@ DEMO = [
 ]
 
 
+# Fichas de demostración del catálogo maestro (sin verificar: la fuente oficial es la decisión pendiente P-06)
+MAESTRO_DEMO = [
+    {"gtin": "7709990000016", "nombre": "Diclofenaco 50 mg tableta", "forma_farmaceutica": "tableta", "laboratorio": "Lab. Demo",
+     "registro_invima": "INVIMA DEMO-0001", "tipo_venta": "libre", "principios": [{"nombre": "Diclofenaco", "valor": 50, "unidad": "mg"}]},
+    {"gtin": "7709990000023", "nombre": "Acetaminofén 500 mg tableta", "forma_farmaceutica": "tableta", "laboratorio": "Lab. Demo",
+     "registro_invima": "INVIMA DEMO-0002", "tipo_venta": "libre", "principios": [{"nombre": "Acetaminofén", "valor": 500, "unidad": "mg"}]},
+]
+
+
+def productos_demo(db, empresa_id, usuario_id):
+    """ Algunos productos para ver la pantalla con datos (solo --demo) """
+    from Class.Producto import Producto
+    from Models.categoria_model import CategoriaModel
+    from Models.impuesto_model import ImpuestoModel
+    from Utils.catalogo import PLANTILLAS
+    categorias = {c.grupo: c.id for c in db.query(CategoriaModel).filter(CategoriaModel.empresa_id == empresa_id).all()}
+    impuestos = {i.nombre: i.id for i in db.query(ImpuestoModel).filter(ImpuestoModel.empresa_id == empresa_id).all()}
+    ctx = {"empresa_id": empresa_id, "usuario_id": usuario_id, "permisos": PLANTILLAS["administrador"]["permisos"]}
+    def p(nombre, grupo, presentaciones, principios=(), forma=None, **extra):
+        return {"nombre": nombre, "categoria_id": categorias[grupo], "impuesto_id": impuestos["Excluido" if grupo in ("etico", "popular") else "IVA 19 %"],
+                "forma_farmaceutica": forma, "registro_invima": extra.pop("invima", "INVIMA DEMO-%04d" % (abs(hash(nombre)) % 10000)) if forma else None,
+                "laboratorio_nombre": extra.pop("lab", "Lab. Sur"), "principios": [{"nombre": n, "valor": v, "unidad": u} for n, v, u in principios],
+                "presentaciones": presentaciones, **extra}
+    servicio = Producto(db, ctx)
+    for datos in [
+        p("Ibuprofeno 400 mg", "popular", [{"nombre": "Caja x50", "factor": 50, "precio": 12500, "es_compra": True, "cerrada": True, "generar_interno": True},
+                                          {"nombre": "Blíster x10", "factor": 10, "precio": 2800, "generar_interno": True},
+                                          {"nombre": "Unidad", "factor": 1, "precio": 300}],
+          [("Ibuprofeno", 400, "mg")], "tableta", fraccionable=True, unidad_minima="tableta", minimo=3, maximo=12, registro_invima_vence="2029-06-30"),
+        p("Amoxicilina 500 mg", "etico", [{"nombre": "Caja x50", "factor": 50, "precio": 18000, "es_compra": True, "generar_interno": True}],
+          [("Amoxicilina", 500, "mg")], "cápsula", tipo_venta="formula", lab="Lab. Norte", registro_invima_vence="2028-03-31"),
+        p("Insulina glargina 100 UI/mL", "etico", [{"nombre": "Unidad", "factor": 1, "precio": 96000, "generar_interno": True}],
+          [("Insulina glargina", 100, "UI/mL")], "solución inyectable", tipo_venta="formula", refrigerado=True, temp_min=2, temp_max=8, lab="Lab. Andes",
+          registro_invima_vence="2027-01-31"),
+        p("Clonazepam 2 mg", "etico", [{"nombre": "Caja x30", "factor": 30, "precio": 21500, "generar_interno": True}],
+          [("Clonazepam", 2, "mg")], "tableta", tipo_venta="controlado", registro_invima_vence="2027-09-30"),
+        p("Loratadina 10 mg", "popular", [{"nombre": "Caja x10", "factor": 10, "precio": 6900, "generar_interno": True}],
+          [("Loratadina", 10, "mg")], "tableta", lab="Lab. Andes", registro_invima_vence="2028-12-31"),
+        p("Vitamina C 1 g x 12", "popular", [{"nombre": "Tubo x12", "factor": 12, "precio": 9800, "generar_interno": True}],
+          [("Ácido ascórbico", 1, "g")], "tableta", invima=None),
+        p("Protector solar FPS 50", "cuidado_personal", [{"nombre": "Tubo 60 g", "factor": 1, "precio": 38500, "generar_interno": True}]),
+    ]:
+        if datos.get("registro_invima") is None and datos.get("forma_farmaceutica"):
+            servicio.save(datos, commit=False, permitir_sin_invima=True)
+        else:
+            servicio.save(datos, commit=False)
+
+
 def demo():
     """ Dos droguerías de ejemplo. Se crean con el rol de la aplicación: prueba de punta a punta que RLS deja crear """
     db = SessionLocal()
@@ -129,8 +177,23 @@ def demo():
                 db.flush()
                 db.add(UsuarioRolModel({"empresa_id": creada["empresa_id"], "usuario_id": usuario.id, "rol_id": creada["roles"][plantilla]}))
                 db.add(UsuarioSedeModel({"empresa_id": creada["empresa_id"], "usuario_id": usuario.id, "sede_id": creada["sede_id"]}))
+            if definicion["usuarios"][0][1] == "admin@lasalud.demo":
+                admin_id = db.execute(text("SELECT id FROM usuario WHERE correo = 'admin@lasalud.demo'")).scalar()
+                productos_demo(db, creada["empresa_id"], admin_id)
             db.commit()
             print("creada", empresa["nombre_comercial"], "- clave de los usuarios:", DEMO_CLAVE)
+    finally:
+        db.close()
+
+
+def maestro_demo(engine):
+    from Models.producto_maestro_model import ProductoMaestroModel
+    db = sessionmaker(bind=engine)()
+    try:
+        for fila in MAESTRO_DEMO:
+            if not db.query(ProductoMaestroModel).filter(ProductoMaestroModel.gtin == fila["gtin"]).first():
+                db.add(ProductoMaestroModel({**fila, "id": nuevo_id(), "fuente": "curaduria", "verificado": False}))
+        db.commit()
     finally:
         db.close()
 
@@ -142,6 +205,7 @@ def preparar(engine=None, con_demo=False):
         rol_aplicacion(engine, os.getenv("DB_APP_USER"), os.getenv("DB_APP_PASS"))
     catalogo(engine)
     if con_demo:
+        maestro_demo(engine)
         demo()
 
 

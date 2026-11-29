@@ -14,13 +14,14 @@ const PESTANAS = [
   { nombre: 'Sedes y cajas', ruta: 'config-sedes', permisos: ['config.empresa'] },
   { nombre: 'Terminales', ruta: 'config-terminales', permisos: ['config.terminales'] },
   { nombre: 'Usuarios y roles', ruta: 'config-usuarios', permisos: ['config.usuarios'] },
+  { nombre: 'Impuestos y precios', ruta: 'config-impuestos', permisos: ['config.empresa', 'catalogo.precios'] },
 ]
 const pestanas = computed(() => PESTANAS.filter((p) => router.hasRoute(p.ruta) && auth.can(...p.permisos)))
 </script>
 
 <template>
   <div>
-    <PageHeader contexto="Más" titulo="Configuración" subtitulo="Empresa, sedes, terminales, usuarios y roles">
+    <PageHeader contexto="Más" titulo="Configuración" subtitulo="Empresa, sedes, terminales, usuarios, impuestos y precios">
       <RouterLink v-if="auth.can('auditoria.ver')" :to="{ name: 'auditoria' }" class="btn btn-secundario">Ver auditoría</RouterLink>
     </PageHeader>
     <nav class="chips pestanas" aria-label="Secciones de configuración">
