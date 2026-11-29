@@ -1,6 +1,6 @@
 from Config.db import BASE
 from Models.base import SinCreado
-from sqlalchemy import Column, Text, Boolean, Uuid, ForeignKey, UniqueConstraint, CheckConstraint
+from sqlalchemy import DateTime, text as _texto, Column, Text, Boolean, Uuid, ForeignKey, UniqueConstraint, CheckConstraint
 
 TIPOS_CODIGO = ["ean13", "ean8", "upc", "interno", "otro"]
 
@@ -20,3 +20,5 @@ class CodigoBarrasModel(SinCreado, BASE):
     tipo = Column(Text, nullable=False)
     principal = Column(Boolean, nullable=False, default=False, server_default="false")
     activo = Column(Boolean, nullable=False, default=True, server_default="true")
+    # La mantiene el trigger marcar_actualizado: la sincronización de la caja trae solo lo que cambió (F1-05 6.2)
+    actualizado_en = Column(DateTime(timezone=True), nullable=False, server_default=_texto("now()"))

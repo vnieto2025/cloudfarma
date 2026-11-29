@@ -1,6 +1,6 @@
 from Config.db import BASE
 from Models.base import DeEmpresa
-from sqlalchemy import Column, Text, Integer, Uuid, CheckConstraint
+from sqlalchemy import Column, Text, Integer, SmallInteger, Uuid, CheckConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 
 
@@ -23,3 +23,7 @@ class ImportacionModel(DeEmpresa, BASE):
     filas_error = Column(Integer)
     errores_url = Column(Text)
     creado_por = Column(Uuid, nullable=False)
+    # Trabajo en segundo plano (validar o aplicar archivos grandes): qué hace, cuánto lleva y su respuesta al terminar
+    trabajo = Column(Text)
+    progreso = Column(SmallInteger)
+    resultado = Column(JSONB)

@@ -23,8 +23,11 @@ from Models.codigo_barras_model import CodigoBarrasModel
 from Models.producto_model import FORMAS
 from Models.producto_principio_model import UNIDADES_CONCENTRACION
 from Class.Producto import Producto
+from Utils import trabajos
 
 MAX_FILAS = 20000
+# Más filas que esto se procesan en segundo plano con progreso
+UMBRAL_SEGUNDO_PLANO = 1000
 LOTE = 500
 VISTA = 50
 
@@ -115,7 +118,37 @@ class Importacion:
         formato = "xlsx" if importacion.archivo_url.endswith(".xlsx") else "csv"
         return leer_tabla(archivo.read_bytes(), formato, MAX_FILAS)[1]
 
+    def en_segundo_plano(self, data: dict, metodo: str, trabajo: str, mensaje: str):
+        """ Archivos grandes (o si se pide): responde 202 y el trabajo sigue en un hilo con su progreso """
+        importacion = self.querys.get_own(ImportacionModel, data["importacion_id"], "importación", lock=True)
+        if importacion.tipo != self.TIPO:
+            raise CustomException("Esta importación es de otro tipo.")
+        if importacion.trabajo:
+            raise CustomException("Ya se está procesando este archivo.", 409)
+        grande = (importacion.filas_total or 0) > UMBRAL_SEGUNDO_PLANO
+        if not data.get("segundo_plano", grande):
+            self.db.rollback()
+            return None
+        importacion.trabajo, importacion.progreso, importacion.resultado = trabajo, 0, None
+        self.db.commit()
+        trabajos.lanzar(type(self), self.ctx, metodo, {k: v for k, v in data.items() if k != "segundo_plano"}, importacion.id)
+        return self.tools.output(202, mensaje, {"trabajo": trabajo, "importacion_id": importacion.id})
+
+    def estado(self, data: dict):
+        importacion = self.querys.get_own(ImportacionModel, data["importacion_id"], "importación")
+        return self.tools.output(200, "Estado de la importación.", {"estado": importacion.estado, "trabajo": importacion.trabajo,
+                                                                    "progreso": importacion.progreso, "resultado": importacion.resultado})
+
+    def progreso(self, importacion_id, hechas: int, total: int):
+        trabajos.guardar_estado(self.ctx, importacion_id, progreso=min(99, int(hechas * 100 / max(total, 1))))
+
     def validar(self, data: dict):
+        return self.en_segundo_plano(data, "_validar_sync", "validando", "Revisando el archivo…") or self._validar_sync(data)
+
+    def aplicar(self, data: dict):
+        return self.en_segundo_plano(data, "_aplicar_sync", "aplicando", "Importando…") or self._aplicar_sync(data)
+
+    def _validar_sync(self, data: dict):
         importacion = self.querys.get_own(ImportacionModel, data["importacion_id"], "importación", lock=True)
         if importacion.tipo != self.TIPO:
             raise CustomException("Esta importación es de otro tipo.")
@@ -254,7 +287,7 @@ class Importacion:
             resultados.append(r)
         return resultados
 
-    def aplicar(self, data: dict):
+    def _aplicar_sync(self, data: dict):
         importacion = self.querys.get_own(ImportacionModel, data["importacion_id"], "importación", lock=True)
         if importacion.estado != "validado":
             raise CustomException("Primero valida el archivo." if importacion.estado != "aplicado" else "Esta importación ya se aplicó.")
@@ -289,6 +322,7 @@ class Importacion:
                 except CustomException as error:
                     fallidas.append((r["fila"], "", error.message))
             self.db.commit()
+            self.progreso(importacion_id, inicio + LOTE, len(correctas))
 
         importacion = self.querys.get_own(ImportacionModel, importacion_id, "importación", lock=True)
         importacion.estado = "aplicado"

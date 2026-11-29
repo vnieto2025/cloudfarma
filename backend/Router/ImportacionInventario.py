@@ -41,3 +41,10 @@ def importacion_inventario_aplicar(request: Request, db: Session = Depends(get_d
 def importacion_inventario_list(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
     return Importacion(db, request.state.user).list(data)
+
+
+@importacion_inventario_router.post('/importacion_inventario/estado', tags=["Inventario"], response_model=dict, dependencies=PERMISO)
+@http_decorator
+def importacion_inventario_estado(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    return Importacion(db, request.state.user).estado(data)

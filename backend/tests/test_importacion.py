@@ -89,3 +89,63 @@ def test_csv_con_punto_y_coma_categoria_nueva_y_medicamento_sin_invima(client):
 def test_sin_permiso_no_importa(client):
     cajero = token_de(client, "cajero@lasalud.demo")
     assert post(client, "/importacion/list", token=cajero).status_code == 403
+
+
+def esperar(client, ruta, importacion_id, token, segundos=60):
+    import time
+    fin = time.time() + segundos
+    while time.time() < fin:
+        estado = datos(post(client, ruta, {"importacion_id": importacion_id}, token=token))
+        if not estado["trabajo"]:
+            return estado
+        time.sleep(0.2)
+    raise AssertionError("El trabajo en segundo plano no terminó")
+
+
+def test_importacion_en_segundo_plano_con_progreso(client):
+    admin = token_de(client, "admin@lasalud.demo")
+    filas = [["Nombre", "Precio de venta"]] + [[f"Segundo plano {n:03d}", 1000 + n] for n in range(120)]
+    cargado = datos(post(client, "/importacion/cargar", {"archivo": xlsx(filas), "nombre_archivo": "grande.xlsx"}, token=admin))
+    r = post(client, "/importacion/validar", {"importacion_id": cargado["id"], "mapeo": cargado["mapeo"], "segundo_plano": True}, token=admin)
+    assert r.status_code == 202 and r.json()["data"]["trabajo"] == "validando"
+    estado = esperar(client, "/importacion/estado", cargado["id"], admin)
+    assert estado["resultado"]["code"] == 200 and estado["resultado"]["data"]["correctas"] == 120 and estado["estado"] == "validado"
+    r = post(client, "/importacion/aplicar", {"importacion_id": cargado["id"], "segundo_plano": True}, token=admin)
+    assert r.status_code == 202
+    estado = esperar(client, "/importacion/estado", cargado["id"], admin)
+    assert estado["resultado"]["data"]["aplicadas"] == 120 and estado["estado"] == "aplicado" and estado["progreso"] == 100
+    assert datos(post(client, "/producto/list", {"q": "Segundo plano"}, token=admin))["total"] == 120
+
+
+def test_importar_precios_con_historial(client):
+    admin = token_de(client, "admin@lasalud.demo")
+    lista = datos(post(client, "/catalogo/guardar_lista", {"nombre": "Convenio importado"}, token=admin))
+    opciones = datos(post(client, "/catalogo/opciones", token=admin))
+    popular = next(c["id"] for c in opciones["categorias"] if c["grupo"] == "popular")
+    ficha = datos(post(client, "/producto/save", {
+        "nombre": "Precio importado 400 mg", "categoria_id": popular, "forma_farmaceutica": "tableta", "registro_invima": "INVIMA X",
+        "principios": [{"nombre": "Ibuprofeno", "valor": 400, "unidad": "mg"}],
+        "presentaciones": [{"nombre": "Caja x50", "factor": 50, "precio": 12500, "generar_interno": True},
+                           {"nombre": "Blíster x10", "factor": 10, "precio": 2800}]}, token=admin))
+    codigo = ficha["presentaciones"][0]["codigos"][0]["codigo"]
+    filas = [["EAN", "Producto", "Presentación", "PVP", "Lista"],
+             [codigo, None, None, "12.900", None],
+             [None, "Precio importado 400 mg", "Blíster x10", "2900", None],
+             [None, "Precio importado 400 mg", "Caja x50", "11500", "Convenio importado"],
+             [None, "Precio importado 400 mg", "Sobre", "100", None],
+             [None, "Precio importado 400 mg", None, "100", None],
+             [None, "Precio importado 400 mg", "Caja x50", "abc", None]]
+    cargado = datos(post(client, "/importacion_precios/cargar", {"archivo": xlsx(filas), "nombre_archivo": "precios.xlsx"}, token=admin))
+    validado = datos(post(client, "/importacion_precios/validar", {"importacion_id": cargado["id"], "mapeo": cargado["mapeo"]}, token=admin))
+    assert (validado["correctas"], validado["con_error"]) == (3, 3)
+    aplicado = datos(post(client, "/importacion_precios/aplicar", {"importacion_id": cargado["id"]}, token=admin))
+    assert aplicado["aplicadas"] == 3
+    ficha = datos(post(client, "/producto/get", {"producto_id": ficha["id"]}, token=admin))
+    precios = {p["nombre"]: p for p in ficha["presentaciones"]}
+    assert precios["Caja x50"]["precio"] == 12900 and precios["Blíster x10"]["precio"] == 2900
+    assert precios["Caja x50"]["precios_lista"][lista["id"]] == 11500
+    historial = datos(post(client, "/catalogo/historial_precios", {"presentacion_id": precios["Caja x50"]["id"]}, token=admin))
+    assert historial[0]["nuevo"] in (12900, 11500) and len(historial) == 3
+    # Bodega no cambia precios ni por archivo
+    bodega = token_de(client, "bodega@lasalud.demo")
+    assert post(client, "/importacion_precios/list", token=bodega).status_code == 403

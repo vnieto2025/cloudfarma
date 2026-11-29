@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { postData, descargar, leerBase64, mediaUrl } from '@/services/api'
+import { post, postData, descargar, leerBase64, mediaUrl } from '@/services/api'
+import { ApiError } from '@/services/api'
 import { useAction } from '@/composables/useAction'
 import AppModal from '@/components/AppModal.vue'
 
@@ -21,6 +22,27 @@ const mapeo = ref({})
 const validado = ref(null)
 const todoONada = ref(false)
 const resultado = ref(null)
+const progreso = ref(null)
+
+// Archivos grandes: la API responde 202 y el trabajo sigue en segundo plano; se consulta su avance
+async function procesar(accion, cuerpo) {
+  const respuesta = await post(`${props.base}/${accion}`, cuerpo)
+  if (respuesta.code !== 202) return respuesta.data
+  progreso.value = { texto: respuesta.message, valor: 0 }
+  try {
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 700))
+      const estado = (await post(`${props.base}/estado`, { importacion_id: cargado.value.id })).data
+      progreso.value.valor = estado.progreso || 0
+      if (!estado.trabajo) {
+        if (estado.resultado.code >= 400) throw new ApiError(estado.resultado.message, estado.resultado.code)
+        return estado.resultado.data
+      }
+    }
+  } finally {
+    progreso.value = null
+  }
+}
 
 const PASOS = [['subir', 'Archivo'], ['relacionar', 'Columnas'], ['validar', 'Revisión'], ['listo', 'Resultado']]
 const faltan = computed(() => (cargado.value?.campos || []).filter((c) => c.obligatorio && !Object.values(mapeo.value).includes(c.campo)))
@@ -48,14 +70,14 @@ function cambiar(indice, campo) {
 }
 
 async function validar() {
-  const r = await attempt(() => postData(`${props.base}/validar`, { importacion_id: cargado.value.id, mapeo: mapeo.value, ...(props.sedeId ? { sede_id: props.sedeId } : {}) }))
+  const r = await attempt(() => procesar('validar', { importacion_id: cargado.value.id, mapeo: mapeo.value, ...(props.sedeId ? { sede_id: props.sedeId } : {}) }))
   if (!r) return
   validado.value = r
   paso.value = 'validar'
 }
 
 async function aplicar() {
-  const r = await attempt(() => postData(`${props.base}/aplicar`, { importacion_id: cargado.value.id, todo_o_nada: todoONada.value, ...(props.sedeId ? { sede_id: props.sedeId } : {}) }),
+  const r = await attempt(() => procesar('aplicar', { importacion_id: cargado.value.id, todo_o_nada: todoONada.value, ...(props.sedeId ? { sede_id: props.sedeId } : {}) }),
     { success: (d) => `Se importaron ${d.aplicadas} ${props.elementos}.` })
   if (!r) return
   resultado.value = r
@@ -71,6 +93,11 @@ async function aplicar() {
         <span>{{ i + 1 }}</span> {{ nombre }}</li>
     </ol>
 
+    <div v-if="progreso" class="progreso" role="status">
+      <span>{{ progreso.texto }} {{ progreso.valor }} %</span>
+      <progress :value="progreso.valor" max="100" />
+    </div>
+
     <section v-if="paso === 'subir'" class="seccion">
       <p>Sube un Excel (.xlsx) o CSV, hasta 20.000 filas. Las columnas pueden tener otros nombres o estar en otro orden: en el
         siguiente paso las relacionas.</p>
@@ -78,7 +105,9 @@ async function aplicar() {
         <button class="btn btn-secundario" type="button" @click="descargar(`${base}/plantilla`)">Descargar plantilla</button>
         <label class="btn subir">Elegir archivo<input type="file" accept=".xlsx,.csv" class="visually-hidden" :disabled="busy" @change="elegir"></label>
       </div>
-      <p v-if="base === '/importacion'" class="muted">Cada fila crea un producto con una presentación. No carga existencias: el inventario inicial se carga aparte.</p>
+      <p v-if="base === '/importacion_precios'" class="muted">Cada fila es un precio: código de barras (o producto y presentación), precio y, si
+        es de un convenio, el nombre de la lista. Cada cambio queda en el historial de precios.</p>
+      <p v-else-if="base === '/importacion'" class="muted">Cada fila crea un producto con una presentación. No carga existencias: el inventario inicial se carga aparte.</p>
       <p v-else class="muted">Cada fila es un lote en una ubicación: código o nombre del producto, lote, vencimiento, código de la ubicación, cantidad
         («2 cajas + 37 u» o en unidades) y el costo de la presentación de compra.</p>
     </section>
@@ -153,6 +182,19 @@ async function aplicar() {
 </template>
 
 <style scoped>
+.progreso {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.progreso progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--marca);
+}
+
 .pasos {
   display: flex;
   flex-wrap: wrap;

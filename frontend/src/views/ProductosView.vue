@@ -33,6 +33,7 @@ const ficha = ref(null)
 const pestana = ref('general')
 const editar = ref(null)
 const importar = ref(false)
+const importarPrecios = ref(false)
 const etiquetas = ref([])
 const equivalentes = ref(null)
 const documento = ref(null)
@@ -198,6 +199,7 @@ onMounted(async () => {
     <PageHeader contexto="Inventario" titulo="Productos"
                 :subtitulo="`${lista.conteos.total ?? '…'} productos · ${lista.conteos.activos ?? '…'} activos · catálogo maestro conectado`">
       <button v-if="auth.can('catalogo.importar')" class="btn btn-secundario" type="button" @click="importar = true">Importar Excel</button>
+      <button v-if="auth.permisos['catalogo.precios'] === 'directo'" class="btn btn-secundario" type="button" @click="importarPrecios = true">Importar precios</button>
       <button class="btn btn-secundario" type="button" :disabled="!lista.productos.some((p) => p.codigo)" @click="imprimirLista">Imprimir etiquetas</button>
       <button v-if="puedeEditar" class="btn" type="button" @click="editar = 'nuevo'">+ Nuevo producto</button>
     </PageHeader>
@@ -392,6 +394,8 @@ onMounted(async () => {
     <ProductoForm v-if="editar && opciones" :ficha="editar === 'nuevo' ? null : editar" :opciones="opciones"
                   @cerrar="editar = null" @guardado="guardado" @abrir="abrir" />
     <ImportarProductos v-if="importar" @cerrar="importar = false" @importado="cargar()" />
+    <ImportarProductos v-if="importarPrecios" base="/importacion_precios" titulo="Importar precios desde Excel" elementos="precios"
+                       @cerrar="importarPrecios = false" @importado="cargar(); ficha && abrir(ficha.id)" />
     <EtiquetasImpresion :etiquetas="etiquetas" @impreso="etiquetas = []" />
     <OperacionDialog v-if="operacion" :modo="operacion.modo" :origen="operacion.origen" @cerrar="operacion = null" @hecho="operado" />
 

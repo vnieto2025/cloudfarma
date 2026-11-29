@@ -163,11 +163,11 @@ class ImportacionInventario(Importacion):
             resultados.append(r)
         return resultados
 
-    def validar(self, data: dict):
+    def _validar_sync(self, data: dict):
         self.ctx["_sede"] = {"sede_id": data.get("sede_id")}
-        return super().validar(data)
+        return super()._validar_sync(data)
 
-    def aplicar(self, data: dict):
+    def _aplicar_sync(self, data: dict):
         importacion = self.querys.get_own(ImportacionModel, data["importacion_id"], "importación", lock=True)
         if importacion.tipo != self.TIPO:
             raise CustomException("Esta importación es de otro tipo.")
@@ -200,6 +200,7 @@ class ImportacionInventario(Importacion):
                 except CustomException as error:
                     fallidas.append((r["fila"], "", error.message))
             self.db.commit()
+            self.progreso(importacion_id, inicio + LOTE, len(correctas))
         importacion = self.querys.get_own(ImportacionModel, importacion_id, "importación", lock=True)
         importacion.estado, importacion.filas_ok, importacion.filas_error = "aplicado", aplicadas, len(resultados) - aplicadas
         if fallidas:

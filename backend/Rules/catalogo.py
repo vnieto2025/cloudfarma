@@ -133,13 +133,22 @@ def val_cargar(params):
 
 
 def val_importacion(params):
-    return [uuid("importación", params["importacion_id"]), campo("bool", "todo o nada", params.get("todo_o_nada"), False)]
+    return [uuid("importación", params["importacion_id"]), campo("bool", "todo o nada", params.get("todo_o_nada"), False),
+            campo("bool", "segundo plano", params.get("segundo_plano"), False)]
 
 
 RULES = {
     "/importacion/cargar": val_cargar,
     "/importacion/validar": val_importacion,
     "/importacion/aplicar": val_importacion,
+    "/catalogo/sincronizacion": lambda p: [campo("string", "desde", p.get("desde"), False, limite={"min": 10, "max": 40}),
+                                           campo("string", "hasta", p.get("hasta"), False, limite={"min": 10, "max": 40}),
+                                           uuid("cursor", p.get("despues_de"), False)],
+    "/importacion/estado": lambda p: [uuid("importación", p["importacion_id"])],
+    "/importacion_precios/cargar": val_cargar,
+    "/importacion_precios/validar": val_importacion,
+    "/importacion_precios/aplicar": val_importacion,
+    "/importacion_precios/estado": lambda p: [uuid("importación", p["importacion_id"])],
     "/producto/list": val_list,
     "/producto/get": val_producto,
     "/producto/save": val_save,

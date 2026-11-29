@@ -118,3 +118,11 @@ def catalogo_quitar_documento(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
     response = Catalogo(db, request.state.user).quitar_documento(data)
     return response
+
+
+@catalogo_router.post('/catalogo/sincronizacion', tags=["Catalogo"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=['catalogo.ver']))])
+@http_decorator
+def catalogo_sincronizacion(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Catalogo(db, request.state.user).sincronizacion(data)
+    return response

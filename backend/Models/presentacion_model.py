@@ -1,6 +1,6 @@
 from Config.db import BASE
 from Models.base import SinCreado
-from sqlalchemy import Column, Text, Boolean, Integer, BigInteger, Uuid, ForeignKey, UniqueConstraint, CheckConstraint
+from sqlalchemy import DateTime, text as _texto, Column, Text, Boolean, Integer, BigInteger, Uuid, ForeignKey, UniqueConstraint, CheckConstraint
 
 
 # Forma de vender o comprar un producto: Caja x50 = 50 unidades mínimas; con su precio propio (RG-11)
@@ -20,3 +20,5 @@ class PresentacionModel(SinCreado, BASE):
     es_compra = Column(Boolean, nullable=False, default=False, server_default="false")
     precio_base = Column(BigInteger)
     activo = Column(Boolean, nullable=False, default=True, server_default="true")
+    # La mantiene el trigger marcar_actualizado: la sincronización de la caja trae solo lo que cambió (F1-05 6.2)
+    actualizado_en = Column(DateTime(timezone=True), nullable=False, server_default=_texto("now()"))

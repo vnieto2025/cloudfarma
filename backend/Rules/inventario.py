@@ -118,7 +118,8 @@ def val_kardex(params):
 
 
 def val_importacion(params):
-    return val_sede(params) + [uuid("importación", params["importacion_id"]), campo("bool", "todo o nada", params.get("todo_o_nada"), False)]
+    return val_sede(params) + [uuid("importación", params["importacion_id"]), campo("bool", "todo o nada", params.get("todo_o_nada"), False),
+                               campo("bool", "segundo plano", params.get("segundo_plano"), False)]
 
 
 RULES = {
@@ -126,6 +127,7 @@ RULES = {
                                                  campo("string", "nombre del archivo", p["nombre_archivo"], limite={"min": 1, "max": 120})],
     "/importacion_inventario/validar": val_importacion,
     "/importacion_inventario/aplicar": val_importacion,
+    "/importacion_inventario/estado": lambda p: [uuid("importación", p["importacion_id"])],
     "/inventario/ajuste": val_ajuste,
     "/inventario/merma": val_ajuste,
     "/inventario/traslado": val_traslado,

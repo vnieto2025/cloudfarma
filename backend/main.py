@@ -26,6 +26,7 @@ from Router.Ubicacion import ubicacion_router
 from Router.Inventario import inventario_router
 from Router.Operaciones import operaciones_router
 from Router.ImportacionInventario import importacion_inventario_router
+from Router.ImportacionPrecios import importacion_precios_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -74,6 +75,7 @@ app.include_router(ubicacion_router)
 app.include_router(inventario_router)
 app.include_router(operaciones_router)
 app.include_router(importacion_inventario_router)
+app.include_router(importacion_precios_router)
 
 
 class Archivos(StaticFiles):

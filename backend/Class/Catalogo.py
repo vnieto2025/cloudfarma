@@ -1,5 +1,6 @@
 from datetime import date
-from sqlalchemy import func, or_
+from datetime import datetime
+from sqlalchemy import func, or_, text
 from Utils.tools import Tools, CustomException, clean_text, como_uuid, nuevo_id
 from Utils.imagenes import decodificar, guardar_foto, guardar_documento
 from Querys.catalogo import CatalogoQuerys
@@ -171,6 +172,8 @@ class Catalogo:
                     continue
                 if valor is None:
                     self.db.delete(actual)
+                    # Un precio de lista que se quita también debe llegar a la caja en la próxima sincronización
+                    self.db.execute(text("UPDATE presentacion SET actualizado_en = now() WHERE id = :p"), {"p": presentacion.id})
                 elif actual:
                     actual.precio = valor
                 else:
@@ -293,3 +296,45 @@ class Catalogo:
         self.querys.audit("catalogo.documento.quitar", "producto", documento.producto_id, despues={"tipo": documento.tipo}, commit=False)
         self.db.commit()
         return self.tools.output(200, "Documento quitado.")
+
+    # ---------- Sincronización para la caja (F1-05 6.2) ----------
+
+    def sincronizacion(self, data: dict):
+        """ Productos que cambiaron desde `desde` (producto, presentaciones, códigos o precios de lista), de a 500,
+            con lo que la caja necesita para vender sin consultar cada vez. `hasta` es el `desde` de la próxima vez """
+        desde = datetime.fromisoformat(data["desde"]) if data.get("desde") else None
+        despues_de = como_uuid(data.get("despues_de"))
+        hasta = data.get("hasta") or self.db.execute(text("SELECT now()")).scalar().isoformat()
+        filtro = "p.empresa_id = :e" + (" AND p.id > :despues" if despues_de else "")
+        if desde:
+            filtro += """ AND (p.actualizado_en > :desde
+                OR EXISTS (SELECT 1 FROM presentacion pr WHERE pr.producto_id = p.id AND pr.actualizado_en > :desde)
+                OR EXISTS (SELECT 1 FROM codigo_barras c JOIN presentacion pr ON pr.id = c.presentacion_id WHERE pr.producto_id = p.id AND c.actualizado_en > :desde)
+                OR EXISTS (SELECT 1 FROM precio_lista pl JOIN presentacion pr ON pr.id = pl.presentacion_id WHERE pr.producto_id = p.id AND pl.actualizado_en > :desde))"""
+        ids = [i for (i,) in self.db.execute(text(f"SELECT p.id FROM producto p WHERE {filtro} AND p.actualizado_en <= :hasta ORDER BY p.id LIMIT 501"),
+                                              {"e": self.ctx["empresa_id"], "despues": despues_de, "desde": desde, "hasta": hasta}).all()]
+        siguiente = ids[499] if len(ids) > 500 else None
+        ids = ids[:500]
+        productos = self.querys.scoped(ProductoModel).filter(ProductoModel.id.in_(ids)).order_by(ProductoModel.id).all() if ids else []
+        presentaciones = self.querys.presentaciones(ids, solo_activas=False)
+        codigos = self.querys.codigos([x.id for lista in presentaciones.values() for x in lista])
+        listas = self.querys.precios_lista([x.id for lista in presentaciones.values() for x in lista])
+        principios = self.querys.principios_de(ids)
+        fotos = self.querys.fotos_principales(ids)
+        impuestos = {i.id: i for i in self.querys.scoped(ImpuestoModel).all()}
+        resultado = []
+        for p in productos:
+            impuesto = impuestos.get(p.impuesto_id)
+            foto = fotos.get(p.id)
+            resultado.append({
+                "id": p.id, "nombre": p.nombre, "activo": p.activo, "tipo": p.tipo, "tipo_venta": p.tipo_venta, "refrigerado": p.refrigerado,
+                "fraccionable": p.fraccionable, "unidad_minima": p.unidad_minima, "maneja_lote": p.maneja_lote,
+                "presentacion_cerrada_id": p.presentacion_cerrada_id, "firma_equivalencia": p.firma_equivalencia,
+                "principios": principios.get(p.id, []), "foto": foto.miniatura_96 if foto else None,
+                "impuesto": {"nombre": impuesto.nombre, "porcentaje_bp": impuesto.porcentaje_bp, "valor_fijo": impuesto.valor_fijo} if impuesto else None,
+                "precio_incluye_impuesto": p.precio_incluye_impuesto,
+                "presentaciones": [{"id": x.id, "nombre": x.nombre, "factor": x.factor_unidades, "es_venta": x.es_venta, "activo": x.activo,
+                                    "precio": x.precio_base, "precios_lista": {str(k): v for k, v in listas.get(x.id, {}).items()},
+                                    "codigos": [c.codigo for c in codigos.get(x.id, [])]} for x in presentaciones.get(p.id, [])],
+            })
+        return self.tools.output(200, "Cambios del catálogo.", {"productos": resultado, "hasta": hasta, "siguiente": siguiente})

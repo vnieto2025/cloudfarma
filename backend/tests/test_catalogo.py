@@ -278,3 +278,25 @@ def test_busqueda_por_principio_y_codigo_y_filtros(client, admin, opciones):
     cajero = token_de(client, "cajero@lasalud.demo")
     assert datos(post(client, "/producto/list", {"q": "Dolex"}, token=cajero))["total"] == 1
     assert post(client, "/producto/save", {"nombre": "x" * 5, "presentaciones": []}, token=cajero).status_code == 403
+
+
+def test_sincronizacion_trae_solo_lo_que_cambio(client, admin, opciones):
+    inicial = datos(post(client, "/catalogo/sincronizacion", token=admin))
+    assert inicial["productos"] and inicial["hasta"]
+    marca = inicial["hasta"]
+    # Sin cambios, la siguiente sincronización viene vacía
+    assert datos(post(client, "/catalogo/sincronizacion", {"desde": marca}, token=admin))["productos"] == []
+    ficha = datos(post(client, "/producto/save", medicamento(opciones, "Sincronizado 10 mg", [{"nombre": "Sincronina", "valor": 10, "unidad": "mg"}]),
+                       token=admin))
+    cambios = datos(post(client, "/catalogo/sincronizacion", {"desde": marca}, token=admin))
+    assert [p["nombre"] for p in cambios["productos"]] == ["Sincronizado 10 mg"]
+    assert cambios["productos"][0]["presentaciones"][0]["precio"] == 6900
+    # Un cambio solo de precio también llega
+    marca = cambios["hasta"]
+    datos(post(client, "/catalogo/precios", {"producto_id": ficha["id"], "precios": [{"presentacion_id": ficha["presentaciones"][0]["id"], "precio": 7100}]},
+               token=admin))
+    cambio = datos(post(client, "/catalogo/sincronizacion", {"desde": marca}, token=admin))["productos"]
+    assert [(p["nombre"], p["presentaciones"][0]["precio"]) for p in cambio] == [("Sincronizado 10 mg", 7100)]
+    # Y llega solo lo de la propia empresa
+    admin_b = token_de(client, "admin@sanjorge.demo")
+    assert "Sincronizado 10 mg" not in {p["nombre"] for p in datos(post(client, "/catalogo/sincronizacion", token=admin_b))["productos"]}
