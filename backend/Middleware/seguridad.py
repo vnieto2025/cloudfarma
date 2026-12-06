@@ -5,7 +5,7 @@ Protecciones generales de la API (revisión de seguridad, F1-05 6.4).
   guardar en caché respuestas con datos (tokens, existencias, costos).
 - Límite de intentos por IP en las rutas sin sesión (ingreso, 2FA, recuperar y definir clave, registro) y en la
   autorización del supervisor: frena la fuerza bruta además del bloqueo por usuario (F1-02 §3).
-  En memoria: sirve para una instancia del backend; con varias se pasa a Redis (ADR-016).
+  En memoria: sirve para una instancia del backend; con varias se pasa a Redis (ADR-017).
 """
 import os
 import threading

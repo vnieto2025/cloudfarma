@@ -53,7 +53,7 @@ def upgrade() -> None:
     op.execute("ALTER TABLE enlace_acceso FORCE ROW LEVEL SECURITY")
     op.execute("CREATE POLICY aislamiento_empresa ON enlace_acceso "
                "USING (empresa_id = app_empresa_id()) WITH CHECK (empresa_id = app_empresa_id())")
-    # El alta de una empresa debe saber si el NIT ya existe sin ver las demás empresas (ADR-014)
+    # El alta de una empresa debe saber si el NIT ya existe sin ver las demás empresas (ADR-015)
     op.execute("""
 CREATE OR REPLACE FUNCTION nit_registrado(p_nit text) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$

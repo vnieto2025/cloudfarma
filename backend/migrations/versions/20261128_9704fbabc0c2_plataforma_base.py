@@ -73,7 +73,7 @@ CREATE POLICY parametro_escritura ON parametro FOR INSERT
 CREATE TRIGGER parametro_inmutable BEFORE UPDATE OR DELETE ON parametro
   FOR EACH ROW EXECUTE FUNCTION impedir_modificacion();
 
--- Ingreso (ADR-012): antes de saber la empresa, la API solo puede preguntar en qué empresas existe un correo activo.
+-- Ingreso (ADR-015): antes de saber la empresa, la API solo puede preguntar en qué empresas existe un correo activo.
 -- SECURITY DEFINER corre como dueño de las tablas (salta RLS) y devuelve lo mínimo; la clave se verifica después,
 -- ya dentro de la empresa y con RLS.
 CREATE OR REPLACE FUNCTION ingreso_empresas(p_correo citext)

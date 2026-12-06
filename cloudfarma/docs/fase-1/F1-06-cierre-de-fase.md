@@ -1,6 +1,6 @@
 # F1-06 · Cierre de la fase 1
 
-> Plan: [F1-05](F1-05-plan-de-trabajo.md) · Decisiones: [21-decisiones.md](../21-decisiones.md) (ADR-012 a ADR-023)
+> Plan: [F1-05](F1-05-plan-de-trabajo.md) · Decisiones: [21-decisiones.md](../21-decisiones.md) (ADR-013 a ADR-024)
 
 Fecha de cierre: 2026-11-29. Estado: **criterio de salida cumplido**, con los pendientes de la sección 5.
 
@@ -83,10 +83,10 @@ Resultado en el equipo de desarrollo (Windows, PostgreSQL 18 local):
 
 | Pendiente | Motivo | Dónde |
 |---|---|---|
-| Llaves de acceso (WebAuthn) para terminales de PC y para el supervisor | Hoy las terminales usan token de dispositivo y el supervisor correo + clave + TOTP | ADR-016 |
-| Módulo de alertas (doc 13) | Las alertas del proceso nocturno y de autorizaciones fallidas quedan en la auditoría | ADR-019, ADR-022 |
+| Llaves de acceso (WebAuthn) para terminales de PC y para el supervisor | Hoy las terminales usan token de dispositivo y el supervisor correo + clave + TOTP | ADR-017 |
+| Módulo de alertas (doc 13) | Las alertas del proceso nocturno y de autorizaciones fallidas quedan en la auditoría | ADR-020, ADR-023 |
 | Consola de soporte de CloudFarma (empresas, estados, rescate de administradores, curaduría del maestro) | Pospuesta por el dueño del producto | — |
 | Fuente oficial del catálogo maestro | Decisión P-06 | 21-decisiones |
-| Redis (caché de parámetros y límite por IP con varias instancias) y almacenamiento S3 | No se necesitan con una instancia | ADR-016 |
+| Redis (caché de parámetros y límite por IP con varias instancias) y almacenamiento S3 | No se necesitan con una instancia | ADR-017 |
 | Liquidación automática por vencimiento | Fase de promociones | modulos/11-05 |
 | Botón «Hablar con soporte» | Falta el canal (`VITE_SOPORTE_URL`) | — |

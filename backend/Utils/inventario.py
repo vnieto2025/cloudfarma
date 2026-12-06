@@ -140,7 +140,7 @@ class ServicioInventario:
 
     def validar_destino(self, producto, ubicacion):
         """ Solo las hojas guardan existencias; RN-UBI-02: refrigerados a refrigerado y controlados a control especial.
-            Cuarentena y devoluciones reciben todo: ahí van los vencidos y los averiados de cualquier condición (ADR-021) """
+            Cuarentena y devoluciones reciben todo: ahí van los vencidos y los averiados de cualquier condición (ADR-022) """
         if not ubicacion.activo:
             raise CustomException(f"La ubicación {ubicacion.codigo} está inactiva.")
         if self.db.query(UbicacionModel).filter(UbicacionModel.padre_id == ubicacion.id, UbicacionModel.activo.is_(True)).first():

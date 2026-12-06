@@ -248,9 +248,11 @@ Todas las acciones de la caja se pueden hacer **sin mouse**.
 - **RN-CAJ-01.** Si el total **no supera 5 UVT** y el cliente no pide factura → **tiquete POS electrónico**.
 - **RN-CAJ-02.** Si el total **supera 5 UVT** o el cliente **pide factura** → **factura electrónica** con los datos del adquirente. El sistema lo indica en la cabecera ("Documento") y exige los campos obligatorios.
 - El tope se calcula con el **parámetro UVT del año** (2026: $52.374 → 5 UVT = $261.870).
-- [DECISIÓN PENDIENTE] Emitir **factura electrónica en todas las ventas** (simplifica a un solo documento) vs. tiquete POS + factura. Depende de costos y de la modalidad de facturación (sección 16).
+- **Decidido (ADR-012):** las reglas anteriores aplican al modo **POS electrónico**. En modo **Básico** sale un comprobante de venta interno y en modo **Facturación electrónica**, factura en toda venta. Detalle: [fase-2/F2-00-facturacion.md](fase-2/F2-00-facturacion.md).
 
 ### 9.11 Ventanas de la venta
+
+> Flujos detallados: [fase-2/F2-01-flujos-caja.md](fase-2/F2-01-flujos-caja.md). Bocetos aprobados de cobro, fórmula, cliente y devolución: [bocetos/](bocetos/README.md) (05 a 08).
 
 **Cobro (F8)** [MVP]
 

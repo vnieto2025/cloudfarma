@@ -3,7 +3,7 @@ Parámetros con vigencia (F1-02 §8, RN-PLA-03).
 
 parametro(db, empresa_id, clave, fecha) devuelve el valor vigente de la empresa o, si no tiene, el global.
 Un parámetro no se modifica: un cambio es una fila nueva con su vigente_desde; manda la de vigente_desde
-más reciente que no sea futura. La caché es en memoria del proceso, por empresa, y se invalida al guardar (ADR-016).
+más reciente que no sea futura. La caché es en memoria del proceso, por empresa, y se invalida al guardar (ADR-017).
 """
 from sqlalchemy import or_
 from Models.parametro_model import ParametroModel

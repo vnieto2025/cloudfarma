@@ -2,7 +2,7 @@
 
 # 7. Sistema de diseño de la interfaz
 
-La interfaz debe verse y comportarse **como los bocetos aprobados** (lienzo "CloudFarma – Pantallas"): caja de venta de escritorio, caja en tablet, inicio del administrador y los 14 módulos del menú. Esta sección fija los valores exactos.
+La interfaz debe verse y comportarse **como los bocetos aprobados** (lienzo "CloudFarma – Pantallas", exportado como imágenes en [bocetos/](bocetos/README.md)): caja de venta de escritorio, caja en tablet, inicio del administrador y los 14 módulos del menú. Esta sección fija los valores exactos.
 
 ### 7.1 Principios visuales
 

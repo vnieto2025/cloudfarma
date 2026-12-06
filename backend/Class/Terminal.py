@@ -24,7 +24,7 @@ class Terminal:
     """ Terminales autorizadas para operar caja (F1-02 §6).
 
         Por ahora el emparejamiento es con token de dispositivo (§6.2); el de llave de acceso WebAuthn (§6.1)
-        queda para después (ADR-016). El token se entrega una sola vez y en la base solo queda su SHA-256. """
+        queda para después (ADR-017). El token se entrega una sola vez y en la base solo queda su SHA-256. """
 
     def __init__(self, db, ctx: dict):
         self.db = db

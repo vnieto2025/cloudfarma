@@ -55,6 +55,10 @@
 | [fase-1/F1-03-catalogo.md](fase-1/F1-03-catalogo.md) | Productos, presentaciones, códigos, catálogo maestro, equivalencias, fotos, importación |
 | [fase-1/F1-04-inventario.md](fase-1/F1-04-inventario.md) | Movimientos, lotes, ubicaciones, FEFO, cajas abiertas, ajustes, traslados, conteos, concurrencia |
 | [fase-1/F1-05-plan-de-trabajo.md](fase-1/F1-05-plan-de-trabajo.md) | Tareas en orden, pruebas, criterios de salida |
+| [bocetos/README.md](bocetos/README.md) | **Imágenes de todas las pantallas aprobadas** (caja, tablet, ventanas, inicio, menú y 14 módulos) con el documento de cada una |
+| [fase-2/README.md](fase-2/README.md) | Alcance de la fase 2 y estado de sus documentos |
+| [fase-2/F2-01-flujos-caja.md](fase-2/F2-01-flujos-caja.md) | Flujos de la caja paso a paso, validaciones y pruebas E2E (bocetos 05 a 08 en bocetos/) |
+| [fase-2/F2-00-facturacion.md](fase-2/F2-00-facturacion.md) | 3 modos de operación, conector de proveedores, contingencia, devoluciones, numeraciones, cambio de modo |
 
 ## Nota sobre referencias
 

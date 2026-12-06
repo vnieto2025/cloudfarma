@@ -7,7 +7,7 @@ Uso:
     python seed.py --demo     (además, dos droguerías de ejemplo con sus usuarios)
 
 El usuario de DB_USER es el dueño de las tablas (cf_migraciones en producción) y necesita BYPASSRLS
-para sembrar los parámetros globales: las tablas tienen FORCE ROW LEVEL SECURITY (ADR-013).
+para sembrar los parámetros globales: las tablas tienen FORCE ROW LEVEL SECURITY (ADR-014).
 """
 import argparse
 import os

@@ -9,8 +9,9 @@ Este archivo dice **cómo trabajar**. El **qué** está en `docs/`.
 1. Lee `docs/00-indice.md` y ubica los documentos de la tarea.
 2. Lee **siempre** `docs/05-reglas-globales.md`. Esas reglas mandan sobre cualquier conveniencia técnica.
 3. Si la tarea toca interfaz, lee `docs/07-sistema-de-diseno.md` y la pantalla correspondiente.
-4. Si la tarea es de la fase 1, lee `docs/fase-1/` completo.
-5. Si algo no está especificado o está marcado **[POR VERIFICAR]** o **[DECISIÓN PENDIENTE]**, **no lo inventes**: déjalo configurable o pregunta, y anótalo en la respuesta.
+4. Si la tarea es de la fase 1, lee `docs/fase-1/` completo. Si es de la fase 2, lee `docs/fase-2/` completo.
+5. Si la tarea toca una pantalla, **mira su imagen** en `docs/bocetos/` (el README dice cuál es) y constrúyela igual.
+6. Si algo no está especificado o está marcado **[POR VERIFICAR]** o **[DECISIÓN PENDIENTE]**, **no lo inventes**: déjalo configurable o pregunta, y anótalo en la respuesta.
 
 ## Reglas que nunca se rompen (resumen de `docs/05-reglas-globales.md`)
 

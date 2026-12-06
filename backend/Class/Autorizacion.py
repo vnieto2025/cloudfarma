@@ -21,7 +21,7 @@ NO_AUTORIZADO = "El supervisor no pudo autorizar: revisa correo, clave y código
 class Autorizacion:
     """ Autorización del supervisor (F1-02 §5). Da un token de un solo uso, ligado al permiso y a la entidad,
         que vence en 2 minutos. La interfaz repite la acción con el encabezado X-Autorizacion.
-        La identificación con llave de acceso (WebAuthn) llega con las terminales WebAuthn (ADR-016). """
+        La identificación con llave de acceso (WebAuthn) llega con las terminales WebAuthn (ADR-017). """
 
     def __init__(self, db, ctx: dict):
         self.db = db

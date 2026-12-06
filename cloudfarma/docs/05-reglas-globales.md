@@ -34,3 +34,7 @@
 
 - **RG-17. Autorizaciones separadas.** El uso de datos para enviar comprobantes y para mensajes comerciales son autorizaciones distintas, con evidencia (quién, cuándo, para qué, desde qué terminal). Ley 1581 de 2012.
 - **RG-18. Datos sensibles.** Fórmulas, historial por paciente, datos de controlados y huellas son datos sensibles: acceso por rol, cifrado, y cada consulta queda auditada.
+
+### Facturación
+
+- **RG-19. Independencia de la facturación.** Venta, inventario, caja, compras, cartera y reportes nunca dependen del módulo de facturación; la venta se registra igual en los 3 modos y el documento se genera después. Detalle: [fase-2/F2-00-facturacion.md](fase-2/F2-00-facturacion.md).

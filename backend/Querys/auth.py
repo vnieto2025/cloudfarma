@@ -7,7 +7,7 @@ from Utils.contexto import fijar_empresa
 
 class AuthQuerys(Querys):
 
-    # Empresas donde existe el correo (función SECURITY DEFINER: antes de ingresar no hay empresa para RLS, ADR-014)
+    # Empresas donde existe el correo (función SECURITY DEFINER: antes de ingresar no hay empresa para RLS, ADR-015)
     def empresas_por_correo(self, correo: str):
         filas = self.db.execute(text("SELECT empresa_id, usuario_id, nombre_comercial FROM ingreso_empresas(:c)"),
                                 {"c": correo}).all()

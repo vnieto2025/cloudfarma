@@ -1,5 +1,5 @@
 """
-Fotos y archivos de la empresa (F1-03 §7). Por ahora en disco, bajo MEDIA_DIR (ADR-016: sin S3 todavía).
+Fotos y archivos de la empresa (F1-03 §7). Por ahora en disco, bajo MEDIA_DIR (ADR-017: sin S3 todavía).
 
 - Fotos JPG, PNG o WebP de hasta 5 MB; se regeneran en WebP (eso además borra datos ocultos, como el GPS)
   con una versión de 1000 px y miniaturas de 320 y 96 px.
