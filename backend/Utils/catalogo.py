@@ -15,6 +15,8 @@ PERMISOS = {
     "caja.abrir_cajon": ("caja", "accion", True, "Abrir cajón sin venta"),
     "caja.devolucion": ("caja", "accion", True, "Devoluciones"),
     "caja.editar_base": ("caja", "accion", True, "Editar base del turno"),
+    "caja.diferencia_arqueo": ("caja", "accion", True, "Cerrar turno con diferencia sobre el umbral"),
+    "caja.turnos": ("caja", "modulo", False, "Turnos y arqueos de todas las cajas"),
     "catalogo.ver": ("catalogo", "modulo", False, "Ver productos"),
     "catalogo.editar": ("catalogo", "accion", False, "Crear y editar productos, presentaciones, códigos"),
     "catalogo.precios": ("catalogo", "accion", False, "Cambiar precios"),
@@ -35,14 +37,22 @@ PERMISOS = {
     "config.usuarios": ("configuracion", "accion", False, "Usuarios, roles, sesiones"),
     "config.terminales": ("configuracion", "accion", False, "Emparejar y revocar terminales"),
     "auditoria.ver": ("auditoria", "modulo", False, "Ver auditoría"),
+    "facturacion.ver": ("facturacion", "modulo", False, "Ver modo, documentos y numeraciones"),
+    "facturacion.configurar": ("facturacion", "accion", False, "Proveedor de facturación electrónica"),
+    "facturacion.numeraciones": ("facturacion", "accion", False, "Numeraciones y rangos"),
+    "facturacion.reenviar": ("facturacion", "accion", False, "Reenviar documentos con problema"),
+    "facturacion.cambiar_modo": ("facturacion", "accion", False, "Cambiar el modo de operación y declarar régimen"),
     "reportes.ver": ("reportes", "modulo", False, "Ver reportes"),
     "reportes.exportar": ("reportes", "accion", False, "Exportar"),
 }
 
 D, S = "directo", "con_supervisor"
 
+# Fuera de config.*, lo que solo hace el administrador (F2-00 §9: el modo lo cambia el administrador)
+SOLO_ADMINISTRADOR = ["auditoria.ver", "facturacion.configurar", "facturacion.cambiar_modo"]
+
 CAJA_SUPERVISABLE = ["caja.anular_linea", "caja.anular_venta", "caja.devolucion", "caja.descuento_manual",
-                     "caja.cambiar_precio", "caja.abrir_cajon", "caja.editar_base"]
+                     "caja.cambiar_precio", "caja.abrir_cajon", "caja.editar_base", "caja.diferencia_arqueo"]
 INVENTARIO_SUPERVISABLE = ["inventario.ajustar", "inventario.merma", "inventario.cerrar_conteo"]
 INVENTARIO_OPERAR = ["inventario.trasladar", "inventario.contar", "inventario.carga_inicial"]
 
@@ -55,7 +65,7 @@ def _todos(codigos, modo=D):
 PLANTILLAS = {
     "administrador": {"nombre": "Administrador", "permisos": _todos(PERMISOS)},
     "regente": {"nombre": "Regente", "permisos": _todos(
-        [p for p in PERMISOS if not p.startswith("config.") and p != "auditoria.ver"])},
+        [p for p in PERMISOS if not p.startswith("config.") and p not in SOLO_ADMINISTRADOR])},
     "cajero": {"nombre": "Cajero", "permisos": {
         "caja.vender": D, **_todos(CAJA_SUPERVISABLE, S),
         "catalogo.ver": D, "inventario.ver": D, "ver.otras_sedes": D,
@@ -76,6 +86,8 @@ INICIO_UVT = date(2026, 1, 1)
 PARAMETROS_GLOBALES = {
     "uvt": ({"valor": 52374}, INICIO_UVT),
     "tope_pos_uvt": ({"valor": 5}, INICIO_UVT),
+    # Tope de ingresos de los no obligados a facturar (F2-00 §10)
+    "tope_no_obligado_uvt": ({"valor": 3500}, INICIO_UVT),
     "dias_prueba": ({"valor": 30}, INICIO_UVT),
 }
 
@@ -88,6 +100,10 @@ PARAMETROS_EMPRESA = {
     "denominaciones": [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50],
     "ubicaciones_activas": {"valor": True},
     "2fa_obligatorio_roles": ["administrador"],
+    # Caja (F2-01): diferencia de arqueo que pide supervisor, ventas en espera por caja, canal del comprobante por defecto
+    "arqueo_umbral_diferencia": {"valor": 5000},
+    "ventas_espera_max": {"valor": 10},
+    "comprobante_defecto": {"canal": "impreso"},
 }
 
 

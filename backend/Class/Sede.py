@@ -1,6 +1,7 @@
 from Utils.tools import Tools, CustomException, clean_text, como_uuid, nuevo_id
 from Querys.plataforma import PlataformaQuerys
 from Utils.ubicaciones_iniciales import crear_ubicaciones
+from Utils.caja_inicial import crear_numeracion_interna
 from Models.sede_model import SedeModel
 from Models.caja_model import CajaModel
 
@@ -49,6 +50,8 @@ class Sede:
             self.db.add(CajaModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "sede_id": sede.id, "nombre": "Caja 1"}))
             # Y con sus ubicaciones General, Bodega, Cuarentena y Devoluciones
             crear_ubicaciones(self.db, self.ctx["empresa_id"], sede.id, sede.nombre)
+            # Y con su consecutivo interno de comprobantes (F2-00 §8)
+            crear_numeracion_interna(self.db, self.ctx["empresa_id"], sede.id)
             self.querys.audit("plataforma.sede.crear", "sede", sede.id, despues=fields, commit=False)
             mensaje = "Sede creada con su Caja 1 y sus ubicaciones."
         self.db.commit()

@@ -17,6 +17,7 @@ from Models.impuesto_model import ImpuestoModel
 from Models.lista_precios_model import ListaPreciosModel
 from Utils.contexto import fijar_empresa
 from Utils.ubicaciones_iniciales import crear_ubicaciones
+from Utils.caja_inicial import crear_caja_inicial
 from Utils.tools import nuevo_id, fecha_local
 
 
@@ -46,6 +47,7 @@ def crear_empresa(db, datos: dict, sede_nombre: str) -> dict:
     db.add(caja)
     db.flush()
     crear_ubicaciones(db, empresa_id, sede.id, sede_nombre)
+    crear_caja_inicial(db, empresa_id, sede.id)
 
     roles = {}
     for plantilla, definicion in PLANTILLAS.items():

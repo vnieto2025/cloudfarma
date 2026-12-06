@@ -16,7 +16,12 @@ NOMBRES_PARAMETRO = {
     "denominaciones": "Denominaciones de billetes y monedas",
     "ubicaciones_activas": "Usar ubicaciones",
     "2fa_obligatorio_roles": "Verificación en dos pasos obligatoria para",
+    "arqueo_umbral_diferencia": "Diferencia de arqueo sin supervisor hasta",
+    "ventas_espera_max": "Ventas en espera por caja",
+    "comprobante_defecto": "Comprobante por defecto",
 }
+
+CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
 
 
 def entero(valor, minimo, maximo, nombre):
@@ -56,6 +61,14 @@ def validar_parametro(clave: str, valor):
         if "administrador" not in valor:
             raise CustomException("El administrador siempre debe usar verificación en dos pasos.")
         return sorted(set(valor))
+    if clave == "arqueo_umbral_diferencia":
+        return {"valor": entero((valor or {}).get("valor"), 0, 1000000, "El umbral de diferencia")}
+    if clave == "ventas_espera_max":
+        return {"valor": entero((valor or {}).get("valor"), 1, 50, "Las ventas en espera")}
+    if clave == "comprobante_defecto":
+        if (valor or {}).get("canal") not in CANALES_COMPROBANTE:
+            raise CustomException("El canal del comprobante no es válido.")
+        return {"canal": valor["canal"]}
     raise CustomException("Ese parámetro no existe.")
 
 

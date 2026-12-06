@@ -43,3 +43,17 @@ from Models.ajuste_model import AjusteModel  # noqa: F401
 from Models.traslado_model import TrasladoModel  # noqa: F401
 from Models.conteo_model import ConteoModel  # noqa: F401
 from Models.conteo_linea_model import ConteoLineaModel  # noqa: F401
+from Models.metodo_pago_model import MetodoPagoModel  # noqa: F401
+from Models.turno_model import TurnoModel  # noqa: F401
+from Models.movimiento_caja_model import MovimientoCajaModel  # noqa: F401
+from Models.arqueo_model import ArqueoModel  # noqa: F401
+from Models.venta_model import VentaModel  # noqa: F401
+from Models.venta_linea_model import VentaLineaModel  # noqa: F401
+from Models.venta_linea_lote_model import VentaLineaLoteModel  # noqa: F401
+from Models.pago_model import PagoModel  # noqa: F401
+from Models.config_facturacion_model import ConfigFacturacionModel  # noqa: F401
+from Models.historial_modo_facturacion_model import HistorialModoFacturacionModel  # noqa: F401
+from Models.declaracion_regimen_model import DeclaracionRegimenModel  # noqa: F401
+from Models.numeracion_model import NumeracionModel  # noqa: F401
+from Models.documento_venta_model import DocumentoVentaModel  # noqa: F401
+from Models.envio_documento_model import EnvioDocumentoModel  # noqa: F401

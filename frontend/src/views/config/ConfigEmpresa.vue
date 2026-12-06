@@ -17,6 +17,12 @@ const datos = ref(null)
 const editar = ref(null)
 
 const PLANTILLAS = { administrador: 'Administrador', regente: 'Regente', cajero: 'Cajero', bodega: 'Bodega', contador: 'Contador' }
+const CANALES = { impreso: 'Impreso', qr: 'QR en pantalla', whatsapp: 'WhatsApp', correo: 'Correo', ninguno: 'Ninguno' }
+const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max']
+const ETIQUETAS_NUMERO = {
+  alerta_vencimiento_dias: 'Días antes del vencimiento', descuento_manual_umbral_pct: 'Porcentaje',
+  arqueo_umbral_diferencia: 'Pesos de diferencia (sobrante o faltante)', ventas_espera_max: 'Máximo por caja',
+}
 
 async function load() {
   const r = await quiet(() => postData('/empresa/get'))
@@ -37,6 +43,9 @@ function texto(p) {
     case 'denominaciones': return v.map((d) => formatMoney(d)).join(' · ')
     case 'ubicaciones_activas': return v.valor ? 'Sí' : 'No (todo en General)'
     case '2fa_obligatorio_roles': return v.map((r) => PLANTILLAS[r] || r).join(', ')
+    case 'arqueo_umbral_diferencia': return formatMoney(v.valor)
+    case 'ventas_espera_max': return `${v.valor} por caja`
+    case 'comprobante_defecto': return CANALES[v.canal] || v.canal
     default: return JSON.stringify(v)
   }
 }
@@ -72,7 +81,7 @@ async function guardarParametro() {
   const { clave, valor, vigente_desde: desde } = editar.value
   let enviar = valor
   if (clave === 'denominaciones') enviar = String(valor).split(/[,\s]+/).filter(Boolean).map((d) => Number(d.replace(/\D/g, '')))
-  if (['alerta_vencimiento_dias', 'descuento_manual_umbral_pct'].includes(clave)) enviar = { valor: Number(valor.valor) }
+  if (NUMERICOS.includes(clave)) enviar = { valor: Number(valor.valor) }
   if (clave === 'semaforo_vencimiento') enviar = { rojo_dias: Number(valor.rojo_dias), ambar_dias: Number(valor.ambar_dias) }
   const r = await attempt(() => postData('/empresa/guardar_parametro', { clave, valor: enviar, vigente_desde: desde || null }),
     { success: 'Parámetro guardado.' })
@@ -142,9 +151,15 @@ onMounted(load)
             <div class="field"><label for="p-ambar">Ámbar: faltan hasta (días)</label>
               <input id="p-ambar" v-model="editar.valor.ambar_dias" class="input" type="number" min="2" required></div>
           </template>
-          <div v-else-if="['alerta_vencimiento_dias', 'descuento_manual_umbral_pct'].includes(editar.clave)" class="field">
-            <label for="p-valor">{{ editar.clave === 'alerta_vencimiento_dias' ? 'Días antes del vencimiento' : 'Porcentaje' }}</label>
+          <div v-else-if="NUMERICOS.includes(editar.clave)" class="field">
+            <label for="p-valor">{{ ETIQUETAS_NUMERO[editar.clave] }}</label>
             <input id="p-valor" v-model="editar.valor.valor" class="input" type="number" min="0" required>
+          </div>
+          <div v-else-if="editar.clave === 'comprobante_defecto'" class="field">
+            <label for="p-canal">Cómo se entrega el comprobante si el cliente no dice nada</label>
+            <select id="p-canal" v-model="editar.valor.canal" class="input">
+              <option v-for="(nombre, canal) in CANALES" :key="canal" :value="canal">{{ nombre }}</option>
+            </select>
           </div>
           <div v-else-if="editar.clave === 'precio_cantidades_mixtas'" class="field">
             <label for="p-modo">Cuando se venden cantidades mixtas</label>

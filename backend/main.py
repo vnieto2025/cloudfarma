@@ -28,6 +28,11 @@ from Router.Inventario import inventario_router
 from Router.Operaciones import operaciones_router
 from Router.ImportacionInventario import importacion_inventario_router
 from Router.ImportacionPrecios import importacion_precios_router
+from Router.Turno import turno_router
+from Router.Venta import venta_router
+from Router.MetodoPago import metodo_pago_router
+from Router.Facturacion import facturacion_router
+from Router.Comprobante import comprobante_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -78,6 +83,11 @@ app.include_router(inventario_router)
 app.include_router(operaciones_router)
 app.include_router(importacion_inventario_router)
 app.include_router(importacion_precios_router)
+app.include_router(turno_router)
+app.include_router(venta_router)
+app.include_router(metodo_pago_router)
+app.include_router(facturacion_router)
+app.include_router(comprobante_router)
 
 
 class Archivos(StaticFiles):

@@ -1,0 +1,80 @@
+from Rules.campo import campo
+from Models.metodo_pago_model import TIPOS_METODO
+
+
+def uuid(nombre, valor, obligatorio=True):
+    return campo("uuid", nombre, valor, obligatorio)
+
+
+def dinero(nombre, valor, obligatorio=True):
+    return campo("int", nombre, valor, obligatorio)
+
+
+def val_lineas(params):
+    reglas = [campo("list", "líneas", params["lineas"]), uuid("lista de precios", params.get("lista_precios_id"), False)]
+    for i, l in enumerate(params.get("lineas") or [], start=1):
+        if not isinstance(l, dict):
+            reglas.append(campo("list", f"línea {i}", "x"))
+            continue
+        reglas += [uuid(f"presentación de la línea {i}", l.get("presentacion_id")), campo("int", f"cantidad de la línea {i}", l.get("cantidad")),
+                   uuid(f"lote de la línea {i}", l.get("lote_id"), False), uuid(f"ubicación de la línea {i}", l.get("ubicacion_id"), False),
+                   dinero(f"precio de la línea {i}", l.get("precio_manual"), False)]
+        d = l.get("descuento")
+        if d:
+            reglas += [campo("opcion", f"tipo de descuento de la línea {i}", d.get("tipo") if isinstance(d, dict) else "x", opciones=["porcentaje", "valor"]),
+                       dinero(f"descuento de la línea {i}", d.get("valor") if isinstance(d, dict) else None, False)]
+    return reglas
+
+
+def val_finalizar(params):
+    reglas = [uuid("venta", params["venta_id"]), campo("list", "pagos", params.get("pagos"), False),
+              dinero("total esperado", params.get("total_esperado"), False), campo("bool", "pide factura", params.get("pide_factura"), False),
+              uuid("cliente", params.get("cliente_id"), False), uuid("vendedor", params.get("vendedor_id"), False)] + val_lineas(params)
+    for i, p in enumerate(params.get("pagos") or [], start=1):
+        reglas += [uuid(f"método del pago {i}", p.get("metodo_pago_id") if isinstance(p, dict) else "x"),
+                   dinero(f"valor del pago {i}", p.get("valor") if isinstance(p, dict) else None),
+                   campo("string", f"referencia del pago {i}", p.get("referencia") if isinstance(p, dict) else None, False, limite={"min": 1, "max": 60})]
+    comprobante = params.get("comprobante")
+    if comprobante is not None and not isinstance(comprobante, dict):
+        reglas.append(campo("list", "comprobante", "x"))
+    return reglas
+
+
+def val_abierta(params):
+    return [uuid("venta", params["venta_id"]), campo("opcion", "estado", params["estado"], opciones=["borrador", "en_espera"]),
+            campo("string", "nombre", params.get("nombre"), False, limite={"min": 1, "max": 40}), uuid("cliente", params.get("cliente_id"), False)]
+
+
+def val_turno_cerrar(params):
+    reglas = [uuid("turno", params.get("turno_id"), False), campo("list", "conteos", params.get("conteos"), False),
+              campo("string", "nota", params.get("nota"), False, limite={"min": 1, "max": 500})]
+    for i, c in enumerate(params.get("conteos") or [], start=1):
+        reglas += [uuid(f"método del conteo {i}", c.get("metodo_pago_id") if isinstance(c, dict) else "x"),
+                   dinero(f"valor contado {i}", c.get("contado") if isinstance(c, dict) else None, False)]
+    return reglas
+
+
+def val_metodo(params):
+    return [uuid("método de pago", params.get("metodo_pago_id"), False), campo("string", "nombre", params["nombre"], limite={"min": 2, "max": 40}),
+            campo("opcion", "tipo", params["tipo"], opciones=TIPOS_METODO), campo("bool", "requiere referencia", params.get("requiere_referencia"), False),
+            campo("bool", "conteo manual", params.get("conteo_manual"), False), campo("int", "orden", params.get("orden"), False)]
+
+
+RULES = {
+    "/turno/abrir": lambda p: [dinero("base", p["base"]), campo("string", "nota", p.get("nota"), False, limite={"min": 1, "max": 300})],
+    "/turno/resumen": lambda p: [uuid("turno", p.get("turno_id"), False)],
+    "/turno/movimiento": lambda p: [campo("opcion", "tipo", p["tipo"], opciones=["ingreso", "retiro", "apertura_cajon"]),
+                                    dinero("valor", p.get("valor"), False), campo("string", "motivo", p["motivo"], limite={"min": 3, "max": 200})],
+    "/turno/cerrar": val_turno_cerrar,
+    "/venta/cotizar": lambda p: val_lineas(p) + [campo("bool", "pide factura", p.get("pide_factura"), False)],
+    "/venta/abiertas": lambda p: [campo("opcion", "estado", p.get("estado"), False, opciones=["borrador", "en_espera"])],
+    "/venta/guardar_abierta": val_abierta,
+    "/venta/retomar": lambda p: [uuid("venta", p["venta_id"])],
+    "/venta/descartar": lambda p: [uuid("venta", p["venta_id"]), campo("string", "motivo", p.get("motivo"), False, limite={"min": 1, "max": 200})],
+    "/venta/finalizar": val_finalizar,
+    "/venta/comprobante": lambda p: [uuid("venta", p["venta_id"])],
+    "/metodo_pago/save": val_metodo,
+    "/metodo_pago/change_status": lambda p: [uuid("método de pago", p["metodo_pago_id"]), campo("bool", "activo", p["activo"])],
+    "/facturacion/documento_previsto": lambda p: [dinero("total", p.get("total"), False), campo("bool", "pide factura", p.get("pide_factura"), False)],
+    "/comprobante/ver": lambda p: [campo("string", "comprobante", p["token"], limite={"min": 16, "max": 64})],
+}

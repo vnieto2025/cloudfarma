@@ -23,7 +23,7 @@ from Models.parametro_model import ParametroModel
 from Models.usuario_model import UsuarioModel
 from Models.usuario_rol_model import UsuarioRolModel
 from Models.usuario_sede_model import UsuarioSedeModel
-from Utils.catalogo import PERMISOS, PARAMETROS_GLOBALES
+from Utils.catalogo import PERMISOS, PARAMETROS_GLOBALES, PLANTILLAS
 from Utils.empresa_nueva import crear_empresa
 from Utils.seguridad import hash_clave
 from Utils.tools import nuevo_id
@@ -62,6 +62,10 @@ def rol_aplicacion(engine, usuario, clave):
         conn.execute(text(f'REVOKE INSERT, UPDATE, DELETE ON permiso, producto_maestro FROM "{usuario}"'))
         conn.execute(text(f'REVOKE UPDATE, DELETE ON historial_precio, movimiento_inventario, ajuste FROM "{usuario}"'))
         conn.execute(text(f'REVOKE UPDATE, DELETE ON auditoria, parametro FROM "{usuario}"'))
+        # Dinero, líneas de venta y bitácoras de facturación: solo inserción (además del trigger)
+        conn.execute(text(f'REVOKE UPDATE, DELETE ON movimiento_caja, arqueo, venta_linea, venta_linea_lote, pago, envio_documento, '
+                          f'historial_modo_facturacion, declaracion_regimen FROM "{usuario}"'))
+        conn.execute(text(f'GRANT EXECUTE ON FUNCTION venta_por_token(text) TO "{usuario}"'))
         conn.execute(text(f'REVOKE ALL ON alembic_version FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION ingreso_empresas(citext) TO "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION nit_registrado(text) TO "{usuario}"'))
@@ -71,17 +75,39 @@ def rol_aplicacion(engine, usuario, clave):
 def catalogo(engine):
     db = sessionmaker(bind=engine)()
     try:
+        nuevos = []
         for codigo, (modulo, tipo, supervisable, descripcion) in PERMISOS.items():
             permiso = db.get(PermisoModel, codigo)
             if not permiso:
                 db.add(PermisoModel({"codigo": codigo, "modulo": modulo, "tipo": tipo,
                                      "supervisable": supervisable, "descripcion": descripcion}))
+                nuevos.append(codigo)
             else:
                 permiso.modulo, permiso.tipo, permiso.supervisable, permiso.descripcion = modulo, tipo, supervisable, descripcion
         for clave, (valor, desde) in PARAMETROS_GLOBALES.items():
             existe = db.query(ParametroModel).filter(ParametroModel.clave == clave, ParametroModel.empresa_id.is_(None)).first()
             if not existe:
                 db.add(ParametroModel({"id": nuevo_id(), "clave": clave, "valor": valor, "vigente_desde": desde}))
+        db.flush()
+        # Un permiso que aparece en una versión nueva llega a los roles que nacieron de su plantilla (una sola vez:
+        # si después el administrador se lo quita a un rol, no vuelve)
+        if nuevos:
+            for rol_id, empresa_id, plantilla in db.execute(text("SELECT id, empresa_id, plantilla FROM rol WHERE plantilla IS NOT NULL")).all():
+                for codigo in nuevos:
+                    modo = PLANTILLAS.get(plantilla, {}).get("permisos", {}).get(codigo)
+                    if modo:
+                        db.execute(text("INSERT INTO rol_permiso (empresa_id, rol_id, permiso, modo) VALUES (:e, :r, :p, :m) ON CONFLICT DO NOTHING"),
+                                   {"e": empresa_id, "r": rol_id, "p": codigo, "m": modo})
+        # Empresas y sedes creadas antes de la fase 2: métodos de pago y consecutivos internos (F2-00 §2 y §8)
+        from Utils.caja_inicial import METODOS_INICIALES, crear_numeracion_interna
+        from Models.metodo_pago_model import MetodoPagoModel
+        for (empresa_id,) in db.execute(text("SELECT id FROM empresa WHERE NOT EXISTS (SELECT 1 FROM metodo_pago m WHERE m.empresa_id = empresa.id)")).all():
+            for orden, (nombre, tipo, referencia, manual) in enumerate(METODOS_INICIALES, start=1):
+                db.add(MetodoPagoModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre, "tipo": tipo,
+                                        "requiere_referencia": referencia, "conteo_manual": manual, "orden": orden * 10}))
+        for empresa_id, sede_id in db.execute(text("SELECT empresa_id, id FROM sede s WHERE NOT EXISTS (SELECT 1 FROM numeracion n "
+                                                   "WHERE n.sede_id = s.id AND n.tipo = 'comprobante_interno') ORDER BY empresa_id, creado_en")).all():
+            crear_numeracion_interna(db, empresa_id, sede_id)
         db.commit()
     finally:
         db.close()

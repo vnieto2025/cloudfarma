@@ -12,7 +12,8 @@ from Config.db import admin_engine
 EXCLUIDAS = {"/auth/salir"}
 # Rutas que se usan sin sesión a propósito
 PUBLICAS = {"/auth/ingresar", "/auth/2fa", "/auth/2fa/preparar_ingreso", "/auth/2fa/activar_ingreso", "/auth/enlace", "/auth/definir_clave",
-            "/auth/recuperar", "/auth/refrescar", "/registro/solicitar", "/registro/verificar", "/registro/completar"}
+            "/auth/recuperar", "/auth/refrescar", "/registro/solicitar", "/registro/verificar", "/registro/completar",
+            "/comprobante/ver"}  # comprobante digital: lo abre el cliente con su token (F2-01 §3.6)
 TABLAS = {
     "producto_id": "producto", "equivalente_id": "producto", "presentacion_id": "presentacion", "costo_presentacion_id": "presentacion",
     "lote_id": "lote", "ubicacion_id": "ubicacion", "origen_id": "ubicacion", "destino_id": "ubicacion", "padre_id": "ubicacion",
@@ -20,6 +21,7 @@ TABLAS = {
     "conteo_id": "conteo", "traslado_id": "traslado", "importacion_id": "importacion", "foto_id": "foto_producto",
     "documento_id": "documento_producto", "sesion_id": "sesion", "categoria_id": "categoria", "laboratorio_id": "laboratorio",
     "impuesto_id": "impuesto", "lista_id": "lista_precios", "entidad_id": "producto", "despues_de": "producto",
+    "venta_id": "venta", "turno_id": "turno", "metodo_pago_id": "metodo_pago", "lista_precios_id": "lista_precios", "cliente_id": "usuario",
 }
 
 

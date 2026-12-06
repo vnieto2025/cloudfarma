@@ -1,0 +1,288 @@
+import secrets
+from fastapi import HTTPException
+from Utils.tools import Tools, CustomException, clean_text, como_uuid, nuevo_id, now
+from Utils.autorizacion import consumir
+from Utils.contexto import prohibido, REQUIERE_SUPERVISOR
+from Utils.parametros import parametro
+from Utils.precios import ServicioPrecios
+from Utils.inventario import ServicioInventario
+from Utils import idempotencia
+from Utils.facturacion import elegir_tipo_documento, modo_de, topes, crear_documento, documento_previsto, NOMBRES, numero_visible
+from Utils.comprobante import datos_comprobante, tiquete_texto, enlace
+from Querys.caja import CajaQuerys
+from Models.venta_model import VentaModel
+from Models.venta_linea_model import VentaLineaModel
+from Models.venta_linea_lote_model import VentaLineaLoteModel
+from Models.pago_model import PagoModel
+from Models.movimiento_caja_model import MovimientoCajaModel
+
+CANALES = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
+
+
+class Venta:
+    """ Venta en el servidor (F2-01 §0.1 y §3.7). Borrador y en espera son "ventas abiertas" de la caja: guardan el carrito
+        y no mueven nada. Finalizar hace TODO en una transacción: totales recalculados, salida de inventario con bloqueo
+        (FEFO, cajas abiertas, lote elegido), pagos, dinero del turno y documento (F2-00: la facturación va aparte) """
+
+    def __init__(self, db, ctx: dict):
+        self.db = db
+        self.ctx = ctx
+        self.tools = Tools()
+        self.querys = CajaQuerys(db, ctx)
+
+    # ---------- Cotizar (sin escribir) ----------
+
+    def cotizar(self, data: dict):
+        sede_id = self.sede_actual()
+        cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(data["lineas"], sede_id, data.get("lista_precios_id"))
+        previsto = documento_previsto(self.db, self.ctx["empresa_id"], cotizacion["totales"]["total"], data.get("pide_factura") is True)
+        return self.tools.output(200, "Venta calculada.", {**self.cotizacion_publica(cotizacion), "documento": previsto})
+
+    def sede_actual(self):
+        caja_id = (self.ctx.get("terminal") or {}).get("caja_id")
+        if caja_id:
+            from Models.caja_model import CajaModel
+            caja = self.db.get(CajaModel, caja_id)
+            if caja:
+                return caja.sede_id
+        sedes = self.ctx.get("sedes") or []
+        if data_sede := self.ctx.get("sede_id"):
+            return data_sede
+        if not sedes:
+            raise CustomException("Tu usuario no tiene sede asignada.", 409)
+        return sedes[0]["id"]
+
+    @staticmethod
+    def cotizacion_publica(cotizacion: dict) -> dict:
+        return {
+            "lista_precios_id": cotizacion["lista"].id, "requiere": cotizacion["requiere"], **cotizacion["totales"],
+            "lineas": [{k: l[k] for k in ("numero", "producto_id", "presentacion_id", "descripcion", "cantidad", "unidades", "precio_unitario",
+                                          "bruto", "descuento", "impuesto_nombre", "impuesto_valor", "total")} for l in cotizacion["lineas"]],
+        }
+
+    # ---------- Ventas abiertas (borrador y en espera) ----------
+
+    def abiertas(self, data: dict):
+        caja = self.querys.caja_de_terminal()
+        ventas = self.querys.ventas_abiertas(caja.id, tuple([data["estado"]]) if data.get("estado") else ("borrador", "en_espera"))
+        limite_horas = 12
+        return self.tools.output(200, "Ventas abiertas.", [{
+            "id": v.id, "estado": v.estado, "nombre": v.nombre_espera, "carrito": v.carrito, "total": v.total,
+            "items": len((v.carrito or {}).get("lineas") or []), "actualizado_en": v.actualizado_en,
+            "antigua": (now() - v.actualizado_en).total_seconds() > limite_horas * 3600,
+        } for v in ventas])
+
+    def guardar_abierta(self, data: dict):
+        """ Guarda el carrito de la caja (F6 o respaldo del borrador). No reserva inventario (F2-01 §6.4) """
+        caja = self.querys.caja_de_terminal()
+        estado = data["estado"]
+        venta_id = como_uuid(data["venta_id"])
+        venta = self.querys.scoped(VentaModel).filter(VentaModel.id == venta_id).with_for_update().first()
+        if venta and (venta.caja_id != caja.id or venta.estado not in ("borrador", "en_espera")):
+            raise CustomException("Esa venta ya no está abierta en esta caja.", 409)
+        if estado == "en_espera" and (not venta or venta.estado != "en_espera"):
+            maximo = int((parametro(self.db, self.ctx["empresa_id"], "ventas_espera_max") or {}).get("valor", 10))
+            if len(self.querys.ventas_abiertas(caja.id, ("en_espera",))) >= maximo:
+                raise CustomException(f"Ya hay {maximo} ventas en espera en esta caja: retoma o descarta alguna.", 409)
+        carrito = data.get("carrito") or {}
+        campos = {"estado": estado, "nombre_espera": clean_text(data.get("nombre")), "carrito": carrito,
+                  "total": int(carrito.get("total") or 0), "cliente_id": como_uuid(data.get("cliente_id")), "usuario_id": self.ctx["usuario_id"]}
+        if venta:
+            for k, v in campos.items():
+                setattr(venta, k, v)
+        else:
+            venta = VentaModel({**campos, "id": venta_id, "empresa_id": self.ctx["empresa_id"], "sede_id": caja.sede_id, "caja_id": caja.id,
+                                "terminal_id": self.ctx["terminal"]["id"]})
+            self.db.add(venta)
+        self.db.flush()
+        if estado == "en_espera":
+            self.querys.audit("caja.venta.en_espera", "venta", venta.id, despues={"nombre": campos["nombre_espera"], "total": campos["total"]},
+                              commit=False)
+        self.db.commit()
+        return self.tools.output(200, "Venta en espera." if estado == "en_espera" else "Venta guardada.", {"id": venta.id})
+
+    def retomar(self, data: dict):
+        caja = self.querys.caja_de_terminal()
+        venta = self.querys.get_own(VentaModel, data["venta_id"], "venta", lock=True)
+        if venta.caja_id != caja.id or venta.estado != "en_espera":
+            raise CustomException("Esa venta ya no está en espera en esta caja.", 409)
+        venta.estado = "borrador"
+        self.db.commit()
+        return self.tools.output(200, "Venta retomada.", {"id": venta.id, "carrito": venta.carrito, "cliente_id": venta.cliente_id})
+
+    def descartar(self, data: dict):
+        caja = self.querys.caja_de_terminal()
+        venta = self.querys.get_own(VentaModel, data["venta_id"], "venta", lock=True)
+        if venta.caja_id != caja.id or venta.estado not in ("borrador", "en_espera"):
+            raise CustomException("Esa venta ya no está abierta en esta caja.", 409)
+        motivo = clean_text(data.get("motivo"))
+        antes = venta.estado
+        venta.estado = "descartada"
+        self.querys.audit("caja.venta.descartar", "venta", venta.id, motivo=motivo, despues={"estado_anterior": antes, "total": venta.total,
+                                                                                             "nombre": venta.nombre_espera}, commit=False)
+        self.db.commit()
+        return self.tools.output(200, "Venta descartada.", {"id": venta.id})
+
+    # ---------- Finalizar ----------
+
+    def autorizar(self, permisos: list, venta_id):
+        """ Cada permiso que el cálculo exige: directo, o con un token de supervisor (X-Autorizacion admite varios separados por coma) """
+        usados = []
+        tokens = [t.strip() for t in (self.ctx.get("autorizacion") or "").split(",") if t.strip()]
+        for permiso in permisos:
+            if self.ctx["permisos"].get(permiso) == "directo":
+                continue
+            if self.ctx["permisos"].get(permiso) != "con_supervisor":
+                raise prohibido("sin_permiso", "No tienes permiso para esto.")
+            hecho = None
+            for token in tokens:
+                try:
+                    hecho = consumir(self.db, {**self.ctx, "autorizacion": token}, permiso, "venta", venta_id)
+                    tokens.remove(token)
+                    break
+                except HTTPException:
+                    continue
+            if not hecho:
+                raise prohibido(REQUIERE_SUPERVISOR, "Esta venta necesita la autorización de un supervisor.", permiso=permiso)
+            usados.append(hecho)
+        return usados
+
+    def pagos(self, data: dict, total: int):
+        """ Electrónicos primero; nunca exceden lo que falta. El efectivo cubre el resto y da cambio (F2-01 §3.3 y §3.4) """
+        electronicos, efectivo = [], []
+        for p in data.get("pagos") or []:
+            metodo = self.querys.metodo(p.get("metodo_pago_id"))
+            valor = int(p.get("valor") or 0)
+            if valor <= 0:
+                raise CustomException(f"El pago con {metodo.nombre} debe ser mayor que cero.")
+            if metodo.tipo == "credito":
+                raise CustomException("La venta a crédito llega con el módulo de Créditos.", 409)
+            referencia = clean_text(p.get("referencia"))
+            if metodo.requiere_referencia and not referencia:
+                raise CustomException(f"Escribe la referencia del pago con {metodo.nombre}.")
+            (efectivo if metodo.tipo == "efectivo" else electronicos).append((metodo, valor, referencia))
+        suma_electronicos = sum(v for _, v, _ in electronicos)
+        if suma_electronicos > total:
+            raise CustomException("Un pago electrónico no puede ser mayor que lo que falta.")
+        falta = total - suma_electronicos
+        recibido = sum(v for _, v, _ in efectivo)
+        if recibido < falta:
+            raise CustomException(f"Falta ${falta - recibido:,}".replace(",", ".") + " por pagar.", 400, {"codigo": "falta_pago"})
+        if falta == 0 and recibido:
+            raise CustomException("La venta ya está pagada con los otros medios: quita el efectivo.")
+        aplicados = [(m, v, r) for m, v, r in electronicos]
+        if efectivo:
+            aplicados.append((efectivo[0][0], falta, None))
+        return aplicados, (recibido if efectivo else None), (recibido - falta if efectivo else None)
+
+    def finalizar(self, data: dict):
+        caja = self.querys.caja_de_terminal()
+        venta_id = como_uuid(data["venta_id"])
+        previa = idempotencia.reservar(self.db, self.ctx, "/venta/finalizar", data)
+        if previa:
+            return previa
+        turno = self.querys.turno_para_vender(caja)
+
+        venta = self.querys.scoped(VentaModel).filter(VentaModel.id == venta_id).with_for_update().first()
+        if venta and (venta.estado not in ("borrador", "en_espera") or venta.caja_id != caja.id):
+            raise CustomException("Esa venta ya se finalizó o no es de esta caja.", 409)
+
+        cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(data["lineas"], caja.sede_id, data.get("lista_precios_id"))
+        t = cotizacion["totales"]
+        if data.get("total_esperado") not in (None, "") and int(data["total_esperado"]) != t["total"]:
+            # No se cobra distinto de lo que vio el cliente (F2-01 §3.7 paso 2)
+            raise CustomException("Los precios cambiaron: revisa la venta antes de cobrar.", 409,
+                                  {"codigo": "precios_cambiaron", **self.cotizacion_publica(cotizacion)})
+        autorizaciones = self.autorizar(cotizacion["requiere"], venta_id)
+        aplicados, recibido, cambio = self.pagos(data, t["total"])
+        canal = data.get("comprobante", {}).get("canal") or (parametro(self.db, self.ctx["empresa_id"], "comprobante_defecto") or {}).get("canal", "impreso")
+        if canal not in CANALES:
+            raise CustomException("El canal del comprobante no es válido.")
+
+        campos = {"estado": "finalizada", "turno_id": turno.id, "usuario_id": self.ctx["usuario_id"], "vendedor_id": como_uuid(data.get("vendedor_id")),
+                  "cliente_id": como_uuid(data.get("cliente_id")), "lista_precios_id": cotizacion["lista"].id,
+                  "subtotal": t["subtotal"], "descuentos": t["descuentos"], "impuestos": t["impuestos"], "total": t["total"],
+                  "recibido_efectivo": recibido, "cambio": cambio, "pide_factura": data.get("pide_factura") is True,
+                  "clave_idempotencia": self.ctx["idempotencia"].strip(), "token_publico": secrets.token_urlsafe(18), "carrito": None,
+                  "comprobante_canal": canal, "comprobante_destino": clean_text(data.get("comprobante", {}).get("destino")),
+                  "finalizada_en": now(), "terminal_id": self.ctx["terminal"]["id"]}
+        if venta:
+            for k, v in campos.items():
+                setattr(venta, k, v)
+        else:
+            venta = VentaModel({**campos, "id": venta_id, "empresa_id": self.ctx["empresa_id"], "sede_id": caja.sede_id, "caja_id": caja.id})
+            self.db.add(venta)
+        self.db.flush()
+
+        inventario = ServicioInventario(self.db, self.ctx)
+        for linea in cotizacion["lineas"]:
+            producto, presentacion = linea["producto"], linea["presentacion"]
+            asignaciones, elegido = [], None
+            if producto.tipo != "servicio":
+                try:
+                    asignaciones = inventario.asignar_salida(producto, caja.sede_id, linea["unidades"],
+                                                             por_caja=producto.presentacion_cerrada_id == presentacion.id,
+                                                             lote_preferido=linea["lote_id"], ubicacion_preferida=linea["ubicacion_id"])
+                except CustomException as e:
+                    # Se dice QUÉ línea falló y nada se cobra (F2-01 §3.7)
+                    raise CustomException(f"Línea {linea['numero']}: {e.message}", e.codigo, {**(e.data or {}), "linea": linea["numero"],
+                                                                                              "producto_id": str(producto.id)})
+                if linea["lote_id"]:
+                    # Lote elegido a mano (Ctrl+L) o reasignado porque otra caja lo vendió (F2-01 §2.3)
+                    elegido = "reasignado" if any(a[1].id != linea["lote_id"] for a in asignaciones) else "elegido"
+            fila = VentaLineaModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "venta_id": venta.id, "numero": linea["numero"],
+                                    "producto_id": producto.id, "presentacion_id": presentacion.id, "descripcion": linea["descripcion"],
+                                    "cantidad": linea["cantidad"], "unidades": linea["unidades"], "precio_unitario": linea["precio_unitario"],
+                                    "bruto": linea["bruto"], "descuento": linea["descuento"], "impuesto_nombre": linea["impuesto_nombre"],
+                                    "impuesto_valor": linea["impuesto_valor"], "total": linea["total"], "lote_elegido": elegido})
+            self.db.add(fila)
+            self.db.flush()
+            if asignaciones:
+                for mov in inventario.registrar_salida(producto, asignaciones, "venta", "venta", venta.id):
+                    self.db.add(VentaLineaLoteModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "venta_linea_id": fila.id,
+                                                     "lote_id": mov.lote_id, "ubicacion_id": mov.ubicacion_id, "unidades": -mov.unidades,
+                                                     "costo_unitario_milesimas": mov.costo_unitario_milesimas, "movimiento_id": mov.id}))
+
+        for metodo, valor, referencia in aplicados:
+            self.db.add(PagoModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "venta_id": venta.id, "metodo_pago_id": metodo.id,
+                                   "valor": valor, "referencia": referencia}))
+            self.db.add(MovimientoCajaModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "turno_id": turno.id,
+                                             "metodo_pago_id": metodo.id, "tipo": "venta", "valor": valor, "venta_id": venta.id,
+                                             "usuario_id": self.ctx["usuario_id"]}))
+
+        modo = modo_de(self.db, self.ctx["empresa_id"])
+        tp = topes(self.db, self.ctx["empresa_id"])
+        tipo = elegir_tipo_documento(modo, t["total"], tp["uvt"], tp["tope_pos_uvt"], venta.pide_factura).value
+        documento = crear_documento(self.db, self.ctx["empresa_id"], caja.sede_id, venta.id, tipo, modo, caja.id)
+        self.db.flush()
+        self.querys.audit("caja.venta.finalizar", "venta", venta.id, despues={
+            "total": t["total"], "documento": NOMBRES[tipo], "numero": numero_visible(documento), "pagos": [
+                {"metodo": m.nombre, "valor": v} for m, v, _ in aplicados]},
+            autorizacion_id=autorizaciones[0] if autorizaciones else None, commit=False)
+        respuesta = {
+            "venta_id": venta.id, "total": t["total"], "recibido_efectivo": recibido, "cambio": cambio, "token": venta.token_publico,
+            "enlace": enlace(venta.token_publico), "abrir_cajon": recibido is not None,
+            "documento": {"tipo": tipo, "nombre": NOMBRES[tipo], "numero": numero_visible(documento), "estado": documento.estado, "modo": modo},
+        }
+        resultado = idempotencia.guardar(self.db, self.ctx, 201, "Venta registrada.", respuesta)
+        self.db.commit()
+        return resultado
+
+    # ---------- Comprobante ----------
+
+    def comprobante(self, data: dict):
+        """ Reimpresión (Ctrl+R) o consulta de una venta finalizada de la empresa """
+        venta = self.querys.get_own(VentaModel, data["venta_id"], "venta")
+        if not venta.finalizada_en:
+            raise CustomException("La venta no está finalizada.", 409)
+        datos = datos_comprobante(self.db, venta)
+        return self.tools.output(200, "Comprobante.", {**datos, "texto": tiquete_texto(datos)})
+
+    def ultima(self, data: dict):
+        caja = self.querys.caja_de_terminal()
+        venta = self.querys.scoped(VentaModel).filter(VentaModel.caja_id == caja.id, VentaModel.finalizada_en.isnot(None)).order_by(
+            VentaModel.finalizada_en.desc()).first()
+        if not venta:
+            raise CustomException("Esta caja aún no tiene ventas.", 404)
+        datos = datos_comprobante(self.db, venta)
+        return self.tools.output(200, "Último comprobante.", {**datos, "venta_id": venta.id, "texto": tiquete_texto(datos)})
