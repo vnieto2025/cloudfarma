@@ -37,6 +37,8 @@ def val_finalizar(params):
     comprobante = params.get("comprobante")
     if comprobante is not None and not isinstance(comprobante, dict):
         reglas.append(campo("list", "comprobante", "x"))
+    elif comprobante:
+        reglas.append(campo("string", "destino del comprobante", comprobante.get("destino"), False, limite={"min": 3, "max": 120}))
     return reglas
 
 

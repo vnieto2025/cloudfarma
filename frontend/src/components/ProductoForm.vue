@@ -27,7 +27,7 @@ function vacio() {
     nombre: '', tipo: 'producto', categoria_id: '', laboratorio_nombre: '', marca: '', forma_farmaceutica: '', via: '', liberacion: '',
     tipo_venta: 'libre', poblacion_objetivo: '', refrigerado: false, temp_min: '', temp_max: '', maneja_lote: true, fraccionable: false,
     unidad_minima: 'unidad', minimo: '', maximo: '', impuesto_id: '', precio_incluye_impuesto: true, registro_invima: '',
-    registro_invima_vence: '', info_cliente: '', libro_grupo: '', producto_maestro_id: null, principios: [],
+    registro_invima_vence: '', info_cliente: '', libro_grupo: '', producto_maestro_id: null, principios: [], rapido: false,
     presentaciones: [{ nombre: 'Unidad', factor: 1, es_venta: true, es_compra: false, precio: '', codigosTexto: '', cerrada: false, generar_interno: false }],
   }
 }
@@ -108,7 +108,7 @@ async function guardar() {
     fraccionable: f.fraccionable, unidad_minima: f.unidad_minima || 'unidad', minimo: f.minimo === '' ? null : Number(f.minimo),
     maximo: f.maximo === '' ? null : Number(f.maximo), impuesto_id: f.impuesto_id || null, precio_incluye_impuesto: f.precio_incluye_impuesto,
     registro_invima: f.registro_invima || null, registro_invima_vence: f.registro_invima_vence || null, info_cliente: f.info_cliente || null,
-    libro_grupo: f.libro_grupo || null, producto_maestro_id: f.producto_maestro_id || null,
+    libro_grupo: f.libro_grupo || null, producto_maestro_id: f.producto_maestro_id || null, rapido: f.rapido === true,
     principios: f.principios.filter((p) => p.nombre).map((p) => ({ nombre: p.nombre, valor: String(p.valor).replace(',', '.'), unidad: p.unidad })),
     presentaciones: f.presentaciones.map((p) => ({
       ...(p.id ? { id: p.id } : {}), nombre: p.nombre, factor: Number(p.factor), es_venta: p.es_venta, es_compra: p.es_compra,
@@ -277,6 +277,7 @@ async function guardar() {
         <legend>Información para el cliente</legend>
         <textarea v-model="form.info_cliente" class="input area" aria-label="Información para el cliente" maxlength="2000"
                   placeholder="Indicaciones del empaque, advertencias…" />
+        <label class="check separado"><input v-model="form.rapido" type="checkbox"> Mostrar en ★ Rápidos de la caja</label>
       </fieldset>
 
       <div class="form-actions pie">

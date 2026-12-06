@@ -13,6 +13,7 @@ const DESCRIPCIONES = {
   'caja.abrir_cajon': 'Abrir el cajón sin venta',
   'caja.devolucion': 'Devolución',
   'caja.editar_base': 'Editar la base del turno',
+  'caja.diferencia_arqueo': 'Cerrar el turno con diferencia en el arqueo',
   'inventario.ajustar': 'Ajuste de inventario',
   'inventario.merma': 'Registrar una merma',
   'inventario.cerrar_conteo': 'Cerrar un conteo y aplicar diferencias',

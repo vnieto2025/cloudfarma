@@ -82,8 +82,9 @@ with sync_playwright() as p:
     page.get_by_label("Clave nueva").fill("arepa con queso 2026")
     page.get_by_label("Repite la clave").fill("arepa con queso 2026")
     page.get_by_role("button", name="Guardar clave y entrar").click()
-    expect(page.get_by_role("heading", name="Productos", exact=True)).to_be_visible()
-    page.get_by_role("link", name="Laura Gómez").click()
+    # Su primera pantalla es la caja, en la terminal autorizada
+    expect(page.get_by_text("Terminal autorizada")).to_be_visible()
+    page.goto(f"{APP}/cuenta")
     expect(page.get_by_role("listitem").filter(has_text="Terminal")).to_contain_text("Caja 1 · computador")
     shot(page, "p08-cajera-terminal")
     page.context.close()

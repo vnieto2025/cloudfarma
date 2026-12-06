@@ -61,14 +61,23 @@ def permisos_de_usuario(db, usuario_id) -> dict:
     return permisos
 
 
+def terminal_de(db, sesion):
+    """ RN-PLA-02: la caja exige terminal activa verificada en las últimas 12 horas. Devuelve (verificada, datos) """
+    terminal = db.get(TerminalModel, sesion.terminal_id) if sesion and sesion.terminal_id else None
+    verificada = bool(terminal and terminal.estado == "activa" and sesion.terminal_verificada_en
+                      and sesion.terminal_verificada_en > now() - timedelta(hours=TERMINAL_HORAS))
+    return verificada, ({"id": terminal.id, "nombre": terminal.nombre, "caja_id": terminal.caja_id} if verificada else None)
+
+
 def datos_de_usuario(db, usuario, sesion=None) -> dict:
-    """ Lo que la interfaz necesita para armar el menú y los botones (GET /yo) """
+    """ Lo que la interfaz necesita para armar el menú y los botones (GET /yo, ingresar y renovar la sesión) """
     empresa = db.get(EmpresaModel, usuario.empresa_id)
     roles = db.query(RolModel).join(UsuarioRolModel, UsuarioRolModel.rol_id == RolModel.id).filter(
         UsuarioRolModel.usuario_id == usuario.id).order_by(RolModel.nombre).all()
     permisos = permisos_de_usuario(db, usuario.id)
     sedes = db.query(SedeModel).join(UsuarioSedeModel, UsuarioSedeModel.sede_id == SedeModel.id).filter(
         UsuarioSedeModel.usuario_id == usuario.id, SedeModel.activo.is_(True)).order_by(SedeModel.nombre).all()
+    verificada, terminal = terminal_de(db, sesion)
     return {
         "usuario_id": usuario.id,
         "empresa_id": usuario.empresa_id,
@@ -89,6 +98,9 @@ def datos_de_usuario(db, usuario, sesion=None) -> dict:
             "logo_url": empresa.logo_url,
         },
         "sedes": [{"id": sede.id, "nombre": sede.nombre} for sede in sedes],
+        # También al renovar la sesión (recargar la página): la interfaz sabe que sigue en una terminal verificada
+        "terminal_verificada": verificada,
+        "terminal": terminal,
     }
 
 
@@ -113,11 +125,6 @@ def cargar_contexto(token_data: dict, ip: str = None, agente: str = None) -> dic
         if ctx["empresa"]["estado"] == "cancelada":
             raise sesion_invalida("La cuenta de la empresa está cancelada.")
         ctx.update({"ip": ip, "agente": agente})
-        # RN-PLA-02: la caja exige terminal activa verificada en las últimas 12 horas
-        terminal = db.get(TerminalModel, sesion.terminal_id) if sesion.terminal_id else None
-        ctx["terminal_verificada"] = bool(terminal and terminal.estado == "activa" and sesion.terminal_verificada_en
-                                          and sesion.terminal_verificada_en > now() - timedelta(hours=TERMINAL_HORAS))
-        ctx["terminal"] = {"id": terminal.id, "nombre": terminal.nombre, "caja_id": terminal.caja_id} if ctx["terminal_verificada"] else None
         return ctx
     finally:
         db.close()

@@ -1,0 +1,24 @@
+from fastapi import APIRouter, Request, Depends
+from sqlalchemy.orm import Session
+from Utils.decorator import http_decorator
+from Class.Caja import Caja
+from Middleware.jwt_bearer import JWTBearer
+from Config.db import get_db
+
+caja_router = APIRouter()
+
+
+@caja_router.post('/caja/contexto', tags=["Caja"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["caja.vender"]))])
+@http_decorator
+def caja_contexto(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Caja(db, request.state.user).contexto(data)
+    return response
+
+
+@caja_router.post('/caja/catalogo', tags=["Caja"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["caja.vender"]))])
+@http_decorator
+def caja_catalogo(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Caja(db, request.state.user).catalogo(data)
+    return response

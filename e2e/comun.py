@@ -69,10 +69,12 @@ def ingresar(page, correo, clave=CLAVE):
     page.get_by_role("button", name="Ingresar").click()
     paso = page.get_by_role("heading", name=re.compile("verificación en dos pasos", re.I))
     menu = page.get_by_role("navigation", name="Menú principal")
-    expect(paso.or_(menu)).to_be_visible()
+    # Quien vende entra directo a la caja (su primera pantalla del menú), que ocupa toda la pantalla y no tiene menú
+    caja = page.get_by_role("contentinfo", name="Atajos de teclado")
+    expect(paso.or_(menu).or_(caja)).to_be_visible()
     if paso.is_visible():
         segundo_paso(page, correo)
-    expect(menu).to_be_visible()
+    expect(menu.or_(caja)).to_be_visible()
 
 
 def segundo_paso(page, correo):
@@ -96,3 +98,15 @@ def digito_nit(nit: str) -> int:
     pesos = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71]
     residuo = sum(int(d) * pesos[i] for i, d in enumerate(reversed(nit))) % 11
     return residuo if residuo < 2 else 11 - residuo
+
+
+def consulta(sql: str) -> list:
+    """ Lee la base de los recorridos con el Python del backend (códigos de barras, existencias): para verificar efectos """
+    import subprocess
+    raiz = Path(__file__).resolve().parent.parent / "backend"
+    python = raiz / "env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    codigo = ("import json; from sqlalchemy import text; from Config.db import admin_engine\n"
+              f"with admin_engine.connect() as c: print(json.dumps([[str(x) for x in r] for r in c.execute(text({sql!r})).all()]))")
+    r = subprocess.run([str(python), "-c", codigo], cwd=raiz, capture_output=True, text=True, check=True,
+                       env={**os.environ, "DB_NAME": os.getenv("DB_NAME_E2E", "cloudfarma_e2e")})
+    return json.loads(r.stdout.strip().splitlines()[-1])

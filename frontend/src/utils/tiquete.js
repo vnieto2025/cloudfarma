@@ -1,0 +1,101 @@
+// Impresión por el navegador (09-caja §9.13): tiquete HTML de 80 mm en un iframe oculto. Con Chrome/Edge abierto con
+// --kiosk-printing sale directo por la impresora predeterminada; el cajón se abre con la opción del driver al imprimir.
+import { formatMoney } from '@/utils/format'
+
+function esc(texto) {
+  return String(texto ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
+function fecha(valor) {
+  if (!valor) return ''
+  return new Date(valor).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' })
+}
+
+function mesAnio(valor) {
+  if (!valor) return ''
+  const [a, m] = String(valor).split('-')
+  return `${m}/${a}`
+}
+
+const ESTILO = `
+  @page { size: 80mm auto; margin: 0; }
+  * { box-sizing: border-box; }
+  body { width: 72mm; margin: 0 auto; padding: 3mm 0; font: 12px/1.35 'Consolas', 'Courier New', monospace; color: #000; }
+  .c { text-align: center; } .b { font-weight: 700; } .g { font-size: 15px; }
+  .fila { display: flex; justify-content: space-between; gap: 6px; }
+  .sep { border-top: 1px dashed #000; margin: 4px 0; }
+  .sub { padding-left: 8px; }
+  .qr { display: flex; justify-content: center; margin-top: 4px; } .qr svg { width: 34mm; height: 34mm; }
+  .enlace { word-break: break-all; font-size: 10px; }
+`
+
+export function htmlTiquete(d) {
+  const doc = d.documento || {}
+  const lineas = d.lineas.map((l) => `
+    <div>${esc(l.descripcion)}</div>
+    <div class="fila sub"><span>${l.cantidad} x ${formatMoney(l.precio_unitario)}</span><span>${formatMoney(l.bruto)}</span></div>
+    ${l.descuento ? `<div class="fila sub"><span>Descuento</span><span>-${formatMoney(l.descuento)}</span></div>` : ''}
+    ${(l.lotes || []).map((x) => `<div class="sub">Lote ${esc(x.numero)} vence ${mesAnio(x.vence_en)}</div>`).join('')}`).join('')
+  const pagos = d.pagos.map((p) => `<div class="fila"><span>${esc(p.metodo)}</span><span>${formatMoney(p.valor)}</span></div>`).join('')
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(doc.nombre || 'Comprobante')}</title><style>${ESTILO}</style></head><body>
+    <div class="c b g">${esc(d.empresa.nombre)}</div>
+    <div class="c">${esc(d.empresa.razon_social)}</div>
+    <div class="c">NIT ${esc(d.empresa.nit)}</div>
+    <div class="c">${esc([d.sede.nombre, d.sede.direccion].filter(Boolean).join(' · '))}</div>
+    <div class="sep"></div>
+    <div class="c b">${esc(doc.nombre || '')}</div>
+    ${doc.numero ? `<div class="c">No. ${esc(doc.numero)}</div>` : ''}
+    ${doc.estado_texto ? `<div class="c">${esc(doc.estado_texto)}</div>` : ''}
+    <div class="c">${fecha(d.fecha)}</div>
+    <div class="fila"><span>Caja: ${esc(d.caja || '')}</span><span>Atendió: ${esc((d.cajero || '').split(' ')[0])}</span></div>
+    <div class="sep"></div>
+    ${lineas}
+    <div class="sep"></div>
+    <div class="fila"><span>Subtotal</span><span>${formatMoney(d.subtotal)}</span></div>
+    ${d.descuentos ? `<div class="fila"><span>Descuentos</span><span>-${formatMoney(d.descuentos)}</span></div>` : ''}
+    ${d.impuestos ? `<div class="fila"><span>Impuestos incluidos</span><span>${formatMoney(d.impuestos)}</span></div>` : ''}
+    <div class="fila b g"><span>TOTAL</span><span>${formatMoney(d.total)}</span></div>
+    ${pagos}
+    ${d.recibido_efectivo ? `<div class="fila"><span>Recibido en efectivo</span><span>${formatMoney(d.recibido_efectivo)}</span></div>
+      <div class="fila"><span>Cambio</span><span>${formatMoney(d.cambio)}</span></div>` : ''}
+    <div class="sep"></div>
+    ${(d.leyendas || []).map((x) => `<div class="c b">${esc(x)}</div>`).join('')}
+    ${d.qr ? `<div class="qr">${d.qr}</div>` : ''}
+    ${d.enlace ? `<div class="c">Comprobante digital:</div><div class="c enlace">${esc(d.enlace)}</div>` : ''}
+  </body></html>`
+}
+
+// Imprime en un iframe que queda en la página (id "tiquete-impresion") para poder revisarlo en las pruebas
+export function imprimirHtml(html, alTerminar = null) {
+  let marco = document.getElementById('tiquete-impresion')
+  if (!marco) {
+    marco = document.createElement('iframe')
+    marco.id = 'tiquete-impresion'
+    marco.title = 'Tiquete para imprimir'
+    marco.setAttribute('aria-hidden', 'true')
+    marco.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'
+    document.body.appendChild(marco)
+  }
+  marco.onload = () => {
+    try {
+      marco.contentWindow.print()
+    } catch {
+      // Si el navegador bloquea la impresión, el comprobante digital sigue disponible
+    }
+    // La caja sigue lista para escanear: el foco vuelve a la página
+    window.focus()
+    alTerminar?.()
+  }
+  marco.srcdoc = html
+}
+
+export function imprimirTiquete(datos, alTerminar = null) {
+  imprimirHtml(htmlTiquete(datos), alTerminar)
+}
+
+// "Abrir cajón" con el conector navegador: el driver abre el cajón al imprimir (09-caja §9.13)
+export function imprimirAperturaCajon(caja, motivo) {
+  imprimirHtml(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Apertura de cajón</title><style>${ESTILO}</style></head><body>
+    <div class="c b">Apertura de cajón</div><div class="c">${esc(caja)}</div><div class="c">${fecha(new Date())}</div>
+    <div class="sep"></div><div>${esc(motivo)}</div></body></html>`)
+}

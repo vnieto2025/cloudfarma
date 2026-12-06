@@ -5,6 +5,7 @@ from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 from Utils.imagenes import MEDIA_DIR
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy import text
 import Models  # noqa: F401 (registra todas las tablas; el esquema lo crean las migraciones con seed.py)
 from Middleware.get_json import JSONMiddleware
@@ -33,6 +34,7 @@ from Router.Venta import venta_router
 from Router.MetodoPago import metodo_pago_router
 from Router.Facturacion import facturacion_router
 from Router.Comprobante import comprobante_router
+from Router.Caja import caja_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -54,6 +56,8 @@ app.title = "CloudFarma"
 app.version = "0.1.0"
 
 app.add_middleware(JSONMiddleware)
+# El catálogo de la caja (miles de productos) viaja comprimido
+app.add_middleware(GZipMiddleware, minimum_size=4096)
 app.add_middleware(SeguridadMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -88,6 +92,7 @@ app.include_router(venta_router)
 app.include_router(metodo_pago_router)
 app.include_router(facturacion_router)
 app.include_router(comprobante_router)
+app.include_router(caja_router)
 
 
 class Archivos(StaticFiles):

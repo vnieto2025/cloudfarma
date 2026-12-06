@@ -57,6 +57,7 @@ class ProductoModel(SinCreado, BASE):
     registro_invima = Column(Text)
     registro_invima_vence = Column(Date)
     info_cliente = Column(Text)
+    rapido = Column(Boolean, nullable=False, default=False, server_default="false")  # chip "★ Rápidos" de la caja (09-caja §9.3)
     firma_equivalencia = Column(Text)
     libro_grupo = Column(Text)
     activo = Column(Boolean, nullable=False, default=True, server_default="true")

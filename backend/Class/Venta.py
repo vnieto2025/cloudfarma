@@ -8,7 +8,7 @@ from Utils.precios import ServicioPrecios
 from Utils.inventario import ServicioInventario
 from Utils import idempotencia
 from Utils.facturacion import elegir_tipo_documento, modo_de, topes, crear_documento, documento_previsto, NOMBRES, numero_visible
-from Utils.comprobante import datos_comprobante, tiquete_texto, enlace
+from Utils.comprobante import datos_comprobante, tiquete_texto, enlace, qr_svg
 from Querys.caja import CajaQuerys
 from Models.venta_model import VentaModel
 from Models.venta_linea_model import VentaLineaModel
@@ -261,12 +261,28 @@ class Venta:
             autorizacion_id=autorizaciones[0] if autorizaciones else None, commit=False)
         respuesta = {
             "venta_id": venta.id, "total": t["total"], "recibido_efectivo": recibido, "cambio": cambio, "token": venta.token_publico,
-            "enlace": enlace(venta.token_publico), "abrir_cajon": recibido is not None,
+            "enlace": enlace(venta.token_publico), "qr": qr_svg(enlace(venta.token_publico)), "abrir_cajon": recibido is not None,
             "documento": {"tipo": tipo, "nombre": NOMBRES[tipo], "numero": numero_visible(documento), "estado": documento.estado, "modo": modo},
         }
         resultado = idempotencia.guardar(self.db, self.ctx, 201, "Venta registrada.", respuesta)
         self.db.commit()
+        if canal == "correo" and campos["comprobante_destino"] and "@" in campos["comprobante_destino"]:
+            self.enviar_correo(campos["comprobante_destino"], enlace(venta.token_publico))
         return resultado
+
+    def enviar_correo(self, destino: str, url: str):
+        """ El correo sale en segundo plano (F2-01 §3.6): la caja no espera al servidor de correo """
+        from threading import Thread
+        from Utils.correo import enviar
+        from Models.empresa_model import EmpresaModel
+        nombre = self.db.get(EmpresaModel, self.ctx["empresa_id"]).nombre_comercial
+
+        def tarea():
+            try:
+                enviar(destino, f"Tu comprobante de {nombre}", f"Hola. Gracias por tu compra en {nombre}.\n\nVe tu comprobante aquí: {url}\n")
+            except Exception as error:  # un correo que no sale no daña la venta
+                print(f"[correo] no se pudo enviar el comprobante: {error}")
+        Thread(target=tarea, daemon=True).start()
 
     # ---------- Comprobante ----------
 

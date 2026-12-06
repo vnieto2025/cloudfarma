@@ -67,14 +67,20 @@ async function postUnaVez(path, body, headersExtra) {
 }
 
 // opciones.entidad / opciones.entidadId: a qué registro aplica una acción que puede pedir supervisor (F1-02 §5)
+// Una acción puede necesitar varias autorizaciones (p. ej. una venta con descuento y precio cambiado): los tokens viajan
+// juntos en X-Autorizacion separados por coma
 export async function post(path, body = {}, opciones = {}) {
-  try {
-    return await postUnaVez(path, body, opciones.headers || {})
-  } catch (error) {
-    if (error.codigo !== 'REQUIERE_SUPERVISOR' || !pedirAutorizacion) throw error
-    const autorizacion = await pedirAutorizacion({ permiso: error.extra?.permiso, entidad: opciones.entidad, entidadId: opciones.entidadId })
-    if (!autorizacion) throw new ApiError('La acción quedó sin autorizar.', 403, null, 'CANCELADA')
-    return postUnaVez(path, body, { ...(opciones.headers || {}), 'X-Autorizacion': autorizacion })
+  const tokens = []
+  for (;;) {
+    const headers = { ...(opciones.headers || {}), ...(tokens.length ? { 'X-Autorizacion': tokens.join(',') } : {}) }
+    try {
+      return await postUnaVez(path, body, headers)
+    } catch (error) {
+      if (error.codigo !== 'REQUIERE_SUPERVISOR' || !pedirAutorizacion || tokens.length >= 3) throw error
+      const autorizacion = await pedirAutorizacion({ permiso: error.extra?.permiso, entidad: opciones.entidad, entidadId: opciones.entidadId })
+      if (!autorizacion) throw new ApiError('La acción quedó sin autorizar.', 403, null, 'CANCELADA')
+      tokens.push(autorizacion)
+    }
   }
 }
 

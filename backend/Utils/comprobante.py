@@ -5,6 +5,7 @@ Textos por modo (F2-00 §3): en Básico el documento es "Comprobante de venta" y
 texto del modo dice "factura". En los modos con DIAN el estado del documento se muestra hasta que queda validado.
 """
 import os
+import segno
 from Models.empresa_model import EmpresaModel
 from Models.sede_model import SedeModel
 from Models.caja_model import CajaModel
@@ -31,6 +32,11 @@ def pesos(valor) -> str:
 
 def enlace(token: str) -> str:
     return f"{(os.getenv('PUBLIC_URL') or '').rstrip('/')}/c/{token}"
+
+
+def qr_svg(texto: str) -> str:
+    """ QR del enlace del comprobante (09-caja §9.12: el QR solo lleva el enlace, nunca los datos) """
+    return segno.make(texto, error="m").svg_inline(scale=4, border=2, omitsize=True) if texto else None
 
 
 def datos_comprobante(db, venta) -> dict:
@@ -74,6 +80,7 @@ def datos_comprobante(db, venta) -> dict:
         "pagos": [{"metodo": m.nombre, "tipo": m.tipo, "valor": p.valor, "referencia": p.referencia} for p, m in pagos],
         "recibido_efectivo": venta.recibido_efectivo, "cambio": venta.cambio,
         "leyendas": leyendas, "enlace": enlace(venta.token_publico) if venta.token_publico else None,
+        "qr": qr_svg(enlace(venta.token_publico)) if venta.token_publico else None,
     }
 
 

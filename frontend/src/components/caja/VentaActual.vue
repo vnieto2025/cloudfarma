@@ -1,0 +1,476 @@
+<script setup>
+import { computed, watch, nextTick, ref } from 'vue'
+import { useCajaStore } from '@/stores/caja'
+import { formatMoney } from '@/utils/format'
+import { mesAnio } from '@/utils/existencias'
+
+// Columna 3 de la caja (09-caja §9.5): cabecera, líneas con presentación y lote, pie con total, tope POS y cobrar
+const emit = defineEmits(['resultado', 'ver', 'cobrar', 'espera', 'abrir-turno', 'enfocar'])
+const caja = useCajaStore()
+const lista = ref(null)
+
+const estado = computed(() => {
+  const c = caja.contexto
+  if (!c) return null
+  if (!c.terminal.autorizada) return { texto: 'Este equipo no está autorizado como caja. Pida al administrador que lo empareje en Configuración → Terminales.' }
+  if (!c.caja) return { texto: 'Esta terminal no tiene una caja asignada. Asígnela en Configuración → Terminales.' }
+  if (c.turno && !c.turno.en_esta_caja) return { texto: 'Su turno está abierto en otra caja: ciérrelo allá o cobre desde esa caja.' }
+  if (c.caja.ocupada_por) return { texto: `${c.caja.nombre} tiene abierto el turno de ${c.caja.ocupada_por}.` }
+  if (!c.turno) return { texto: 'Abra el turno para empezar a vender.', abrir: true }
+  return null
+})
+
+const tope = computed(() => {
+  const d = caja.documento
+  if (!d || d.modo !== 'pos_electronico') return null
+  const total = caja.totales.total
+  const pct = Math.min(100, Math.round((total * 100) / d.tope))
+  return {
+    pct, pasado: total > d.tope,
+    texto: total > d.tope
+      ? `Superó el tope del tiquete POS: 5 UVT (${formatMoney(d.tope)}). Sale factura electrónica.`
+      : `Tope tiquete POS: 5 UVT (${formatMoney(d.tope)}). Faltan ${formatMoney(d.tope - total)}; al superarlo se emite factura electrónica.`,
+  }
+})
+
+// Controlado sin registro: el cobro no se habilita (F2-01 §2.4 y §11)
+const puedeCobrar = computed(() => caja.puedeVender && caja.detalle.length > 0 && !caja.conControlado && !caja.detalle.some((l) => l.error || l.faltan > 0))
+
+function seleccionar(i) {
+  caja.seleccion = i
+  emit('ver', caja.detalle[i].producto)
+  emit('enfocar')
+}
+
+function cantidad(i, delta) {
+  const l = caja.lineas[i]
+  emit('resultado', caja.cambiarCantidad(i, l.cantidad + delta), { silencioOk: true })
+  emit('enfocar')
+}
+
+function presentacion(i, id) {
+  emit('resultado', caja.cambiarPresentacion(i, id), { silencioOk: true })
+  emit('enfocar')
+}
+
+function quitar(i) {
+  caja.quitar(i)
+  emit('enfocar')
+}
+
+function detalleLote(l) {
+  if (!l.asignaciones?.length) return null
+  if (l.asignaciones.length === 1) {
+    const a = l.asignaciones[0]
+    return { lote: a.lote === 'SIN-LOTE' ? null : a.lote, ubicacion: a.ubicacion, vence: a.vence_en ? mesAnio(a.vence_en) : null, estado: a.estado }
+  }
+  return {
+    lote: l.asignaciones.map((a) => `${a.lote} (${a.tomar} u)`).join(' + '),
+    ubicacion: [...new Set(l.asignaciones.map((a) => a.ubicacion))].join(' y '),
+    vence: mesAnio(l.asignaciones[0].vence_en), estado: l.asignaciones[0].estado,
+  }
+}
+
+// La línea seleccionada siempre a la vista
+watch(() => caja.seleccion, async (i) => {
+  await nextTick()
+  lista.value?.querySelectorAll('.linea')[i]?.scrollIntoView({ block: 'nearest' })
+})
+</script>
+
+<template>
+  <section class="venta" aria-label="Venta actual">
+    <div class="cabecera">
+      <div>
+        <small>Cliente (F4)</small>
+        <strong>Consumidor final</strong>
+      </div>
+      <div>
+        <small>Documento</small>
+        <strong class="documento" data-prueba="documento">{{ caja.documento?.nombre || '—' }}</strong>
+      </div>
+      <div class="campo">
+        <label for="caja-vendedor">Vendedor / asesor</label>
+        <select id="caja-vendedor" v-model="caja.vendedorId" class="input" @change="emit('enfocar')">
+          <option v-for="v in caja.contexto?.vendedores || []" :key="v.id" :value="v.id">{{ v.nombre }}</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="caja-lista">Lista de precios</label>
+        <select id="caja-lista" v-model="caja.listaId" class="input" @change="emit('enfocar')">
+          <option v-for="l in caja.contexto?.listas || []" :key="l.id" :value="l.id">{{ l.nombre }}</option>
+        </select>
+      </div>
+    </div>
+
+    <div v-if="estado" class="estado-turno" role="status">
+      <span>{{ estado.texto }}</span>
+      <button v-if="estado.abrir" type="button" class="btn btn-sm" @click="emit('abrir-turno')">Abrir turno</button>
+    </div>
+
+    <ol ref="lista" class="lineas" aria-label="Líneas de la venta">
+      <li v-for="(l, i) in caja.detalle" :key="l.key" class="linea"
+          :class="{ seleccionada: i === caja.seleccion, resaltada: caja.resaltada === l.key, con_error: l.error || l.faltan > 0 }"
+          :aria-current="i === caja.seleccion ? 'true' : undefined" @click="seleccionar(i)">
+        <div class="arriba">
+          <strong class="nombre">{{ l.producto.nombre }}<template v-if="i !== caja.seleccion && l.presentacion.factor > 1"> · {{ l.presentacion.nombre }}</template></strong>
+          <strong class="total">{{ formatMoney(l.total) }}</strong>
+        </div>
+
+        <div v-if="i === caja.seleccion && l.producto.presentaciones.length > 1" class="presentaciones" role="group" aria-label="Presentación">
+          <button v-for="(pr, j) in l.producto.presentaciones" :key="pr.id" type="button" :class="{ activo: pr.id === l.presentacion_id }"
+                  :aria-pressed="pr.id === l.presentacion_id" :title="`Tecla ${j + 1}`" @click.stop="presentacion(i, pr.id)">{{ pr.nombre }}</button>
+        </div>
+
+        <p v-if="i === caja.seleccion" class="det">
+          {{ l.cantidad }} × {{ l.presentacion.nombre }} a {{ formatMoney(l.calculo?.precio_unitario) }}
+          <template v-if="detalleLote(l)?.lote"> · Lote {{ detalleLote(l).lote }}</template>
+          <template v-if="detalleLote(l)?.ubicacion"> · {{ detalleLote(l).ubicacion }}</template>
+          <span v-if="detalleLote(l)?.vence" class="vence" :class="detalleLote(l).estado"> · <i aria-hidden="true" />vence {{ detalleLote(l).vence }}</span>
+          <span v-if="l.elegido" class="badge xs neutro">lote elegido</span>
+        </p>
+        <p v-else-if="detalleLote(l)?.vence" class="det">
+          <span v-if="i !== caja.seleccion && l.cantidad > 1">{{ l.cantidad }} × {{ formatMoney(l.calculo?.precio_unitario) }} · </span>
+          <span class="vence" :class="detalleLote(l).estado"><i aria-hidden="true" />vence {{ detalleLote(l).vence }}</span>
+        </p>
+        <p v-if="i === caja.seleccion && l.quedanTexto" class="det">Quedan: {{ l.quedanTexto === 'Agotado' ? '0' : l.quedanTexto }}</p>
+
+        <p v-if="l.error" class="nota error">{{ l.error }}</p>
+        <p v-else-if="l.faltan > 0" class="nota error">No alcanza la existencia para esta cantidad.</p>
+        <div class="notas">
+          <span v-if="l.producto.tipo_venta === 'formula'" class="badge xs azul">Rx · fórmula pendiente</span>
+          <span v-if="l.producto.tipo_venta === 'controlado'" class="badge xs morado">Controlado · registro pendiente</span>
+          <span v-if="l.producto.refrigerado" class="badge xs celeste">Cadena de frío</span>
+        </div>
+
+        <div v-if="i === caja.seleccion" class="controles">
+          <button type="button" class="paso" aria-label="Una menos" @click.stop="cantidad(i, -1)">−</button>
+          <span class="cant" aria-label="Cantidad de la línea">{{ l.cantidad }}</span>
+          <button type="button" class="paso" aria-label="Una más" @click.stop="cantidad(i, 1)">+</button>
+          <button type="button" class="quitar" @click.stop="quitar(i)">Quitar <kbd>Supr</kbd></button>
+        </div>
+      </li>
+      <li v-if="!caja.detalle.length" class="sin-lineas muted">La venta está vacía. Escanee un producto o búsquelo por nombre.</li>
+    </ol>
+
+    <div class="pie">
+      <div class="fila"><span>Subtotal · {{ caja.totales.productos }} producto{{ caja.totales.productos !== 1 ? 's' : '' }}</span><span>{{ formatMoney(caja.totales.subtotal) }}</span></div>
+      <div v-if="caja.totales.descuentos" class="fila rojo"><span>Descuentos</span><span>−{{ formatMoney(caja.totales.descuentos) }}</span></div>
+      <div class="fila total-fila"><span>Total</span><strong class="total-grande" data-prueba="total">{{ formatMoney(caja.totales.total) }}</strong></div>
+      <div v-if="tope" class="tope" :class="{ pasado: tope.pasado }">
+        <div class="barra" role="progressbar" aria-label="Tope del tiquete POS" :aria-valuenow="tope.pct" aria-valuemin="0" aria-valuemax="100">
+          <span :style="{ width: `${tope.pct}%` }" />
+        </div>
+        <small>{{ tope.texto }}</small>
+      </div>
+      <p v-if="caja.conControlado" class="aviso-rx morado">{{ caja.conControlado }} producto{{ caja.conControlado !== 1 ? 's' : '' }} controlado{{ caja.conControlado !== 1 ? 's' : '' }}: se completa el registro antes de cobrar.</p>
+      <p v-else-if="caja.conFormula" class="aviso-rx">{{ caja.conFormula }} producto{{ caja.conFormula !== 1 ? 's' : '' }} con fórmula: se piden los datos al cobrar.</p>
+      <div class="botones">
+        <button type="button" class="btn btn-secundario grande" :disabled="!caja.contexto?.caja" @click="emit('espera')">En espera (F6)</button>
+        <button type="button" class="btn grande principal" :disabled="!puedeCobrar" @click="emit('cobrar')">
+          Cobrar {{ formatMoney(caja.totales.total) }} <span class="tecla">(F8)</span>
+        </button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.venta {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-tarjeta);
+  background: var(--superficie);
+  overflow: hidden;
+}
+
+.cabecera {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--divisor);
+}
+
+.cabecera small,
+.cabecera label {
+  display: block;
+  color: var(--texto-apagado);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.cabecera strong {
+  font-size: 15px;
+}
+
+.documento {
+  color: var(--marca);
+}
+
+.campo .input {
+  width: 100%;
+  min-height: 34px;
+}
+
+.estado-turno {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--aviso-borde);
+  border-radius: 10px;
+  background: var(--aviso-fondo);
+  color: var(--aviso-texto);
+  font-size: 13px;
+}
+
+.lineas {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.linea {
+  padding: 12px 16px 12px 20px;
+  border-bottom: 1px solid var(--divisor);
+  cursor: pointer;
+  transition: background 0.3s;
+}
+
+.linea.seleccionada {
+  background: #F3F8F6;
+  box-shadow: inset 4px 0 0 var(--marca);
+}
+
+.linea.resaltada {
+  background: #DDF2EA;
+}
+
+.linea.con_error {
+  box-shadow: inset 4px 0 0 var(--rojo-texto);
+}
+
+.arriba {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nombre {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.total {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.presentaciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.presentaciones button {
+  padding: 5px 10px;
+  border: 1px solid var(--borde-campo);
+  border-radius: 8px;
+  background: var(--superficie);
+  font: 500 13px var(--fuente);
+  cursor: pointer;
+}
+
+.presentaciones button.activo {
+  border-color: var(--marca);
+  background: var(--marca);
+  color: #fff;
+  font-weight: 600;
+}
+
+.det {
+  margin: 3px 0 0;
+  color: var(--texto-secundario);
+  font-size: 13px;
+}
+
+.vence {
+  white-space: nowrap;
+}
+
+.vence i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--verde);
+  vertical-align: 0;
+}
+
+.vence.verde { color: var(--verde); }
+.vence.ambar { color: var(--ambar); }
+.vence.ambar i { background: #C77700; }
+.vence.rojo { color: var(--rojo-texto); }
+.vence.rojo i { background: var(--rojo-texto); }
+
+.notas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.notas:empty {
+  display: none;
+}
+
+.badge.xs {
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.nota.error {
+  margin: 4px 0 0;
+  color: var(--rojo-texto);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.controles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.paso {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--borde-campo);
+  border-radius: 8px;
+  background: var(--superficie);
+  font: 600 16px var(--fuente);
+  cursor: pointer;
+}
+
+.cant {
+  min-width: 28px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.quitar {
+  margin-left: auto;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--rojo-texto);
+  font: 600 13px var(--fuente);
+  cursor: pointer;
+}
+
+.sin-lineas {
+  padding: 28px 20px;
+  text-align: center;
+}
+
+.pie {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--borde);
+  background: #FAFCFB;
+}
+
+.fila {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+}
+
+.fila.rojo {
+  color: var(--rojo-texto);
+}
+
+.total-fila {
+  align-items: baseline;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.total-grande {
+  font: 700 36px var(--fuente-titulo);
+  line-height: 1.1;
+}
+
+.tope small {
+  color: var(--texto-apagado);
+  font-size: 12px;
+}
+
+.barra {
+  height: 6px;
+  margin-bottom: 4px;
+  border-radius: 3px;
+  background: var(--divisor);
+  overflow: hidden;
+}
+
+.barra span {
+  display: block;
+  height: 100%;
+  background: var(--marca);
+}
+
+.tope.pasado .barra span {
+  background: var(--azul);
+}
+
+.aviso-rx {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--azul-fondo);
+  color: var(--azul);
+  font-size: 13px;
+}
+
+.aviso-rx.morado {
+  background: var(--morado-fondo);
+  color: var(--morado);
+}
+
+.botones {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.grande {
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.principal {
+  font-size: 18px;
+}
+
+.tecla {
+  opacity: 0.75;
+  font-weight: 500;
+}
+</style>

@@ -10,6 +10,8 @@ const router = createRouter({
     { path: '/ingresar', name: 'ingresar', component: () => import('@/views/IngresarView.vue'), meta: { publica: true } },
     { path: '/clave', name: 'clave', component: () => import('@/views/ClaveView.vue'), meta: { publica: true, abierta: true } },
     { path: '/registro', name: 'registro', component: () => import('@/views/RegistroView.vue'), meta: { publica: true } },
+    // La caja ocupa toda la pantalla (09-caja §9.1): sin menú lateral
+    { path: '/caja', name: 'caja', component: () => import('@/views/CajaView.vue'), meta: { permisos: ['caja.vender'] } },
     { path: '/registro/verificar', name: 'registro-verificar', component: () => import('@/views/RegistroView.vue'), meta: { publica: true, abierta: true } },
     {
       path: '/',

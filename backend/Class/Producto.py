@@ -132,7 +132,7 @@ class Producto:
             "presentacion_compra": {"id": compra.id, "nombre": compra.nombre, "factor": compra.factor_unidades} if compra else None,
             "impuesto_id": producto.impuesto_id, "precio_incluye_impuesto": producto.precio_incluye_impuesto,
             "registro_invima": producto.registro_invima, "registro_invima_vence": producto.registro_invima_vence,
-            "info_cliente": producto.info_cliente, "libro_grupo": producto.libro_grupo,
+            "info_cliente": producto.info_cliente, "libro_grupo": producto.libro_grupo, "rapido": producto.rapido,
             "es_medicamento": self.es_medicamento(categoria, producto.tipo_venta),
             "principios": self.querys.principios_de([producto.id]).get(producto.id, []),
             "presentaciones": [{
@@ -261,6 +261,7 @@ class Producto:
             "impuesto_id": impuesto.id if impuesto else None, "precio_incluye_impuesto": data.get("precio_incluye_impuesto") is not False,
             "registro_invima": clean_text(data.get("registro_invima")), "registro_invima_vence": vence,
             "info_cliente": clean_text(data.get("info_cliente")), "libro_grupo": clean_text(data.get("libro_grupo")),
+            "rapido": data.get("rapido") is True,
             "producto_maestro_id": como_uuid(data.get("producto_maestro_id")),
         }, principios
 

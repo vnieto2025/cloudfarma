@@ -22,11 +22,13 @@ Plan propuesto por desarrollo (2026-12-06) a partir de F2-00 y F2-01, en el mism
 
 ## Bloque 2 · Pantalla de caja (escritorio) y cobro
 
+**Estado: listo (2026-12-06).** Decisiones en ADR-026; pruebas en `backend/tests/test_caja_pantalla.py` y el recorrido `e2e/caja.py` (F2-01 §12 pruebas 1, 2, 3, 6 y 8 en modo Básico). Se adelantaron las ventas en espera (F6) del bloque 3.
+
 Boceto 01–03 (caja) y 05 (cobro): barra superior, catálogo con búsqueda local, prefijos (`5u`, `2b`, `1c`, `6*`), vistas lista e íconos, detalle con ubicación y lotes, venta con selector de presentación y lote, tope de 5 UVT en vivo, atajos de teclado, escaneo por ráfaga sin escaneos perdidos, ventana de cobro con pago mixto, billetes, exacto (F9), cambio y canal del comprobante; impresión por navegador y QR.
 
 ## Bloque 3 · Cliente, fórmula, ventas en espera y turnos
 
-Ventana Cliente (boceto 07) con listas de precios y campos según el documento; ventana Fórmula médica y controlados (boceto 06) con directorio de médicos y foto (dato sensible); ventas en espera (F6); equivalentes y venta perdida; consultar precio (F3); módulo **Turnos y arqueos** (boceto 17).
+Ventana Cliente (boceto 07) con listas de precios y campos según el documento; ventana Fórmula médica y controlados (boceto 06) con directorio de médicos y foto (dato sensible); ~~ventas en espera (F6)~~ (hecho en el bloque 2); descuento manual por línea; ventana "Código no encontrado"; equivalentes y venta perdida; consultar precio (F3); módulo **Turnos y arqueos** (boceto 17).
 
 ## Bloque 4 · Devoluciones y anulaciones
 
