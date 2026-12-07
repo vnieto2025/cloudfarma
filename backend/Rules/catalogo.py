@@ -154,6 +154,8 @@ RULES = {
     "/producto/save": val_save,
     "/producto/change_status": val_status,
     "/producto/resolver_codigo": val_codigo,
+    "/producto/agregar_codigo": lambda p: [campo("uuid", "presentación", p["presentacion_id"]),
+                                           campo("string", "código", p["codigo"], limite={"min": 4, "max": 40})],
     "/producto/analizar_gs1": val_gs1,
     "/producto/equivalentes": val_producto,
     "/producto/equivalencia_manual": val_equivalencia,

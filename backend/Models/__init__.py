@@ -57,3 +57,6 @@ from Models.declaracion_regimen_model import DeclaracionRegimenModel  # noqa: F4
 from Models.numeracion_model import NumeracionModel  # noqa: F401
 from Models.documento_venta_model import DocumentoVentaModel  # noqa: F401
 from Models.envio_documento_model import EnvioDocumentoModel  # noqa: F401
+from Models.cliente_model import ClienteModel  # noqa: F401
+from Models.autorizacion_datos_model import AutorizacionDatosModel  # noqa: F401
+from Models.venta_perdida_model import VentaPerdidaModel  # noqa: F401

@@ -2,11 +2,12 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useCajaStore } from '@/stores/caja'
 import { formatMoney } from '@/utils/format'
+import { documentoVisible } from '@/utils/clientes'
 
 // Ventana de cobro (boceto 05, F2-01 §3.2 a §3.4): efectivo por defecto, billetes que suman, exacto (F9), pago mixto
 // con "Pagado / Falta", canal del comprobante y Finalizar (Enter) solo cuando no falta nada.
 const props = defineProps({ open: { type: Boolean, default: false } })
-const emit = defineEmits(['close', 'finalizado'])
+const emit = defineEmits(['close', 'finalizado', 'cliente'])
 const caja = useCajaStore()
 
 const dialogo = ref(null)
@@ -57,9 +58,11 @@ watch(() => props.open, async (abierto) => {
     referencia.value = ''
     error.value = ''
     metodoId.value = efectivo.value?.id || null
-    canal.value = caja.contexto?.parametros.comprobante_canal || 'impreso'
-    destino.value = ''
-    autorizaEnvio.value = true
+    // El canal preferido del cliente y su contacto salen de su ficha (F2-01 §5.1)
+    const c = caja.cliente
+    canal.value = c?.comprobante_preferido || caja.contexto?.parametros.comprobante_canal || 'impreso'
+    destino.value = canal.value === 'whatsapp' ? (c?.telefono || '') : canal.value === 'correo' ? (c?.correo || '') : ''
+    autorizaEnvio.value = c ? c.autoriza_comprobante !== false : true
     if (!dialogo.value.open) dialogo.value.showModal()
     await nextTick()
     recibidoInput.value?.focus()
@@ -159,6 +162,9 @@ function onKeydown(e) {
   if (e.key === 'F9') {
     e.preventDefault()
     exacto()
+  } else if (e.key === 'F4') {
+    e.preventDefault()
+    emit('cliente')
   } else if (e.key === 'Enter') {
     const t = e.target
     if (t.tagName === 'BUTTON' || t.tagName === 'SELECT' || t.type === 'checkbox') return
@@ -202,8 +208,10 @@ function onKeydown(e) {
           <section class="caja-blanca">
             <p class="etiqueta-seccion">Cliente</p>
             <div class="cliente">
-              <span class="avatar">CF</span>
-              <div><strong>Consumidor final</strong><small class="muted">Sin datos del cliente</small></div>
+              <span class="avatar">{{ caja.cliente ? caja.cliente.nombre.split(' ').slice(0, 2).map((x) => x[0]).join('') : 'CF' }}</span>
+              <div v-if="caja.cliente"><strong>{{ caja.cliente.nombre }}</strong><small class="muted">{{ documentoVisible(caja.cliente) }}<template v-if="caja.cliente.lista"> · {{ caja.cliente.lista }}</template></small></div>
+              <div v-else><strong>Consumidor final</strong><small class="muted">Sin datos del cliente</small></div>
+              <button type="button" class="btn btn-secundario btn-sm cambiar-cliente" @click="emit('cliente')">{{ caja.cliente ? 'Cambiar' : 'Identificar' }} <kbd>F4</kbd></button>
             </div>
           </section>
 
@@ -397,6 +405,10 @@ function onKeydown(e) {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.cambiar-cliente {
+  margin-left: auto;
 }
 
 .cliente small {

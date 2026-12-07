@@ -39,6 +39,12 @@ def qr_svg(texto: str) -> str:
     return segno.make(texto, error="m").svg_inline(scale=4, border=2, omitsize=True) if texto else None
 
 
+def enmascarar(documento: str) -> str:
+    """ 52381904 -> ****1904 """
+    texto = str(documento or "")
+    return "*" * max(0, len(texto) - 4) + texto[-4:]
+
+
 def datos_comprobante(db, venta) -> dict:
     empresa = db.get(EmpresaModel, venta.empresa_id)
     sede = db.get(SedeModel, venta.sede_id)
@@ -62,12 +68,20 @@ def datos_comprobante(db, venta) -> dict:
     elif estado == "contingencia":
         leyendas.append(LEYENDA_CONTINGENCIA)
     nit = f"{empresa.nit}-{empresa.dv}" if empresa.dv is not None else empresa.nit
+    cliente = None
+    if venta.cliente_id:
+        from Models.cliente_model import ClienteModel
+        c = db.get(ClienteModel, venta.cliente_id)
+        if c:
+            # En la página pública solo va el nombre y el documento enmascarado (Ley 1581)
+            documento_cliente = f"{c.documento}-{c.dv}" if c.dv is not None else c.documento
+            cliente = {"nombre": c.nombre, "tipo_documento": c.tipo_documento, "documento": enmascarar(documento_cliente)}
     return {
         "empresa": {"nombre": empresa.nombre_comercial, "razon_social": empresa.razon_social, "nit": nit, "logo_url": empresa.logo_url},
         "sede": {"nombre": sede.nombre, "direccion": sede.direccion, "municipio": sede.municipio},
         "caja": caja.nombre if caja else None, "cajero": cajero.nombre if cajero else None,
         "fecha": to_local(venta.finalizada_en) if venta.finalizada_en else None,
-        "estado_venta": venta.estado,
+        "estado_venta": venta.estado, "cliente": cliente,
         "documento": {
             "modo": modo, "tipo": documento.tipo if documento else None, "nombre": NOMBRES.get(documento.tipo) if documento else None,
             "numero": numero_visible(documento), "estado": estado, "estado_texto": ESTADOS_VISIBLES.get(estado),
@@ -104,6 +118,8 @@ def tiquete_texto(datos: dict, ancho: int = 42) -> str:
     if datos["fecha"]:
         r.append(centro(datos["fecha"].strftime("%d/%m/%Y %I:%M %p").replace("AM", "a. m.").replace("PM", "p. m.")))
     r.append(par(f"Caja: {datos['caja'] or ''}", f"Atendió: {(datos['cajero'] or '').split(' ')[0]}"))
+    if datos.get("cliente"):
+        r.append(f"Cliente: {datos['cliente']['nombre']} · {datos['cliente']['tipo_documento']} {datos['cliente']['documento']}")
     r.append("-" * ancho)
     for l in datos["lineas"]:
         r.append(l["descripcion"][:ancho])

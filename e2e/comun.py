@@ -110,3 +110,48 @@ def consulta(sql: str) -> list:
     r = subprocess.run([str(python), "-c", codigo], cwd=raiz, capture_output=True, text=True, check=True,
                        env={**os.environ, "DB_NAME": os.getenv("DB_NAME_E2E", "cloudfarma_e2e")})
     return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def ejecutar(sql: str):
+    """ Cambia la base de los recorridos (p. ej. el modo de facturación) con el Python del backend """
+    import subprocess
+    raiz = Path(__file__).resolve().parent.parent / "backend"
+    python = raiz / "env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    codigo = ("from sqlalchemy import text; from Config.db import admin_engine\n"
+              f"with admin_engine.begin() as c: c.execute(text({sql!r}))")
+    subprocess.run([str(python), "-c", codigo], cwd=raiz, capture_output=True, text=True, check=True,
+                   env={**os.environ, "DB_NAME": os.getenv("DB_NAME_E2E", "cloudfarma_e2e")})
+
+
+def emparejar_caja(page, nombre="Caja 1 · mostrador"):
+    """ La administradora deja este navegador emparejado como terminal de la Caja 1 y sale """
+    import re as _re  # noqa: F401
+    from playwright.sync_api import expect
+    ingresar(page, "admin@lasalud.demo")
+    page.goto(f"{APP}/configuracion/terminales")
+    page.get_by_role("button", name="+ Nueva terminal").click()
+    page.get_by_role("dialog").get_by_label("Nombre").fill(nombre)
+    page.get_by_role("dialog").get_by_label("Caja").select_option(label="Sede Centro · Caja 1")
+    page.get_by_role("dialog").get_by_role("button", name="Crear y generar código").click()
+    codigo = page.get_by_role("dialog", name=f"Código para {nombre}").locator(".codigo-grande").inner_text()
+    page.get_by_role("button", name="Listo").click()
+    page.get_by_label("Código de emparejamiento").fill(codigo)
+    page.get_by_role("button", name="Emparejar este equipo").click()
+    expect(page.get_by_text("Este navegador está emparejado como")).to_be_visible()
+    page.get_by_role("button", name="Salir", exact=True).click()
+
+
+def entrar_a_caja(page, correo="cajero@lasalud.demo"):
+    """ El cajero entra (cae directo en la caja) y abre su turno """
+    import re as _re
+    from playwright.sync_api import expect
+    page.goto(f"{APP}/ingresar")
+    page.get_by_label("Correo").fill(correo)
+    page.get_by_label("Clave").fill(CLAVE)
+    page.get_by_role("button", name="Ingresar").click()
+    expect(page).to_have_url(_re.compile("/caja$"))
+    expect(page.get_by_text("Terminal autorizada")).to_be_visible()
+    expect(page.get_by_text("Abra el turno para empezar a vender.")).to_be_visible()
+    page.get_by_role("button", name="Abrir turno").click()
+    page.get_by_role("dialog", name="Abrir turno").get_by_role("button", name="Abrir turno").click()
+    expect(page.get_by_text("Turno de ")).to_be_visible()

@@ -17,6 +17,10 @@ import EsperaDialog from '@/components/caja/EsperaDialog.vue'
 import LoteDialog from '@/components/caja/LoteDialog.vue'
 import QrDialog from '@/components/caja/QrDialog.vue'
 import EquivalentesDialog from '@/components/caja/EquivalentesDialog.vue'
+import ClienteDialog from '@/components/caja/ClienteDialog.vue'
+import DescuentoDialog from '@/components/caja/DescuentoDialog.vue'
+import CodigoNoEncontradoDialog from '@/components/caja/CodigoNoEncontradoDialog.vue'
+import { NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Pantalla de caja de escritorio (09-caja §9.1, bocetos 01 a 03 y 05). Todo se puede hacer sin mouse (§9.6).
 const caja = useCajaStore()
@@ -31,7 +35,11 @@ const espera = ref(null) // poner | lista
 const loteDe = ref(-1)
 const qr = ref(null)
 const equivalentesDe = ref(null)
-const consulta = ref(false) // F3: el próximo producto solo se consulta
+const clienteAbierto = ref(false)
+const clienteAviso = ref('')
+const volverACobro = ref(false)
+const descuentoDe = ref(-1)
+const codigoPendiente = ref(null)
 const lectorVisto = ref(false)
 const enLinea = ref(navigator.onLine)
 
@@ -53,6 +61,11 @@ function hayVentana() {
 
 function resultado(r, { silencioOk = false } = {}) {
   if (!r) return
+  if (r.consultado) {
+    mostrarConsulta(r.consultado)
+    return
+  }
+  if (r.aviso) toast.info(r.aviso)
   if (r.ok) {
     if (!silencioOk) pitidoOk()
   } else {
@@ -63,10 +76,14 @@ function resultado(r, { silencioOk = false } = {}) {
 
 function ver(producto) {
   vistaProducto.value = producto
-  if (consulta.value) {
-    consulta.value = false
-    toast.info(`${producto.nombre}: ${producto.presentaciones.map((p) => `${p.nombre} ${formatMoney(caja.precioDe(p))}`).join(' · ')}`)
-  }
+}
+
+// F3 (F2-01 §0.2): el producto se muestra en el detalle con sus precios y no entra a la venta
+function mostrarConsulta(producto) {
+  vistaProducto.value = producto
+  pitidoOk()
+  toast.info(`${producto.nombre}: ${producto.presentaciones.map((p) => `${p.nombre} ${formatMoney(caja.precioDe(p))}`).join(' · ')}`, 6000)
+  enfocar()
 }
 
 // ---------- Lector de códigos ----------
@@ -75,13 +92,6 @@ const lector = crearLector({
   buscador: () => catalogo.value?.buscador,
   alEscanear(codigo, info) {
     lectorVisto.value = true
-    if (consulta.value) {
-      const hallado = caja.indice.porCodigo.get(codigo)
-      if (hallado) ver(hallado.producto)
-      else resultado({ ok: false, mensaje: `El código ${codigo} no está en el catálogo de la sede.` })
-      if (info.desdeBuscador && catalogo.value) catalogo.value.texto = ''
-      return
-    }
     if (hayVentana() && !info.desdeBuscador) {
       // Escaneo con una ventana abierta (p. ej. el cobro): no se pierde, va a la venta
       const r = caja.escanear(codigo)
@@ -107,7 +117,49 @@ function onCobrar() {
   if (caja.conControlado) return resultado({ ok: false, mensaje: 'Complete el registro del medicamento controlado para cobrar.' })
   const problema = caja.detalle.find((l) => l.error || l.faltan > 0)
   if (problema) return resultado({ ok: false, mensaje: `Revise la línea de ${problema.producto.nombre}: ${problema.error || 'no alcanza la existencia'}.` })
+  // Factura electrónica: antes del cobro se piden los datos del adquirente (F2-00 §3.2, F2-01 §11)
+  if (caja.faltanCliente.length) {
+    pitidoError()
+    abrirCliente(`Para la factura electrónica faltan: ${caja.faltanCliente.map((c) => NOMBRES_CAMPO[c]).join(', ')}.`, true)
+    return
+  }
   cobro.value = true
+}
+
+function abrirCliente(aviso = '', luegoCobrar = false) {
+  if (!ctx.value) return
+  clienteAviso.value = aviso
+  volverACobro.value = luegoCobrar
+  clienteAbierto.value = true
+}
+
+function desdeCobroACliente() {
+  cobro.value = false
+  abrirCliente('', true)
+}
+
+function onClienteAsignado({ ficha, cambiadas }) {
+  clienteAbierto.value = false
+  if (ficha) toast.success(`Cliente: ${ficha.nombre}${cambiadas ? ` · ${cambiadas} línea${cambiadas > 1 ? 's' : ''} con precio de su lista` : ''}`)
+  else toast.info('La venta queda a nombre de Consumidor final.')
+  const seguir = volverACobro.value
+  volverACobro.value = false
+  if (seguir && !caja.faltanCliente.length) setTimeout(onCobrar, 0)
+  else enfocar()
+}
+
+function cerrarCliente() {
+  clienteAbierto.value = false
+  volverACobro.value = false
+  enfocar()
+}
+
+function onCodigoAgregado(codigo) {
+  codigoPendiente.value = null
+  caja.noEncontrado = null
+  resultado(caja.escanear(codigo))
+  vistaProducto.value = caja.detalle[caja.seleccion]?.producto || vistaProducto.value
+  enfocar()
 }
 
 async function onFinalizado({ venta, canal, destino }) {
@@ -200,8 +252,8 @@ function onKeydown(e) {
   }
   switch (e.key) {
     case 'F2': e.preventDefault(); enfocar(); break
-    case 'F3': e.preventDefault(); consulta.value = true; toast.info('Consultar precio: escanee o busque el producto; no se agrega a la venta.'); enfocar(); break
-    case 'F4': e.preventDefault(); toast.info('Por ahora las ventas quedan a nombre de Consumidor final.'); break
+    case 'F3': e.preventDefault(); caja.consulta = true; toast.info('Consultar precio: escanee o busque el producto; no se agrega a la venta.'); enfocar(); break
+    case 'F4': e.preventDefault(); abrirCliente(); break
     case 'F6': e.preventDefault(); onEspera(); break
     case 'F8': e.preventDefault(); onCobrar(); break
     case 'Delete':
@@ -278,10 +330,11 @@ onBeforeUnmount(() => {
 
     <main class="area">
       <CatalogoCaja ref="catalogo" @resultado="resultado" @ver="ver" @mover-linea="moverLinea" @cantidad-linea="cantidadLinea"
-                    @presentacion-linea="presentacionLinea" />
+                    @presentacion-linea="presentacionLinea" @resolver-codigo="codigoPendiente = $event" />
       <DetalleProducto :producto="vistaProducto" :puede-elegir-lote="caja.seleccion >= 0 && caja.detalle[caja.seleccion]?.producto.id === vistaProducto?.id"
                        @elegir-lote="loteDe = caja.seleccion" @equivalentes="equivalentesDe = vistaProducto" />
-      <VentaActual @resultado="resultado" @ver="ver" @cobrar="onCobrar" @espera="onEspera" @abrir-turno="turno = 'abrir'" @enfocar="enfocar" />
+      <VentaActual @resultado="resultado" @ver="ver" @cobrar="onCobrar" @espera="onEspera" @abrir-turno="turno = 'abrir'" @enfocar="enfocar"
+                   @cliente="abrirCliente()" @descuento="descuentoDe = $event" />
     </main>
 
     <footer class="atajos" aria-label="Atajos de teclado">
@@ -295,10 +348,13 @@ onBeforeUnmount(() => {
       <span><kbd>Ctrl+L</kbd> Lote</span>
       <span><kbd>Ctrl+R</kbd> Reimprimir</span>
       <span><kbd>Ctrl+D</kbd> Devolución</span>
-      <span v-if="consulta" class="modo-consulta">Consultando precio…</span>
+      <span v-if="caja.consulta" class="modo-consulta">Consultando precio…</span>
     </footer>
 
-    <CobroDialog :open="cobro" @close="cerrarVentana(() => (cobro = false))" @finalizado="onFinalizado" />
+    <CobroDialog :open="cobro" @close="cerrarVentana(() => (cobro = false))" @finalizado="onFinalizado" @cliente="desdeCobroACliente" />
+    <ClienteDialog :open="clienteAbierto" :aviso="clienteAviso" @cerrar="cerrarCliente" @asignado="onClienteAsignado" />
+    <DescuentoDialog :indice="descuentoDe" @cerrar="cerrarVentana(() => (descuentoDe = -1))" />
+    <CodigoNoEncontradoDialog :codigo="codigoPendiente" @cerrar="cerrarVentana(() => (codigoPendiente = null))" @agregado="onCodigoAgregado" />
     <TurnoDialogs :modo="turno" @cerrar="cerrarVentana(() => (turno = null))" @hecho="cerrarVentana(() => (turno = null))" />
     <EsperaDialog :modo="espera" @cerrar="cerrarVentana(() => (espera = null))" @hecho="cerrarVentana(() => { espera = null; vistaProducto = caja.detalle.at(-1)?.producto || null })" />
     <LoteDialog :indice="loteDe" @cerrar="cerrarVentana(() => (loteDe = -1))" />

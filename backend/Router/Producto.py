@@ -70,3 +70,11 @@ def producto_equivalencia_manual(request: Request, db: Session = Depends(get_db)
     data = getattr(request.state, "json_data", {})
     response = Producto(db, request.state.user).equivalencia_manual(data)
     return response
+
+
+@producto_router.post('/producto/agregar_codigo', tags=["Producto"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["catalogo.editar"]))])
+@http_decorator
+def producto_agregar_codigo(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Producto(db, request.state.user).agregar_codigo(data)
+    return response

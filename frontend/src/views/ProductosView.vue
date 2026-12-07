@@ -182,6 +182,8 @@ function imprimirFicha() {
     .map((c) => ({ nombre: ficha.value.nombre, presentacion: p.nombre, precio: p.precio, codigo: c.codigo })))
 }
 
+const codigoNuevo = ref('')
+
 function imprimirLista() {
   etiquetas.value = lista.value.productos.filter((p) => p.codigo).map((p) => ({ nombre: p.nombre, presentacion: p.presentacion_precio,
                                                                                precio: p.precio, codigo: p.codigo }))
@@ -191,6 +193,11 @@ onMounted(async () => {
   opciones.value = await quiet(() => postData('/catalogo/opciones'))
   await cargar()
   if (route.query.p) await abrir(route.query.p)
+  // Desde la caja ("Código no encontrado"): nuevo producto con el código leído
+  if (typeof route.query.nuevo === 'string' && puedeEditar.value) {
+    codigoNuevo.value = route.query.nuevo
+    editar.value = 'nuevo'
+  }
 })
 </script>
 
@@ -392,7 +399,7 @@ onMounted(async () => {
     </div>
 
     <ProductoForm v-if="editar && opciones" :ficha="editar === 'nuevo' ? null : editar" :opciones="opciones"
-                  @cerrar="editar = null" @guardado="guardado" @abrir="abrir" />
+                  :codigo-inicial="editar === 'nuevo' ? codigoNuevo : ''" @cerrar="editar = null; codigoNuevo = ''" @guardado="guardado" @abrir="abrir" />
     <ImportarProductos v-if="importar" @cerrar="importar = false" @importado="cargar()" />
     <ImportarProductos v-if="importarPrecios" base="/importacion_precios" titulo="Importar precios desde Excel" elementos="precios"
                        @cerrar="importarPrecios = false" @importado="cargar(); ficha && abrir(ficha.id)" />

@@ -3,9 +3,10 @@ import { computed, watch, nextTick, ref } from 'vue'
 import { useCajaStore } from '@/stores/caja'
 import { formatMoney } from '@/utils/format'
 import { mesAnio } from '@/utils/existencias'
+import { documentoVisible, NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Columna 3 de la caja (09-caja §9.5): cabecera, líneas con presentación y lote, pie con total, tope POS y cobrar
-const emit = defineEmits(['resultado', 'ver', 'cobrar', 'espera', 'abrir-turno', 'enfocar'])
+const emit = defineEmits(['resultado', 'ver', 'cobrar', 'espera', 'abrir-turno', 'enfocar', 'cliente', 'descuento'])
 const caja = useCajaStore()
 const lista = ref(null)
 
@@ -81,10 +82,12 @@ watch(() => caja.seleccion, async (i) => {
 <template>
   <section class="venta" aria-label="Venta actual">
     <div class="cabecera">
-      <div>
+      <button type="button" class="cliente" :class="{ falta: caja.faltanCliente.length }" data-prueba="cliente" @click="emit('cliente')">
         <small>Cliente (F4)</small>
-        <strong>Consumidor final</strong>
-      </div>
+        <strong>{{ caja.cliente?.nombre || 'Consumidor final' }}</strong>
+        <small v-if="caja.cliente">{{ documentoVisible(caja.cliente) }}</small>
+        <small v-if="caja.faltanCliente.length" class="falta-texto">Faltan {{ caja.faltanCliente.map((c) => NOMBRES_CAMPO[c]).join(', ') }}</small>
+      </button>
       <div>
         <small>Documento</small>
         <strong class="documento" data-prueba="documento">{{ caja.documento?.nombre || '—' }}</strong>
@@ -110,7 +113,7 @@ watch(() => caja.seleccion, async (i) => {
 
     <ol ref="lista" class="lineas" aria-label="Líneas de la venta">
       <li v-for="(l, i) in caja.detalle" :key="l.key" class="linea"
-          :class="{ seleccionada: i === caja.seleccion, resaltada: caja.resaltada === l.key, con_error: l.error || l.faltan > 0 }"
+          :class="{ seleccionada: i === caja.seleccion, resaltada: caja.resaltada === l.key || caja.cambiadas.includes(l.key), con_error: l.error || l.faltan > 0 }"
           :aria-current="i === caja.seleccion ? 'true' : undefined" @click="seleccionar(i)">
         <div class="arriba">
           <strong class="nombre">{{ l.producto.nombre }}<template v-if="i !== caja.seleccion && l.presentacion.factor > 1"> · {{ l.presentacion.nombre }}</template></strong>
@@ -134,6 +137,10 @@ watch(() => caja.seleccion, async (i) => {
           <span class="vence" :class="detalleLote(l).estado"><i aria-hidden="true" />vence {{ detalleLote(l).vence }}</span>
         </p>
         <p v-if="i === caja.seleccion && l.quedanTexto" class="det">Quedan: {{ l.quedanTexto === 'Agotado' ? '0' : l.quedanTexto }}</p>
+        <p v-if="l.calculo?.descuento" class="det descuento">
+          Descuento {{ l.descuento?.tipo === 'porcentaje' ? `${l.descuento.valor} %` : '' }} −{{ formatMoney(l.calculo.descuento) }}
+          <span class="tachado">{{ formatMoney(l.calculo.bruto) }}</span>
+        </p>
 
         <p v-if="l.error" class="nota error">{{ l.error }}</p>
         <p v-else-if="l.faltan > 0" class="nota error">No alcanza la existencia para esta cantidad.</p>
@@ -147,6 +154,7 @@ watch(() => caja.seleccion, async (i) => {
           <button type="button" class="paso" aria-label="Una menos" @click.stop="cantidad(i, -1)">−</button>
           <span class="cant" aria-label="Cantidad de la línea">{{ l.cantidad }}</span>
           <button type="button" class="paso" aria-label="Una más" @click.stop="cantidad(i, 1)">+</button>
+          <button type="button" class="accion" @click.stop="emit('descuento', i)">Descuento</button>
           <button type="button" class="quitar" @click.stop="quitar(i)">Quitar <kbd>Supr</kbd></button>
         </div>
       </li>
@@ -208,6 +216,53 @@ watch(() => caja.seleccion, async (i) => {
 
 .documento {
   color: var(--marca);
+}
+
+.cliente {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: -4px;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cliente:hover {
+  background: var(--seleccion);
+}
+
+.cliente small + small {
+  color: var(--texto-secundario);
+}
+
+.cliente .falta-texto {
+  color: var(--rojo-texto);
+  font-weight: 600;
+}
+
+.descuento {
+  color: var(--rojo-texto);
+}
+
+.tachado {
+  margin-left: 6px;
+  color: var(--texto-apagado);
+  text-decoration: line-through;
+}
+
+.accion {
+  margin-left: auto;
+  padding: 4px 8px;
+  border: 1px solid var(--borde-campo);
+  border-radius: 8px;
+  background: var(--superficie);
+  font: 500 13px var(--fuente);
+  cursor: pointer;
 }
 
 .campo .input {
@@ -371,7 +426,6 @@ watch(() => caja.seleccion, async (i) => {
 }
 
 .quitar {
-  margin-left: auto;
   padding: 4px 8px;
   border: 0;
   border-radius: 8px;

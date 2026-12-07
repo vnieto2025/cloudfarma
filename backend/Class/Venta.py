@@ -175,6 +175,29 @@ class Venta:
             aplicados.append((efectivo[0][0], falta, None))
         return aplicados, (recibido if efectivo else None), (recibido - falta if efectivo else None)
 
+    def cliente_para(self, cliente_id, tipo: str, modo: str):
+        """ El cliente de la venta y los datos que exige el documento que sale (F2-01 §5.2, F2-00 §3.2 y §3.3): en modo POS,
+            al cruzar a factura electrónica hay que identificar al adquirente; en modo factura, sin cliente sale a consumidor final """
+        from Models.cliente_model import ClienteModel
+        from Utils.clientes import faltantes, NOMBRES_CAMPO
+        cliente = None
+        if cliente_id:
+            cliente = self.querys.scoped(ClienteModel).filter(ClienteModel.id == como_uuid(cliente_id)).first()
+            if not cliente or not cliente.activo:
+                raise CustomException("El cliente de la venta no existe o está inactivo.", 409)
+        if tipo != "factura":
+            return cliente
+        if not cliente:
+            if modo == "factura_electronica":
+                return None
+            raise CustomException("Para la factura electrónica faltan: los datos del cliente.", 409,
+                                  {"codigo": "faltan_datos_cliente", "faltan": ["cliente"]})
+        faltan = faltantes({c.name: getattr(cliente, c.name) for c in ClienteModel.__table__.columns}, tipo)
+        if faltan:
+            raise CustomException("Para la factura electrónica faltan: " + ", ".join(NOMBRES_CAMPO[f] for f in faltan) + ".", 409,
+                                  {"codigo": "faltan_datos_cliente", "faltan": faltan})
+        return cliente
+
     def finalizar(self, data: dict):
         caja = self.querys.caja_de_terminal()
         venta_id = como_uuid(data["venta_id"])
@@ -195,12 +218,16 @@ class Venta:
                                   {"codigo": "precios_cambiaron", **self.cotizacion_publica(cotizacion)})
         autorizaciones = self.autorizar(cotizacion["requiere"], venta_id)
         aplicados, recibido, cambio = self.pagos(data, t["total"])
+        modo = modo_de(self.db, self.ctx["empresa_id"])
+        tp = topes(self.db, self.ctx["empresa_id"])
+        tipo = elegir_tipo_documento(modo, t["total"], tp["uvt"], tp["tope_pos_uvt"], data.get("pide_factura") is True).value
+        cliente = self.cliente_para(data.get("cliente_id"), tipo, modo)
         canal = data.get("comprobante", {}).get("canal") or (parametro(self.db, self.ctx["empresa_id"], "comprobante_defecto") or {}).get("canal", "impreso")
         if canal not in CANALES:
             raise CustomException("El canal del comprobante no es válido.")
 
         campos = {"estado": "finalizada", "turno_id": turno.id, "usuario_id": self.ctx["usuario_id"], "vendedor_id": como_uuid(data.get("vendedor_id")),
-                  "cliente_id": como_uuid(data.get("cliente_id")), "lista_precios_id": cotizacion["lista"].id,
+                  "cliente_id": cliente.id if cliente else None, "lista_precios_id": cotizacion["lista"].id,
                   "subtotal": t["subtotal"], "descuentos": t["descuentos"], "impuestos": t["impuestos"], "total": t["total"],
                   "recibido_efectivo": recibido, "cambio": cambio, "pide_factura": data.get("pide_factura") is True,
                   "clave_idempotencia": self.ctx["idempotencia"].strip(), "token_publico": secrets.token_urlsafe(18), "carrito": None,
@@ -250,9 +277,6 @@ class Venta:
                                              "metodo_pago_id": metodo.id, "tipo": "venta", "valor": valor, "venta_id": venta.id,
                                              "usuario_id": self.ctx["usuario_id"]}))
 
-        modo = modo_de(self.db, self.ctx["empresa_id"])
-        tp = topes(self.db, self.ctx["empresa_id"])
-        tipo = elegir_tipo_documento(modo, t["total"], tp["uvt"], tp["tope_pos_uvt"], venta.pide_factura).value
         documento = crear_documento(self.db, self.ctx["empresa_id"], caja.sede_id, venta.id, tipo, modo, caja.id)
         self.db.flush()
         self.querys.audit("caja.venta.finalizar", "venta", venta.id, despues={

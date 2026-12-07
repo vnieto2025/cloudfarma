@@ -9,7 +9,7 @@ import { GRUPOS, filtrarGrupo, iniciales, colorGrupo, principal, existenciaTexto
 import ListaVirtual from '@/components/caja/ListaVirtual.vue'
 
 // Columna 1 de la caja (09-caja §9.3): cantidad, buscador con prefijos, categorías, vistas y aviso de agotado
-const emit = defineEmits(['resultado', 'ver', 'mover-linea', 'cantidad-linea', 'presentacion-linea'])
+const emit = defineEmits(['resultado', 'ver', 'mover-linea', 'cantidad-linea', 'presentacion-linea', 'resolver-codigo'])
 const caja = useCajaStore()
 
 const buscador = ref(null)
@@ -68,15 +68,37 @@ function reiniciar() {
 function agregarProducto(producto, presentacion = null) {
   const r = caja.agregarConPrefijo(producto, presentacion, prefijoConCantidad())
   emit('resultado', r)
-  if (r.ok) emit('ver', producto)
+  if (r.ok && !r.consultado) emit('ver', producto)
   reiniciar()
+  return r
+}
+
+// Equivalente elegido en el aviso de agotado: el pedido original queda como venta perdida "equivalente" (F2-01 §2.4)
+function llevarEquivalente(e) {
+  const pedido = caja.agotado
+  const r = agregarProducto(e)
+  if (r.ok && pedido) caja.ventaPerdida({ producto: pedido.producto, presentacion: pedido.presentacion, cantidad: pedido.cantidad, resultado: 'equivalente', equivalente: e })
+}
+
+async function noSeLlevoNada() {
+  const pedido = caja.agotado
+  caja.agotado = null
+  if (pedido && await caja.ventaPerdida({ producto: pedido.producto, presentacion: pedido.presentacion, cantidad: pedido.cantidad, resultado: 'nada' })) {
+    emit('resultado', { ok: true, aviso: `Se registró la venta perdida de ${pedido.producto.nombre}.` })
+  }
+  enfocar()
+}
+
+function venderLoQueHay() {
+  emit('resultado', caja.venderLoQueHay())
+  enfocar()
 }
 
 // El lector llama aquí (desde CajaView) con el código completo
 function escaneado(codigo, { desdeBuscador } = {}) {
   const r = caja.escanear(codigo, desdeBuscador ? texto.value : '', Number(cantidad.value) || 1)
   emit('resultado', r)
-  if (r.ok) {
+  if (r.ok && !r.consultado) {
     const linea = caja.detalle[caja.seleccion]
     if (linea) emit('ver', linea.producto)
   }
@@ -258,13 +280,34 @@ defineExpose({ enfocar, escaneado, buscador, texto })
         <p><strong>{{ caja.agotado.producto.nombre }} · {{ principal(caja.agotado.producto)?.nombre }}<template v-if="caja.agotado.producto.laboratorio"> ({{ caja.agotado.producto.laboratorio }})</template> agotado.</strong>
           {{ equivalentes.length ? 'Equivalentes con existencia:' : 'No hay equivalentes con existencia en la sede.' }}</p>
         <div class="equivalentes">
-          <button v-for="e in equivalentes" :key="e.id" type="button" class="btn btn-secundario btn-sm" @click="agregarProducto(e)">
+          <button v-for="e in equivalentes" :key="e.id" type="button" class="btn btn-secundario btn-sm" @click="llevarEquivalente(e)">
             {{ e.laboratorio || e.nombre }} {{ principal(e)?.nombre }} · <strong>{{ formatMoney(caja.precioDe(principal(e))) }}</strong>
           </button>
           <span v-for="s in otrasSedes" :key="s.sede" class="otra-sede">{{ s.sede }}: {{ s.cantidad }}</span>
+          <button type="button" class="btn btn-secundario btn-sm" @click="noSeLlevoNada">No se llevó nada</button>
         </div>
       </div>
       <button class="cerrar-aviso" type="button" aria-label="Cerrar aviso de agotado" @click="caja.agotado = null; enfocar()">×</button>
+    </div>
+
+    <div v-if="caja.parcial" class="aviso agotado" role="alert">
+      <div class="agotado-texto">
+        <p><strong>No alcanza: quedan {{ caja.parcial.texto }}.</strong> Puede vender lo que hay; el faltante queda como venta perdida.</p>
+        <div class="equivalentes">
+          <button type="button" class="btn btn-sm" @click="venderLoQueHay">Vender lo que hay</button>
+          <button type="button" class="btn btn-secundario btn-sm" @click="caja.parcial = null; enfocar()">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="caja.noEncontrado && !caja.agotado" class="aviso agotado" role="alert">
+      <div class="agotado-texto">
+        <p><strong>Código {{ caja.noEncontrado }} sin producto.</strong> Puede resolverlo ahora o después; la venta sigue.</p>
+        <div class="equivalentes">
+          <button type="button" class="btn btn-secundario btn-sm" @click="emit('resolver-codigo', caja.noEncontrado)">Resolver código</button>
+        </div>
+      </div>
+      <button class="cerrar-aviso" type="button" aria-label="Cerrar aviso de código no encontrado" @click="caja.noEncontrado = null; enfocar()">×</button>
     </div>
 
     <div v-if="menu" class="menu-presentaciones" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @keydown.escape="menu = null; enfocar()">

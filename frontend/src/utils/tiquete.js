@@ -48,6 +48,7 @@ export function htmlTiquete(d) {
     ${doc.estado_texto ? `<div class="c">${esc(doc.estado_texto)}</div>` : ''}
     <div class="c">${fecha(d.fecha)}</div>
     <div class="fila"><span>Caja: ${esc(d.caja || '')}</span><span>Atendió: ${esc((d.cajero || '').split(' ')[0])}</span></div>
+    ${d.cliente ? `<div>Cliente: ${esc(d.cliente.nombre)} · ${esc(d.cliente.tipo_documento)} ${esc(d.cliente.documento)}</div>` : ''}
     <div class="sep"></div>
     ${lineas}
     <div class="sep"></div>

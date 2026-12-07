@@ -1,4 +1,4 @@
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { defineStore } from 'pinia'
 import { post, postData, ApiError } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
@@ -7,6 +7,7 @@ import { crearIndice, buscar as buscarEnIndice, leerPrefijo, presentacionDePrefi
 import { simularCarrito, totalVendible, formatoExistencia, factorMostrar } from '@/utils/existencias'
 import { pareceGs1, analizarGs1 } from '@/utils/gs1'
 import { formatMoney } from '@/utils/format'
+import { faltantes } from '@/utils/clientes'
 
 // Estado de la pantalla de caja (09-caja, F2-01). El borrador vive en el navegador y se respalda en el servidor como
 // "venta abierta" para recuperarlo si se cierra la pestaña; solo /venta/finalizar mueve inventario y dinero.
@@ -20,7 +21,7 @@ export const useCajaStore = defineStore('caja', () => {
   const catalogoEn = ref(null)
 
   const ventaId = ref(crypto.randomUUID())
-  const lineas = ref([]) // { key, producto_id, presentacion_id, cantidad, lote_id, elegido }
+  const lineas = ref([]) // { key, producto_id, presentacion_id, cantidad, lote_id, elegido, descuento }
   const seleccion = ref(-1)
   const listaId = ref(null)
   const vendedorId = ref(null)
@@ -29,6 +30,11 @@ export const useCajaStore = defineStore('caja', () => {
   const errorLinea = ref({}) // key → mensaje del servidor (p. ej. otra caja vendió la última unidad)
   const agotado = ref(null) // aviso de agotado con equivalentes (09-caja §9.3)
   const ultimaVenta = ref(null)
+  const cliente = ref(null) // resumen del cliente asignado (F4); null = Consumidor final
+  const cambiadas = ref([]) // líneas cuyo precio cambió al asignar el cliente (se resaltan un momento)
+  const consulta = ref(false) // F3: el próximo producto solo se consulta
+  const parcial = ref(null) // existencia parcial: { producto, presentacion, cantidad, disponible }
+  const noEncontrado = ref(null) // código leído que no está en el catálogo de la sede
 
   // ---------- Carga ----------
 
@@ -89,8 +95,15 @@ export const useCajaStore = defineStore('caja', () => {
       } else {
         const opciones = l.producto.presentaciones.filter((p) => precioDe(p) != null).map((p) => [p.factor, precioDe(p)])
         const imp = l.producto.impuesto
-        calculo = calcularLinea(l.cantidad, l.presentacion.factor, precio, opciones, modo, null, imp?.porcentaje_bp || 0,
-          l.producto.incluye_impuesto, imp?.valor_fijo || null)
+        try {
+          calculo = calcularLinea(l.cantidad, l.presentacion.factor, precio, opciones, modo, l.descuento || null, imp?.porcentaje_bp || 0,
+            l.producto.incluye_impuesto, imp?.valor_fijo || null)
+        } catch (e) {
+          // Descuento que ya no cabe (p. ej. se bajó la cantidad): la línea se cobra sin él hasta corregirlo
+          calculo = calcularLinea(l.cantidad, l.presentacion.factor, precio, opciones, modo, null, imp?.porcentaje_bp || 0,
+            l.producto.incluye_impuesto, imp?.valor_fijo || null)
+          error = e.message
+        }
       }
       const s = sim[i]
       return {
@@ -108,6 +121,14 @@ export const useCajaStore = defineStore('caja', () => {
     if (!f) return null
     const tipo = elegirTipoDocumento(f.modo, totales.value.total, f.uvt, f.tope_pos_uvt, pideFactura.value)
     return { tipo, nombre: NOMBRES_DOCUMENTO[tipo], modo: f.modo, tope: f.tope_pos }
+  })
+
+  // Datos del cliente que exige el documento que va a salir (F2-01 §5.2): en POS, al cruzar a factura hay que identificarlo
+  const faltanCliente = computed(() => {
+    const d = documento.value
+    if (!d || d.tipo !== 'factura') return []
+    if (!cliente.value) return d.modo === 'factura_electronica' ? [] : ['cliente']
+    return faltantes(cliente.value, 'factura')
   })
 
   const turnoListo = computed(() => Boolean(contexto.value?.turno?.en_esta_caja))
@@ -131,18 +152,28 @@ export const useCajaStore = defineStore('caja', () => {
     (agrupar escaneos repetidos, F2-01 §2.1.5). Devuelve { ok, mensaje }.
   */
   function agregar(producto, presentacion, cantidad = 1, { lote_id = null } = {}) {
+    // F3: el producto solo se consulta, no entra a la venta
+    if (consulta.value) {
+      consulta.value = false
+      return { ok: true, consultado: producto }
+    }
     errorLinea.value = {}
+    noEncontrado.value = null
     if (producto.tipo !== 'servicio') {
       const disponible = totalVendible(producto) - unidadesEnCarrito(producto.id)
       if (disponible <= 0 && !unidadesEnCarrito(producto.id)) {
-        agotado.value = { producto }
+        agotado.value = { producto, presentacion, cantidad }
+        parcial.value = null
         return { ok: false, mensaje: `${producto.nombre} está agotado.` }
       }
       if (cantidad * presentacion.factor > disponible) {
+        // Existencia parcial: se avisa "Hay N" y se ofrece vender lo que hay (F2-01 §2.4)
+        parcial.value = disponible > 0 ? { producto, presentacion, cantidad, disponible, texto: formatoExistencia(disponible, factorMostrar(producto)) } : null
         return { ok: false, mensaje: `Solo hay ${formatoExistencia(Math.max(0, disponible), factorMostrar(producto))} de ${producto.nombre}.` }
       }
     }
     agotado.value = null
+    parcial.value = null
     const candidata = lineas.value[seleccion.value] ?? lineas.value.at(-1)
     if (candidata && candidata.producto_id === producto.id && candidata.presentacion_id === presentacion.id && (candidata.lote_id || null) === lote_id) {
       candidata.cantidad += cantidad
@@ -172,7 +203,11 @@ export const useCajaStore = defineStore('caja', () => {
       }
     }
     const hallado = indice.value.porCodigo.get(limpio) || indice.value.porCodigo.get(limpio.replace(/^0+/, ''))
-    if (!hallado) return { ok: false, mensaje: `El código ${limpio} no está en el catálogo de la sede.`, noEncontrado: limpio }
+    if (!hallado) {
+      // No se abre una ventana sola (F2-01 §0.3): queda un aviso para resolverlo cuando el cajero quiera
+      if (!consulta.value) noEncontrado.value = limpio
+      return { ok: false, mensaje: `El código ${limpio} no está en el catálogo de la sede.`, noEncontrado: limpio }
+    }
     return agregarConPrefijo(hallado.producto, hallado.presentacion, prefijo, lote)
   }
 
@@ -239,6 +274,13 @@ export const useCajaStore = defineStore('caja', () => {
     l.elegido = Boolean(loteId)
   }
 
+  function ponerDescuento(i, descuento) {
+    const l = lineas.value[i]
+    if (!l) return { ok: false }
+    l.descuento = descuento && Number(descuento.valor) > 0 ? { tipo: descuento.tipo, valor: Math.trunc(Number(descuento.valor)) } : null
+    return { ok: true }
+  }
+
   function quitar(i) {
     lineas.value.splice(i, 1)
     seleccion.value = Math.min(seleccion.value, lineas.value.length - 1)
@@ -252,6 +294,9 @@ export const useCajaStore = defineStore('caja', () => {
     pideFactura.value = false
     errorLinea.value = {}
     agotado.value = null
+    parcial.value = null
+    noEncontrado.value = null
+    cliente.value = null
     vendedorId.value = contexto.value?.usuario.id || null
     listaId.value = contexto.value?.listas.find((l) => l.defecto)?.id || null
   }
@@ -262,13 +307,17 @@ export const useCajaStore = defineStore('caja', () => {
     listaId.value = carrito?.lista_precios_id || listaId.value
     vendedorId.value = carrito?.vendedor_id || vendedorId.value
     pideFactura.value = Boolean(carrito?.pide_factura)
+    cliente.value = carrito?.cliente || null
     seleccion.value = lineas.value.length - 1
   }
 
   function carrito() {
     return {
-      lineas: lineas.value.map(({ key, producto_id, presentacion_id, cantidad, lote_id, elegido }) => ({ key, producto_id, presentacion_id, cantidad, lote_id, elegido })),
+      lineas: lineas.value.map(({ key, producto_id, presentacion_id, cantidad, lote_id, elegido, descuento }) => ({
+        key, producto_id, presentacion_id, cantidad, lote_id, elegido, descuento: descuento || null,
+      })),
       total: totales.value.total, lista_precios_id: listaId.value, vendedor_id: vendedorId.value, pide_factura: pideFactura.value,
+      cliente: cliente.value,
     }
   }
 
@@ -283,7 +332,7 @@ export const useCajaStore = defineStore('caja', () => {
 
   async function respaldar() {
     if (!contexto.value?.terminal.autorizada || !contexto.value?.caja) return
-    const cuerpo = { venta_id: ventaId.value, estado: 'borrador', carrito: carrito() }
+    const cuerpo = { venta_id: ventaId.value, estado: 'borrador', carrito: carrito(), cliente_id: cliente.value?.id || null }
     const firma = JSON.stringify(cuerpo)
     if (firma === ultimoRespaldo || (!lineas.value.length && !ultimoRespaldo)) return
     try {
@@ -294,13 +343,14 @@ export const useCajaStore = defineStore('caja', () => {
     }
   }
 
-  watch([lineas, listaId, vendedorId, pideFactura], programarRespaldo, { deep: true })
+  watch([lineas, listaId, vendedorId, pideFactura, cliente], programarRespaldo, { deep: true })
 
   // ---------- Ventas en espera (F6, F2-01 §6) ----------
 
   async function ponerEnEspera(nombre) {
     clearTimeout(temporizador)
-    await postData('/venta/guardar_abierta', { venta_id: ventaId.value, estado: 'en_espera', nombre: nombre || null, carrito: carrito() })
+    await postData('/venta/guardar_abierta', { venta_id: ventaId.value, estado: 'en_espera', nombre: nombre || cliente.value?.nombre?.slice(0, 40) || null,
+                                               carrito: carrito(), cliente_id: cliente.value?.id || null })
     ultimoRespaldo = ''
     limpiar()
     await recargarContexto()
@@ -333,8 +383,10 @@ export const useCajaStore = defineStore('caja', () => {
   async function finalizar({ pagos, canal, destino }) {
     const cuerpo = {
       venta_id: ventaId.value,
-      lineas: lineas.value.map((l) => ({ presentacion_id: l.presentacion_id, cantidad: l.cantidad, ...(l.lote_id ? { lote_id: l.lote_id } : {}) })),
-      lista_precios_id: listaId.value, total_esperado: totales.value.total, pagos, pide_factura: pideFactura.value,
+      lineas: lineas.value.map((l) => ({
+        presentacion_id: l.presentacion_id, cantidad: l.cantidad, ...(l.lote_id ? { lote_id: l.lote_id } : {}), ...(l.descuento ? { descuento: l.descuento } : {}),
+      })),
+      lista_precios_id: listaId.value, total_esperado: totales.value.total, pagos, pide_factura: pideFactura.value, cliente_id: cliente.value?.id || null,
       vendedor_id: vendedorId.value, comprobante: { canal, ...(destino ? { destino } : {}) },
     }
     // Misma venta reintentada (doble clic, red caída) = misma llave: el servidor no la registra dos veces
@@ -385,6 +437,58 @@ export const useCajaStore = defineStore('caja', () => {
     return postData('/venta/ultima')
   }
 
+  // ---------- Cliente (F4, F2-01 §5) ----------
+
+  function resumenCliente(f) {
+    const campos = ['id', 'nombre', 'tipo_persona', 'tipo_documento', 'documento', 'dv', 'correo', 'telefono', 'direccion', 'municipio',
+      'responsabilidad_fiscal', 'lista_precios_id', 'lista', 'comprobante_preferido', 'autoriza_comprobante']
+    return Object.fromEntries(campos.map((k) => [k, f[k] ?? null]))
+  }
+
+  /* Asigna (o quita con null) el cliente. Si tiene lista de precios la venta se recalcula y las líneas que cambian se resaltan */
+  async function asignarCliente(ficha) {
+    const antes = new Map(detalle.value.map((l) => [l.key, l.total]))
+    cliente.value = ficha ? resumenCliente(ficha) : null
+    const defecto = contexto.value?.listas.find((l) => l.defecto)?.id || null
+    listaId.value = (ficha?.lista_precios_id && contexto.value?.listas.some((l) => l.id === ficha.lista_precios_id)) ? ficha.lista_precios_id : defecto
+    await nextTick()
+    cambiadas.value = detalle.value.filter((l) => antes.has(l.key) && antes.get(l.key) !== l.total).map((l) => l.key)
+    if (cambiadas.value.length) setTimeout(() => { cambiadas.value = [] }, 1500)
+    return cambiadas.value.length
+  }
+
+  // ---------- Venta perdida (F2-01 §2.4) ----------
+
+  async function ventaPerdida({ producto, presentacion = null, cantidad = 1, resultado = 'nada', equivalente = null }) {
+    try {
+      await post('/caja/venta_perdida', {
+        producto_id: producto.id, presentacion_id: presentacion?.id || null, cantidad, resultado, equivalente_id: equivalente?.id || null,
+      })
+      return true
+    } catch {
+      // Es información para compras: si falla no se frena la venta
+      return false
+    }
+  }
+
+  /* Vender lo que hay y dejar el faltante como venta perdida parcial */
+  function venderLoQueHay() {
+    const p = parcial.value
+    if (!p) return { ok: false }
+    parcial.value = null
+    const pedidas = p.cantidad * p.presentacion.factor
+    let pres = p.presentacion
+    let cantidad = Math.floor(p.disponible / pres.factor)
+    if (cantidad < 1) {
+      pres = p.producto.presentaciones.find((x) => x.factor === 1) || null
+      cantidad = pres ? p.disponible : 0
+    }
+    if (!pres || cantidad < 1) return { ok: false, mensaje: `No se puede vender ${p.producto.nombre} en lo que queda.` }
+    const r = agregar(p.producto, pres, cantidad)
+    if (r.ok) ventaPerdida({ producto: p.producto, cantidad: pedidas - cantidad * pres.factor, resultado: 'parcial' })
+    return r
+  }
+
   // ---------- Turno y efectivo ----------
 
   async function abrirTurno(base, nota) {
@@ -399,9 +503,10 @@ export const useCajaStore = defineStore('caja', () => {
 
   return {
     contexto, productos, porId, indice, cargando, catalogoEn, ventaId, lineas, seleccion, listaId, vendedorId, pideFactura, resaltada,
-    agotado, ultimaVenta, detalle, totales, documento, turnoListo, puedeVender, conFormula, conControlado,
+    agotado, ultimaVenta, detalle, totales, documento, turnoListo, puedeVender, conFormula, conControlado, cliente, cambiadas, consulta,
+    parcial, noEncontrado, faltanCliente,
     cargar, recargarContexto, recargarCatalogo, precioDe, agregar, escanear, agregarConPrefijo, buscar, cambiarCantidad,
-    cambiarPresentacion, elegirLote, quitar, limpiar, respaldar, ponerEnEspera, enEspera, retomar, descartar, finalizar, comprobante,
+    cambiarPresentacion, elegirLote, ponerDescuento, quitar, limpiar, asignarCliente, ventaPerdida, venderLoQueHay, respaldar, ponerEnEspera, enEspera, retomar, descartar, finalizar, comprobante,
     ultimo, abrirTurno, movimiento, auth, formatMoney,
   }
 })

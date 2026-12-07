@@ -78,5 +78,9 @@ RULES = {
     "/metodo_pago/save": val_metodo,
     "/metodo_pago/change_status": lambda p: [uuid("método de pago", p["metodo_pago_id"]), campo("bool", "activo", p["activo"])],
     "/facturacion/documento_previsto": lambda p: [dinero("total", p.get("total"), False), campo("bool", "pide factura", p.get("pide_factura"), False)],
+    "/caja/venta_perdida": lambda p: [uuid("producto", p["producto_id"]), uuid("presentación", p.get("presentacion_id"), False),
+                                      campo("int", "cantidad", p.get("cantidad"), False),
+                                      campo("opcion", "resultado", p["resultado"], opciones=["nada", "equivalente", "parcial"]),
+                                      uuid("equivalente", p.get("equivalente_id"), False)],
     "/comprobante/ver": lambda p: [campo("string", "comprobante", p["token"], limite={"min": 16, "max": 64})],
 }

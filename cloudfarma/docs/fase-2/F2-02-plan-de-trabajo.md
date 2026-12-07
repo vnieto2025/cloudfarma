@@ -28,6 +28,8 @@ Boceto 01–03 (caja) y 05 (cobro): barra superior, catálogo con búsqueda loca
 
 ## Bloque 3 · Cliente, fórmula, ventas en espera y turnos
 
+**Primera parte lista (2026-12-06):** cliente F4, descuento manual por línea, código no encontrado, venta perdida y F3 (ADR-027; pruebas en `backend/tests/test_caja_clientes.py` y el recorrido `e2e/caja_cliente.py`, F2-01 §12 pruebas 4 y 7). Faltan fórmula y controlados, y el módulo Turnos y arqueos.
+
 Ventana Cliente (boceto 07) con listas de precios y campos según el documento; ventana Fórmula médica y controlados (boceto 06) con directorio de médicos y foto (dato sensible); ~~ventas en espera (F6)~~ (hecho en el bloque 2); descuento manual por línea; ventana "Código no encontrado"; equivalentes y venta perdida; consultar precio (F3); módulo **Turnos y arqueos** (boceto 17).
 
 ## Bloque 4 · Devoluciones y anulaciones

@@ -347,6 +347,21 @@ class Producto:
         self.querys.audit("catalogo.precio.cambiar", "presentacion", presentacion.id, antes={"precio": anterior},
                           despues={"precio": precio}, commit=False)
 
+    def agregar_codigo(self, data: dict):
+        """ "Código no encontrado" en la caja (F2-01 §2.4): asignar el código leído a una presentación que ya existe """
+        presentacion = self.querys.get_own(PresentacionModel, data["presentacion_id"], "presentación")
+        actuales = self.querys.scoped(CodigoBarrasModel).filter(CodigoBarrasModel.presentacion_id == presentacion.id,
+                                                                CodigoBarrasModel.activo.is_(True)).all()
+        filas = [{"codigo": c.codigo, "principal": c.principal} for c in actuales]
+        nuevo = cods.limpiar(data["codigo"])
+        if nuevo in [f["codigo"] for f in filas]:
+            raise CustomException(f"El código {nuevo} ya es de esta presentación.")
+        self.guardar_codigos(presentacion, filas + [{"codigo": nuevo, "principal": not filas}], False)
+        self.db.commit()
+        producto = self.db.get(ProductoModel, presentacion.producto_id)
+        return self.tools.output(200, f"El código {nuevo} quedó en {producto.nombre} · {presentacion.nombre}.",
+                                 {"codigo": nuevo, "producto_id": producto.id, "presentacion_id": presentacion.id})
+
     def guardar_codigos(self, presentacion, filas: list, generar_interno: bool):
         """ RN-COD-01 a 04: validados, únicos en la empresa, varios por presentación con uno principal """
         actuales = {c.codigo: c for c in self.querys.scoped(CodigoBarrasModel).filter(CodigoBarrasModel.presentacion_id == presentacion.id).all()}

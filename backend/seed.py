@@ -237,6 +237,35 @@ def inventario_demo(db, empresa_id, usuario_id):
     cargar("Protector solar FPS 50", "PS801", 700, gondola, 9, 26000)
 
 
+def clientes_demo(db, empresa_id, usuario_id):
+    """ Lista "Adulto mayor" con algunos precios y dos clientes de ejemplo (solo --demo) """
+    from Models.lista_precios_model import ListaPreciosModel
+    from Models.precio_lista_model import PrecioListaModel
+    from Models.presentacion_model import PresentacionModel
+    from Models.producto_model import ProductoModel
+    from Models.cliente_model import ClienteModel
+    from Models.autorizacion_datos_model import AutorizacionDatosModel
+    from Utils.nit import digito_verificacion
+    lista = ListaPreciosModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": "Adulto mayor", "defecto": False})
+    db.add(lista)
+    db.flush()
+    precios = {("Ibuprofeno 400 mg", "Caja x50"): 11500, ("Ibuprofeno 400 mg", "Blíster x10"): 2600, ("Ibuprofeno 400 mg", "Unidad"): 280,
+               ("Loratadina 10 mg", "Caja x10"): 6300}
+    for (producto, presentacion), precio in precios.items():
+        pres = db.query(PresentacionModel).join(ProductoModel, ProductoModel.id == PresentacionModel.producto_id).filter(
+            ProductoModel.empresa_id == empresa_id, ProductoModel.nombre == producto, PresentacionModel.nombre == presentacion).first()
+        db.add(PrecioListaModel({"empresa_id": empresa_id, "lista_precios_id": lista.id, "presentacion_id": pres.id, "precio": precio}))
+    maria = ClienteModel({"id": nuevo_id(), "empresa_id": empresa_id, "tipo_persona": "natural", "tipo_documento": "CC", "documento": "52381904",
+                          "nombre": "María Rodríguez Pérez", "telefono": "3104821190", "lista_precios_id": lista.id, "comprobante_preferido": "whatsapp"})
+    hogar = ClienteModel({"id": nuevo_id(), "empresa_id": empresa_id, "tipo_persona": "juridica", "tipo_documento": "NIT", "documento": "900482117",
+                          "dv": digito_verificacion("900482117"), "nombre": "Hogar Geriátrico Los Almendros S.A.S.", "telefono": "6044482210",
+                          "direccion": "Cra 43 # 12-50", "responsabilidad_fiscal": "R-99-PN"})
+    db.add_all([maria, hogar])
+    db.flush()
+    db.add(AutorizacionDatosModel({"id": nuevo_id(), "empresa_id": empresa_id, "cliente_id": maria.id, "finalidad": "comprobante",
+                                   "otorgada": True, "canal": "modulo", "usuario_id": usuario_id}))
+
+
 def demo():
     """ Dos droguerías de ejemplo. Se crean con el rol de la aplicación: prueba de punta a punta que RLS deja crear """
     db = SessionLocal()
@@ -261,6 +290,7 @@ def demo():
                 admin_id = db.execute(text("SELECT id FROM usuario WHERE correo = 'admin@lasalud.demo'")).scalar()
                 productos_demo(db, creada["empresa_id"], admin_id)
                 inventario_demo(db, creada["empresa_id"], admin_id)
+                clientes_demo(db, creada["empresa_id"], admin_id)
             db.commit()
             print("creada", empresa["nombre_comercial"], "- clave de los usuarios:", DEMO_CLAVE)
     finally:

@@ -183,3 +183,29 @@ class Caja:
     def numero(valor):
         texto = f"{valor:f}".rstrip("0").rstrip(".") if valor is not None else ""
         return texto.replace(".", ",")
+
+    # ---------- Venta perdida (F2-01 §2.4) ----------
+
+    def venta_perdida(self, data: dict):
+        """ El cliente pidió algo que no había (o no alcanzaba): queda para compras y reportes. No toca inventario """
+        from Models.venta_perdida_model import VentaPerdidaModel
+        from Models.presentacion_model import PresentacionModel
+        from Utils.tools import nuevo_id, como_uuid
+        caja = self.querys.caja_de_terminal()
+        producto = self.querys.get_own(ProductoModel, data["producto_id"], "producto")
+        presentacion = None
+        if data.get("presentacion_id"):
+            presentacion = self.querys.get_own(PresentacionModel, data["presentacion_id"], "presentación")
+            if presentacion.producto_id != producto.id:
+                raise CustomException("La presentación no es de ese producto.")
+        equivalente = self.querys.get_own(ProductoModel, data["equivalente_id"], "equivalente") if data.get("equivalente_id") else None
+        if data["resultado"] == "equivalente" and not equivalente:
+            raise CustomException("Indica el equivalente que se llevó.")
+        unidades = int(data.get("cantidad") or 1) * (presentacion.factor_unidades if presentacion else 1)
+        fila = VentaPerdidaModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "sede_id": caja.sede_id, "caja_id": caja.id,
+                                  "producto_id": producto.id, "presentacion_id": presentacion.id if presentacion else None,
+                                  "unidades": unidades, "resultado": data["resultado"], "equivalente_id": equivalente.id if equivalente else None,
+                                  "usuario_id": self.ctx["usuario_id"]})
+        self.db.add(fila)
+        self.db.commit()
+        return self.tools.output(201, "Venta perdida registrada.", {"id": fila.id, "unidades": unidades})

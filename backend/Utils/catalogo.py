@@ -17,6 +17,8 @@ PERMISOS = {
     "caja.editar_base": ("caja", "accion", True, "Editar base del turno"),
     "caja.diferencia_arqueo": ("caja", "accion", True, "Cerrar turno con diferencia sobre el umbral"),
     "caja.turnos": ("caja", "modulo", False, "Turnos y arqueos de todas las cajas"),
+    "clientes.ver": ("clientes", "modulo", False, "Ver clientes"),
+    "clientes.editar": ("clientes", "accion", False, "Crear y editar clientes"),
     "catalogo.ver": ("catalogo", "modulo", False, "Ver productos"),
     "catalogo.editar": ("catalogo", "accion", False, "Crear y editar productos, presentaciones, códigos"),
     "catalogo.precios": ("catalogo", "accion", False, "Cambiar precios"),
@@ -67,7 +69,7 @@ PLANTILLAS = {
     "regente": {"nombre": "Regente", "permisos": _todos(
         [p for p in PERMISOS if not p.startswith("config.") and p not in SOLO_ADMINISTRADOR])},
     "cajero": {"nombre": "Cajero", "permisos": {
-        "caja.vender": D, **_todos(CAJA_SUPERVISABLE, S),
+        "caja.vender": D, **_todos(CAJA_SUPERVISABLE, S), "clientes.ver": D, "clientes.editar": D,
         "catalogo.ver": D, "inventario.ver": D, "ver.otras_sedes": D,
     }},
     "bodega": {"nombre": "Bodega", "permisos": {

@@ -35,6 +35,7 @@ from Router.MetodoPago import metodo_pago_router
 from Router.Facturacion import facturacion_router
 from Router.Comprobante import comprobante_router
 from Router.Caja import caja_router
+from Router.Cliente import cliente_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -93,6 +94,7 @@ app.include_router(metodo_pago_router)
 app.include_router(facturacion_router)
 app.include_router(comprobante_router)
 app.include_router(caja_router)
+app.include_router(cliente_router)
 
 
 class Archivos(StaticFiles):

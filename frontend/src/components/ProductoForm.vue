@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { postData } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
@@ -11,6 +11,7 @@ import AppModal from '@/components/AppModal.vue'
 const props = defineProps({
   ficha: { type: Object, default: null }, // producto a editar; null = nuevo
   opciones: { type: Object, required: true },
+  codigoInicial: { type: String, default: '' }, // código leído en la caja que no estaba en el catálogo
 })
 const emit = defineEmits(['cerrar', 'guardado', 'abrir'])
 const auth = useAuthStore()
@@ -72,6 +73,13 @@ async function buscarCodigo() {
   form.value = f
   paso.value = 'formulario'
 }
+
+onMounted(() => {
+  if (!props.ficha && props.codigoInicial) {
+    codigo.value = props.codigoInicial
+    buscarCodigo()
+  }
+})
 
 function agregarPresentacion() {
   const mayor = Math.max(...form.value.presentaciones.map((p) => Number(p.factor) || 1))

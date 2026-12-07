@@ -24,7 +24,7 @@ class VentaModel(DeEmpresa, BASE):
     terminal_id = Column(Uuid)
     usuario_id = Column(Uuid, ForeignKey("usuario.id"), nullable=False)
     vendedor_id = Column(Uuid, ForeignKey("usuario.id"))
-    cliente_id = Column(Uuid)  # la FK a cliente llega con el módulo de clientes (bloque 3)
+    cliente_id = Column(Uuid, ForeignKey("cliente.id"))
     lista_precios_id = Column(Uuid, ForeignKey("lista_precios.id"))
     estado = Column(Text, nullable=False)
     nombre_espera = Column(Text)
