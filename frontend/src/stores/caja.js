@@ -35,6 +35,9 @@ export const useCajaStore = defineStore('caja', () => {
   const consulta = ref(false) // F3: el próximo producto solo se consulta
   const parcial = ref(null) // existencia parcial: { producto, presentacion, cantidad, disponible }
   const noEncontrado = ref(null) // código leído que no está en el catálogo de la sede
+  // Fórmulas de la venta (F2-01 §4). Dato sensible: solo en memoria, nunca en el borrador que se respalda en el servidor
+  // { id, paciente, medico, numero, fecha, entidad, foto, lineas: { [key]: { formulada, recetario } } }
+  const formulas = ref([])
 
   // ---------- Carga ----------
 
@@ -133,8 +136,17 @@ export const useCajaStore = defineStore('caja', () => {
 
   const turnoListo = computed(() => Boolean(contexto.value?.turno?.en_esta_caja))
   const puedeVender = computed(() => Boolean(contexto.value?.terminal.autorizada && contexto.value?.caja && turnoListo.value))
-  const conFormula = computed(() => detalle.value.filter((l) => l.producto.tipo_venta === 'formula').length)
-  const conControlado = computed(() => detalle.value.filter((l) => l.producto.tipo_venta === 'controlado').length)
+  function formulaDe(key) {
+    return formulas.value.find((f) => f.lineas[key]) || null
+  }
+  // Líneas con fórmula o controladas que aún no tienen sus datos (F2-01 §2.4 y §4.1)
+  const sinFormula = computed(() => detalle.value.filter((l) => ['formula', 'controlado'].includes(l.producto.tipo_venta) && !formulaDe(l.key)))
+  const conFormula = computed(() => sinFormula.value.filter((l) => l.producto.tipo_venta === 'formula').length)
+  const conControlado = computed(() => sinFormula.value.filter((l) => l.producto.tipo_venta === 'controlado').length)
+  const formulaPendiente = computed(() => {
+    const rxObligatoria = contexto.value?.parametros.formula?.rx_obligatoria !== false
+    return sinFormula.value.filter((l) => l.producto.tipo_venta === 'controlado' || rxObligatoria)
+  })
 
   // ---------- Agregar ----------
 
@@ -281,7 +293,19 @@ export const useCajaStore = defineStore('caja', () => {
     return { ok: true }
   }
 
+  function guardarFormula(formula) {
+    const resto = formulas.value.filter((f) => f.id !== formula.id)
+    // Una línea va en una sola fórmula
+    for (const f of resto) for (const key of Object.keys(formula.lineas)) delete f.lineas[key]
+    formulas.value = [...resto.filter((f) => Object.keys(f.lineas).length), formula]
+  }
+
   function quitar(i) {
+    const key = lineas.value[i]?.key
+    if (key) {
+      for (const f of formulas.value) delete f.lineas[key]
+      formulas.value = formulas.value.filter((f) => Object.keys(f.lineas).length)
+    }
     lineas.value.splice(i, 1)
     seleccion.value = Math.min(seleccion.value, lineas.value.length - 1)
     return { ok: true }
@@ -297,6 +321,7 @@ export const useCajaStore = defineStore('caja', () => {
     parcial.value = null
     noEncontrado.value = null
     cliente.value = null
+    formulas.value = []
     vendedorId.value = contexto.value?.usuario.id || null
     listaId.value = contexto.value?.listas.find((l) => l.defecto)?.id || null
   }
@@ -325,18 +350,21 @@ export const useCajaStore = defineStore('caja', () => {
 
   let temporizador = null
   let ultimoRespaldo = ''
+  let cobrando = false // mientras se finaliza no se respalda: la venta deja de estar abierta en el servidor
+  let respaldoEnCurso = null
   function programarRespaldo() {
     clearTimeout(temporizador)
     temporizador = setTimeout(respaldar, 1500)
   }
 
   async function respaldar() {
-    if (!contexto.value?.terminal.autorizada || !contexto.value?.caja) return
+    if (!contexto.value?.terminal.autorizada || !contexto.value?.caja || cobrando) return
     const cuerpo = { venta_id: ventaId.value, estado: 'borrador', carrito: carrito(), cliente_id: cliente.value?.id || null }
     const firma = JSON.stringify(cuerpo)
     if (firma === ultimoRespaldo || (!lineas.value.length && !ultimoRespaldo)) return
     try {
-      await post('/venta/guardar_abierta', cuerpo)
+      respaldoEnCurso = post('/venta/guardar_abierta', cuerpo)
+      await respaldoEnCurso
       ultimoRespaldo = firma
     } catch {
       // Sin conexión: el borrador sigue en pantalla; se intenta de nuevo con el próximo cambio
@@ -380,6 +408,16 @@ export const useCajaStore = defineStore('caja', () => {
   let claveCobro = null
   let cuerpoCobro = ''
 
+  function formulasParaCobrar() {
+    const numeros = new Map(lineas.value.map((l, i) => [l.key, i + 1]))
+    return formulas.value.map((f) => ({
+      paciente: f.paciente, ...(f.medico.id ? { medico_id: f.medico.id } : { medico: f.medico }), numero: f.numero || null, fecha: f.fecha,
+      entidad: f.entidad || null, foto: f.foto?.token || null,
+      lineas: Object.entries(f.lineas).filter(([key]) => numeros.has(key))
+        .map(([key, d]) => ({ linea: numeros.get(key), formulada: d.formulada, ...(d.recetario ? { recetario: d.recetario } : {}) })),
+    })).filter((f) => f.lineas.length)
+  }
+
   async function finalizar({ pagos, canal, destino }) {
     const cuerpo = {
       venta_id: ventaId.value,
@@ -387,6 +425,7 @@ export const useCajaStore = defineStore('caja', () => {
         presentacion_id: l.presentacion_id, cantidad: l.cantidad, ...(l.lote_id ? { lote_id: l.lote_id } : {}), ...(l.descuento ? { descuento: l.descuento } : {}),
       })),
       lista_precios_id: listaId.value, total_esperado: totales.value.total, pagos, pide_factura: pideFactura.value, cliente_id: cliente.value?.id || null,
+      formulas: formulasParaCobrar(),
       vendedor_id: vendedorId.value, comprobante: { canal, ...(destino ? { destino } : {}) },
     }
     // Misma venta reintentada (doble clic, red caída) = misma llave: el servidor no la registra dos veces
@@ -395,6 +434,10 @@ export const useCajaStore = defineStore('caja', () => {
       claveCobro = crypto.randomUUID()
       cuerpoCobro = firma
     }
+    clearTimeout(temporizador)
+    cobrando = true
+    // Un respaldo que ya salió termina antes de finalizar (si no, llegaría después y la venta ya no estaría abierta)
+    await respaldoEnCurso?.catch(() => {})
     try {
       const { data } = await post('/venta/finalizar', cuerpo, { headers: { 'Idempotency-Key': claveCobro }, entidad: 'venta', entidadId: ventaId.value })
       clearTimeout(temporizador)
@@ -426,6 +469,8 @@ export const useCajaStore = defineStore('caja', () => {
         await recargarContexto().catch(() => {})
       }
       throw error
+    } finally {
+      cobrando = false
     }
   }
 
@@ -504,7 +549,7 @@ export const useCajaStore = defineStore('caja', () => {
   return {
     contexto, productos, porId, indice, cargando, catalogoEn, ventaId, lineas, seleccion, listaId, vendedorId, pideFactura, resaltada,
     agotado, ultimaVenta, detalle, totales, documento, turnoListo, puedeVender, conFormula, conControlado, cliente, cambiadas, consulta,
-    parcial, noEncontrado, faltanCliente,
+    parcial, noEncontrado, faltanCliente, formulas, sinFormula, formulaPendiente, formulaDe, guardarFormula,
     cargar, recargarContexto, recargarCatalogo, precioDe, agregar, escanear, agregarConPrefijo, buscar, cambiarCantidad,
     cambiarPresentacion, elegirLote, ponerDescuento, quitar, limpiar, asignarCliente, ventaPerdida, venderLoQueHay, respaldar, ponerEnEspera, enEspera, retomar, descartar, finalizar, comprobante,
     ultimo, abrirTurno, movimiento, auth, formatMoney,

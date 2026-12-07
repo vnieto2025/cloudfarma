@@ -9,6 +9,7 @@ from Utils.inventario import ServicioInventario
 from Utils import idempotencia
 from Utils.facturacion import elegir_tipo_documento, modo_de, topes, crear_documento, documento_previsto, NOMBRES, numero_visible
 from Utils.comprobante import datos_comprobante, tiquete_texto, enlace, qr_svg
+from Utils.formulas import validar as validar_formulas, parametros_de as formulas_parametros
 from Querys.caja import CajaQuerys
 from Models.venta_model import VentaModel
 from Models.venta_linea_model import VentaLineaModel
@@ -198,6 +199,47 @@ class Venta:
                                   {"codigo": "faltan_datos_cliente", "faltan": faltan})
         return cliente
 
+    def registrar_formulas(self, venta, formulas: list, filas: dict):
+        """ Fórmula con paciente cifrado, médico del directorio (o nuevo) y foto confirmada (RG-18). Solo la cantidad va a la auditoría """
+        from Models.medico_model import MedicoModel
+        from Models.formula_model import FormulaModel
+        from Models.formula_linea_model import FormulaLineaModel
+        from Utils.formulas import cifrar_json, huella, confirmar_temporal
+        empresa_id = self.ctx["empresa_id"]
+        for f, cubre in formulas:
+            if f.get("medico_id"):
+                medico = self.querys.get_own(MedicoModel, f["medico_id"], "médico")
+            else:
+                nuevo = f["medico"]
+                registro = clean_text(nuevo.get("registro_profesional"))
+                medico = self.querys.scoped(MedicoModel).filter(MedicoModel.registro_profesional == registro).first()
+                if not medico:
+                    if not clean_text(nuevo.get("nombre")):
+                        raise CustomException("Escriba el nombre del médico.")
+                    medico = MedicoModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": clean_text(nuevo["nombre"]),
+                                          "registro_profesional": registro, "especialidad": clean_text(nuevo.get("especialidad"))})
+                    self.db.add(medico)
+                    self.db.flush()
+            paciente = {k: clean_text((f.get("paciente") or {}).get(k)) for k in ("tipo_documento", "documento", "nombre", "telefono")}
+            paciente["tipo_documento"] = paciente["tipo_documento"] or "CC"
+            formula = FormulaModel({"id": nuevo_id(), "empresa_id": empresa_id, "venta_id": venta.id, "medico_id": medico.id,
+                                    "numero": clean_text(f.get("numero")), "fecha_expedicion": f["fecha"], "entidad": clean_text(f.get("entidad")),
+                                    "paciente_cifrado": cifrar_json(paciente), "paciente_huella": huella(paciente["tipo_documento"], paciente["documento"]),
+                                    "foto_archivo": confirmar_temporal(f["foto"], empresa_id) if f.get("foto") else None,
+                                    "usuario_id": self.ctx["usuario_id"]})
+            self.db.add(formula)
+            self.db.flush()
+            for linea, formulada, recetario in cubre:
+                controlado = linea["producto"].tipo_venta == "controlado"
+                self.db.add(FormulaLineaModel({
+                    "id": nuevo_id(), "empresa_id": empresa_id, "formula_id": formula.id, "venta_linea_id": filas[linea["numero"]].id,
+                    "producto_id": linea["producto"].id, "formulada_unidades": formulada, "dispensada_unidades": linea["unidades"],
+                    "parcial": formulada > linea["unidades"], "controlado": controlado,
+                    "controlado_cifrado": cifrar_json({"recetario": recetario}) if controlado else None}))
+            self.querys.audit("caja.formula.registrar", "venta", venta.id, despues={
+                "lineas": len(cubre), "controlados": sum(1 for l, _, _ in cubre if l["producto"].tipo_venta == "controlado"),
+                "con_foto": bool(f.get("foto"))}, sensible=True, commit=False)
+
     def finalizar(self, data: dict):
         caja = self.querys.caja_de_terminal()
         venta_id = como_uuid(data["venta_id"])
@@ -222,6 +264,8 @@ class Venta:
         tp = topes(self.db, self.ctx["empresa_id"])
         tipo = elegir_tipo_documento(modo, t["total"], tp["uvt"], tp["tope_pos_uvt"], data.get("pide_factura") is True).value
         cliente = self.cliente_para(data.get("cliente_id"), tipo, modo)
+        # Fórmula y controlados: se valida antes de mover nada (F2-01 §4.3); se guarda con la venta (§4.4)
+        formulas = validar_formulas(data.get("formulas") or [], cotizacion["lineas"], formulas_parametros(self.db, self.ctx["empresa_id"]))
         canal = data.get("comprobante", {}).get("canal") or (parametro(self.db, self.ctx["empresa_id"], "comprobante_defecto") or {}).get("canal", "impreso")
         if canal not in CANALES:
             raise CustomException("El canal del comprobante no es válido.")
@@ -242,6 +286,7 @@ class Venta:
         self.db.flush()
 
         inventario = ServicioInventario(self.db, self.ctx)
+        filas = {}
         for linea in cotizacion["lineas"]:
             producto, presentacion = linea["producto"], linea["presentacion"]
             asignaciones, elegido = [], None
@@ -264,11 +309,15 @@ class Venta:
                                     "impuesto_valor": linea["impuesto_valor"], "total": linea["total"], "lote_elegido": elegido})
             self.db.add(fila)
             self.db.flush()
+            filas[linea["numero"]] = fila
             if asignaciones:
                 for mov in inventario.registrar_salida(producto, asignaciones, "venta", "venta", venta.id):
                     self.db.add(VentaLineaLoteModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "venta_linea_id": fila.id,
                                                      "lote_id": mov.lote_id, "ubicacion_id": mov.ubicacion_id, "unidades": -mov.unidades,
                                                      "costo_unitario_milesimas": mov.costo_unitario_milesimas, "movimiento_id": mov.id}))
+
+        if formulas:
+            self.registrar_formulas(venta, formulas, filas)
 
         for metodo, valor, referencia in aplicados:
             self.db.add(PagoModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "venta_id": venta.id, "metodo_pago_id": metodo.id,

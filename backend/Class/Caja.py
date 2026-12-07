@@ -3,6 +3,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 from Utils.tools import Tools, CustomException, fecha_local, now, DEFAULT_TIMEZONE
 from Utils.parametros import parametro
+from Utils.formulas import parametros_de as parametros_formula
 from Utils.inventario import estado_lote
 from Utils.facturacion import modo_de, topes, LEYENDA_BASICO
 from Querys.caja import CajaQuerys
@@ -80,6 +81,7 @@ class Caja:
                 "semaforo": parametro(self.db, empresa_id, "semaforo_vencimiento", defecto={"rojo_dias": 30, "ambar_dias": 90}),
                 "comprobante_canal": (parametro(self.db, empresa_id, "comprobante_defecto") or {}).get("canal", "impreso"),
                 "ventas_espera_max": int((parametro(self.db, empresa_id, "ventas_espera_max") or {}).get("valor", 10)),
+                "formula": parametros_formula(self.db, empresa_id),
             },
             "denominaciones": parametro(self.db, empresa_id, "denominaciones", defecto=[]),
             "listas": [{"id": l.id, "nombre": l.nombre, "defecto": l.defecto} for l in self.querys.scoped(ListaPreciosModel).filter(

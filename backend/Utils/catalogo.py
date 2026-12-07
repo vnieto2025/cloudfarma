@@ -106,6 +106,10 @@ PARAMETROS_EMPRESA = {
     "arqueo_umbral_diferencia": {"valor": 5000},
     "ventas_espera_max": {"valor": 10},
     "comprobante_defecto": {"canal": "impreso"},
+    # Fórmula médica (F2-01 §4): antigüedad máxima [POR VERIFICAR con el regente], foto (nunca/controlados/siempre), Rx obligatoria
+    "formula_antiguedad_dias": {"valor": 30},
+    "formula_foto": {"valor": "controlados"},
+    "formula_rx_obligatoria": {"valor": True},
 }
 
 

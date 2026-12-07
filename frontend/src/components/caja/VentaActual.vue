@@ -6,7 +6,7 @@ import { mesAnio } from '@/utils/existencias'
 import { documentoVisible, NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Columna 3 de la caja (09-caja §9.5): cabecera, líneas con presentación y lote, pie con total, tope POS y cobrar
-const emit = defineEmits(['resultado', 'ver', 'cobrar', 'espera', 'abrir-turno', 'enfocar', 'cliente', 'descuento'])
+const emit = defineEmits(['resultado', 'ver', 'cobrar', 'espera', 'abrir-turno', 'enfocar', 'cliente', 'descuento', 'formula'])
 const caja = useCajaStore()
 const lista = ref(null)
 
@@ -34,8 +34,8 @@ const tope = computed(() => {
   }
 })
 
-// Controlado sin registro: el cobro no se habilita (F2-01 §2.4 y §11)
-const puedeCobrar = computed(() => caja.puedeVender && caja.detalle.length > 0 && !caja.conControlado && !caja.detalle.some((l) => l.error || l.faltan > 0))
+// Con fórmula o controlado pendiente, Cobrar (F8) abre primero la ventana de la fórmula (F2-01 §4.1); el cobro no se abre sin ella
+const puedeCobrar = computed(() => caja.puedeVender && caja.detalle.length > 0 && !caja.detalle.some((l) => l.error || l.faltan > 0))
 
 function seleccionar(i) {
   caja.seleccion = i
@@ -145,8 +145,10 @@ watch(() => caja.seleccion, async (i) => {
         <p v-if="l.error" class="nota error">{{ l.error }}</p>
         <p v-else-if="l.faltan > 0" class="nota error">No alcanza la existencia para esta cantidad.</p>
         <div class="notas">
-          <span v-if="l.producto.tipo_venta === 'formula'" class="badge xs azul">Rx · fórmula pendiente</span>
-          <span v-if="l.producto.tipo_venta === 'controlado'" class="badge xs morado">Controlado · registro pendiente</span>
+          <button v-if="l.producto.tipo_venta === 'formula'" type="button" class="badge xs etiqueta-rx" :class="caja.formulaDe(l.key) ? 'verde' : 'azul'"
+                  @click.stop="emit('formula', l.key)">{{ caja.formulaDe(l.key) ? 'Rx · fórmula registrada' : 'Rx · fórmula pendiente' }}</button>
+          <button v-if="l.producto.tipo_venta === 'controlado'" type="button" class="badge xs etiqueta-rx" :class="caja.formulaDe(l.key) ? 'verde' : 'morado'"
+                  @click.stop="emit('formula', l.key)">{{ caja.formulaDe(l.key) ? 'Controlado · registrado' : 'Controlado · registro pendiente' }}</button>
           <span v-if="l.producto.refrigerado" class="badge xs celeste">Cadena de frío</span>
         </div>
 
@@ -171,7 +173,7 @@ watch(() => caja.seleccion, async (i) => {
         </div>
         <small>{{ tope.texto }}</small>
       </div>
-      <p v-if="caja.conControlado" class="aviso-rx morado">{{ caja.conControlado }} producto{{ caja.conControlado !== 1 ? 's' : '' }} controlado{{ caja.conControlado !== 1 ? 's' : '' }}: se completa el registro antes de cobrar.</p>
+      <p v-if="caja.conControlado" class="aviso-rx morado">{{ caja.conControlado }} producto{{ caja.conControlado !== 1 ? 's' : '' }} controlado{{ caja.conControlado !== 1 ? 's' : '' }}: Cobrar abre primero el registro de la fórmula.</p>
       <p v-else-if="caja.conFormula" class="aviso-rx">{{ caja.conFormula }} producto{{ caja.conFormula !== 1 ? 's' : '' }} con fórmula: se piden los datos al cobrar.</p>
       <div class="botones">
         <button type="button" class="btn btn-secundario grande" :disabled="!caja.contexto?.caja" @click="emit('espera')">En espera (F6)</button>
@@ -388,6 +390,11 @@ watch(() => caja.seleccion, async (i) => {
 
 .notas:empty {
   display: none;
+}
+
+.etiqueta-rx {
+  border: 0;
+  cursor: pointer;
 }
 
 .badge.xs {

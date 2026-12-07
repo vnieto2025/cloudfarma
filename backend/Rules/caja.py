@@ -34,6 +34,31 @@ def val_finalizar(params):
         reglas += [uuid(f"método del pago {i}", p.get("metodo_pago_id") if isinstance(p, dict) else "x"),
                    dinero(f"valor del pago {i}", p.get("valor") if isinstance(p, dict) else None),
                    campo("string", f"referencia del pago {i}", p.get("referencia") if isinstance(p, dict) else None, False, limite={"min": 1, "max": 60})]
+    formulas = params.get("formulas")
+    if formulas is not None and not isinstance(formulas, list):
+        reglas.append(campo("list", "fórmulas", "x"))
+    for i, f in enumerate(formulas or [], start=1):
+        if not isinstance(f, dict):
+            reglas.append(campo("list", f"fórmula {i}", "x"))
+            continue
+        paciente = f.get("paciente") if isinstance(f.get("paciente"), dict) else {}
+        reglas += [campo("string", f"documento del paciente (fórmula {i})", paciente.get("documento"), False, limite={"min": 3, "max": 24}),
+                   campo("string", f"nombre del paciente (fórmula {i})", paciente.get("nombre"), False, limite={"min": 2, "max": 120}),
+                   campo("string", f"teléfono del paciente (fórmula {i})", paciente.get("telefono"), False, limite={"min": 7, "max": 20}),
+                   uuid(f"médico (fórmula {i})", f.get("medico_id"), False),
+                   campo("string", f"número de la fórmula {i}", f.get("numero"), False, limite={"min": 1, "max": 40}),
+                   campo("date", f"fecha de la fórmula {i}", f.get("fecha"), False),
+                   campo("string", f"entidad de la fórmula {i}", f.get("entidad"), False, limite={"min": 1, "max": 80}),
+                   campo("list", f"líneas de la fórmula {i}", f.get("lineas"))]
+        medico = f.get("medico")
+        if medico is not None:
+            medico = medico if isinstance(medico, dict) else {}
+            reglas += [campo("string", f"nombre del médico (fórmula {i})", medico.get("nombre"), False, limite={"min": 3, "max": 120}),
+                       campo("string", f"registro del médico (fórmula {i})", medico.get("registro_profesional"), limite={"min": 3, "max": 30})]
+        for j, c in enumerate(f.get("lineas") or [], start=1):
+            c = c if isinstance(c, dict) else {}
+            reglas += [campo("int", f"línea {j} de la fórmula {i}", c.get("linea")), campo("int", f"cantidad formulada (fórmula {i}, línea {j})", c.get("formulada")),
+                       campo("string", f"recetario (fórmula {i}, línea {j})", c.get("recetario"), False, limite={"min": 1, "max": 40})]
     comprobante = params.get("comprobante")
     if comprobante is not None and not isinstance(comprobante, dict):
         reglas.append(campo("list", "comprobante", "x"))

@@ -1,7 +1,7 @@
 """Recorrido de la caja (fase 2, bloque 2; F2-01 §12 pruebas 1, 2, 3, 6 y 8): la administradora empareja el equipo como
 Caja 1; el cajero abre turno, vende solo con el lector (ráfagas con el foco en cualquier lado, escaneo repetido agrupado),
 usa prefijos 5u y 2b que abren una caja, cobra con Nequi y billetes, revisa FEFO y el tiquete; pago mixto Nequi + tarjeta +
-efectivo; venta en espera y retomada; un controlado no deja cobrar; Ctrl+R reimprime; vistas de íconos."""
+efectivo; venta en espera y retomada; un controlado no deja cobrar (F8 abre la fórmula); Ctrl+R reimprime; vistas de íconos."""
 import re
 from playwright.sync_api import sync_playwright, expect
 from comun import APP, CLAVE, contexto, shot, abrir_navegador, ingresar, terminar, consulta
@@ -186,7 +186,12 @@ with sync_playwright() as p:
     # Prueba 6: un controlado sin registro no deja cobrar
     escanear(page, CODIGOS["Clonazepam 2 mg|Caja x30"])
     expect(lineas(page).nth(1)).to_contain_text("Controlado · registro pendiente")
-    expect(page.get_by_role("button", name=re.compile("^Cobrar"))).to_be_disabled()
+    # F8 abre la fórmula, no el cobro
+    page.keyboard.press("F8")
+    expect(page.get_by_role("dialog", name="Fórmula médica y controlados")).to_be_visible()
+    expect(page.get_by_role("dialog", name="Cobrar")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(buscador).to_be_focused()
     page.keyboard.press("Delete")
     expect(lineas(page)).to_have_count(1)
     expect(page.get_by_role("button", name=re.compile("^Cobrar"))).to_be_enabled()

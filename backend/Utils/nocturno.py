@@ -68,6 +68,12 @@ def ejecutar() -> dict:
                 resultado[str(empresa_id)] = {"error": str(error)}
     finally:
         db.close()
+    # Fotos de fórmulas de ventas que nunca se finalizaron (F2-01 §4.4)
+    from Utils.formulas import limpiar_temporales
+    try:
+        resultado["_fotos_formula_borradas"] = limpiar_temporales()
+    except OSError as error:
+        resultado["_fotos_formula_borradas"] = {"error": str(error)}
     return resultado
 
 

@@ -20,6 +20,7 @@ import EquivalentesDialog from '@/components/caja/EquivalentesDialog.vue'
 import ClienteDialog from '@/components/caja/ClienteDialog.vue'
 import DescuentoDialog from '@/components/caja/DescuentoDialog.vue'
 import CodigoNoEncontradoDialog from '@/components/caja/CodigoNoEncontradoDialog.vue'
+import FormulaDialog from '@/components/caja/FormulaDialog.vue'
 import { NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Pantalla de caja de escritorio (09-caja §9.1, bocetos 01 a 03 y 05). Todo se puede hacer sin mouse (§9.6).
@@ -40,6 +41,7 @@ const clienteAviso = ref('')
 const volverACobro = ref(false)
 const descuentoDe = ref(-1)
 const codigoPendiente = ref(null)
+const formula = ref(null) // { inicial, desdeCobro }
 const lectorVisto = ref(false)
 const enLinea = ref(navigator.onLine)
 
@@ -114,9 +116,13 @@ function onCobrar() {
     if (!ctx.value?.turno && !ctx.value?.caja?.ocupada_por && ctx.value?.caja) turno.value = 'abrir'
     return
   }
-  if (caja.conControlado) return resultado({ ok: false, mensaje: 'Complete el registro del medicamento controlado para cobrar.' })
   const problema = caja.detalle.find((l) => l.error || l.faltan > 0)
   if (problema) return resultado({ ok: false, mensaje: `Revise la línea de ${problema.producto.nombre}: ${problema.error || 'no alcanza la existencia'}.` })
+  // Fórmula y controlados: F8 abre primero la ventana de la fórmula (F2-01 §4.1)
+  if (caja.formulaPendiente.length) {
+    formula.value = { inicial: null, desdeCobro: true }
+    return
+  }
   // Factura electrónica: antes del cobro se piden los datos del adquirente (F2-00 §3.2, F2-01 §11)
   if (caja.faltanCliente.length) {
     pitidoError()
@@ -152,6 +158,14 @@ function cerrarCliente() {
   clienteAbierto.value = false
   volverACobro.value = false
   enfocar()
+}
+
+function onFormulaGuardada() {
+  const seguir = formula.value?.desdeCobro
+  formula.value = null
+  toast.success('Fórmula registrada. Se guarda con la venta al cobrar.')
+  if (seguir) setTimeout(onCobrar, 0)
+  else enfocar()
 }
 
 function onCodigoAgregado(codigo) {
@@ -334,7 +348,7 @@ onBeforeUnmount(() => {
       <DetalleProducto :producto="vistaProducto" :puede-elegir-lote="caja.seleccion >= 0 && caja.detalle[caja.seleccion]?.producto.id === vistaProducto?.id"
                        @elegir-lote="loteDe = caja.seleccion" @equivalentes="equivalentesDe = vistaProducto" />
       <VentaActual @resultado="resultado" @ver="ver" @cobrar="onCobrar" @espera="onEspera" @abrir-turno="turno = 'abrir'" @enfocar="enfocar"
-                   @cliente="abrirCliente()" @descuento="descuentoDe = $event" />
+                   @cliente="abrirCliente()" @descuento="descuentoDe = $event" @formula="formula = { inicial: $event, desdeCobro: false }" />
     </main>
 
     <footer class="atajos" aria-label="Atajos de teclado">
@@ -353,6 +367,8 @@ onBeforeUnmount(() => {
 
     <CobroDialog :open="cobro" @close="cerrarVentana(() => (cobro = false))" @finalizado="onFinalizado" @cliente="desdeCobroACliente" />
     <ClienteDialog :open="clienteAbierto" :aviso="clienteAviso" @cerrar="cerrarCliente" @asignado="onClienteAsignado" />
+    <FormulaDialog :open="Boolean(formula)" :inicial="formula?.inicial" :desde-cobro="Boolean(formula?.desdeCobro)"
+                   @cerrar="cerrarVentana(() => (formula = null))" @guardada="onFormulaGuardada" />
     <DescuentoDialog :indice="descuentoDe" @cerrar="cerrarVentana(() => (descuentoDe = -1))" />
     <CodigoNoEncontradoDialog :codigo="codigoPendiente" @cerrar="cerrarVentana(() => (codigoPendiente = null))" @agregado="onCodigoAgregado" />
     <TurnoDialogs :modo="turno" @cerrar="cerrarVentana(() => (turno = null))" @hecho="cerrarVentana(() => (turno = null))" />

@@ -19,6 +19,9 @@ NOMBRES_PARAMETRO = {
     "arqueo_umbral_diferencia": "Diferencia de arqueo sin supervisor hasta",
     "ventas_espera_max": "Ventas en espera por caja",
     "comprobante_defecto": "Comprobante por defecto",
+    "formula_antiguedad_dias": "Antigüedad máxima de la fórmula (días)",
+    "formula_foto": "Foto de la fórmula obligatoria",
+    "formula_rx_obligatoria": "Fórmula obligatoria para productos Rx",
 }
 
 CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
@@ -69,6 +72,16 @@ def validar_parametro(clave: str, valor):
         if (valor or {}).get("canal") not in CANALES_COMPROBANTE:
             raise CustomException("El canal del comprobante no es válido.")
         return {"canal": valor["canal"]}
+    if clave == "formula_antiguedad_dias":
+        return {"valor": entero((valor or {}).get("valor"), 0, 365, "La antigüedad de la fórmula")}
+    if clave == "formula_foto":
+        if (valor or {}).get("valor") not in ("nunca", "controlados", "siempre"):
+            raise CustomException("La foto de la fórmula debe ser «nunca», «controlados» o «siempre».")
+        return {"valor": valor["valor"]}
+    if clave == "formula_rx_obligatoria":
+        if not isinstance((valor or {}).get("valor"), bool):
+            raise CustomException("Indica si la fórmula es obligatoria para los productos Rx.")
+        return {"valor": valor["valor"]}
     raise CustomException("Ese parámetro no existe.")
 
 
@@ -90,7 +103,7 @@ class Empresa:
                                                           ParametroModel.vigente_desde > fecha_local()).order_by(
                 ParametroModel.vigente_desde).first()
             parametros.append({
-                "clave": clave, "nombre": NOMBRES_PARAMETRO[clave], "valor": fila.valor if fila else None,
+                "clave": clave, "nombre": NOMBRES_PARAMETRO[clave], "valor": fila.valor if fila else PARAMETROS_EMPRESA[clave],
                 "vigente_desde": fila.vigente_desde if fila else None,
                 "programado": {"valor": futura.valor, "vigente_desde": futura.vigente_desde} if futura else None,
             })

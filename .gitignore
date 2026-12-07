@@ -14,3 +14,6 @@ backend/media/
 correos_dev.jsonl
 backend/media/
 e2e/env/
+
+# Fotos de fórmulas médicas (dato sensible, cifradas; nunca se sirven en /media)
+backend/privado/

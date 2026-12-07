@@ -18,10 +18,12 @@ const editar = ref(null)
 
 const PLANTILLAS = { administrador: 'Administrador', regente: 'Regente', cajero: 'Cajero', bodega: 'Bodega', contador: 'Contador' }
 const CANALES = { impreso: 'Impreso', qr: 'QR en pantalla', whatsapp: 'WhatsApp', correo: 'Correo', ninguno: 'Ninguno' }
-const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max']
+const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias']
+const FOTO_FORMULA = { nunca: 'Nunca', controlados: 'Solo en controlados', siempre: 'Siempre' }
 const ETIQUETAS_NUMERO = {
   alerta_vencimiento_dias: 'Días antes del vencimiento', descuento_manual_umbral_pct: 'Porcentaje',
   arqueo_umbral_diferencia: 'Pesos de diferencia (sobrante o faltante)', ventas_espera_max: 'Máximo por caja',
+  formula_antiguedad_dias: 'Días desde la expedición (0 = sin límite)',
 }
 
 async function load() {
@@ -46,6 +48,9 @@ function texto(p) {
     case 'arqueo_umbral_diferencia': return formatMoney(v.valor)
     case 'ventas_espera_max': return `${v.valor} por caja`
     case 'comprobante_defecto': return CANALES[v.canal] || v.canal
+    case 'formula_antiguedad_dias': return v.valor ? `${v.valor} días` : 'Sin límite'
+    case 'formula_foto': return FOTO_FORMULA[v.valor] || v.valor
+    case 'formula_rx_obligatoria': return v.valor ? 'Sí' : 'No (solo los controlados)'
     default: return JSON.stringify(v)
   }
 }
@@ -172,6 +177,15 @@ onMounted(load)
             <label for="p-denom">Denominaciones (separadas por coma)</label>
             <input id="p-denom" v-model="editar.valor" class="input" required>
           </div>
+          <div v-else-if="editar.clave === 'formula_foto'" class="field">
+            <label for="p-foto">Cuándo se exige la foto de la fórmula</label>
+            <select id="p-foto" v-model="editar.valor.valor" class="input">
+              <option v-for="(nombre, valor) in FOTO_FORMULA" :key="valor" :value="valor">{{ nombre }}</option>
+            </select>
+          </div>
+          <label v-else-if="editar.clave === 'formula_rx_obligatoria'" class="check">
+            <input v-model="editar.valor.valor" type="checkbox"> Pedir la fórmula para vender productos Rx (los controlados siempre la piden)
+          </label>
           <label v-else-if="editar.clave === 'ubicaciones_activas'" class="check">
             <input v-model="editar.valor.valor" type="checkbox"> Usar ubicaciones (estantes, vitrinas, neveras)
           </label>
