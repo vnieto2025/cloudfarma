@@ -61,6 +61,7 @@ export function htmlTiquete(d) {
       <div class="fila"><span>Cambio</span><span>${formatMoney(d.cambio)}</span></div>` : ''}
     <div class="sep"></div>
     ${(d.leyendas || []).map((x) => `<div class="c b">${esc(x)}</div>`).join('')}
+    ${doc.cufe ? `<div class="enlace">CUFE/CUDE: ${esc(doc.cufe)}</div>` : ''}
     ${d.qr ? `<div class="qr">${d.qr}</div>` : ''}
     ${d.enlace ? `<div class="c">Comprobante digital:</div><div class="c enlace">${esc(d.enlace)}</div>` : ''}
   </body></html>`

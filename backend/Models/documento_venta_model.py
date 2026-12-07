@@ -17,6 +17,8 @@ class DocumentoVentaModel(Constructor, BASE):
         CheckConstraint("estado <> 'emitido' OR tipo IN ('comprobante_interno','devolucion_interna')", name="ck_documento_emitido"),
         Index("documento_pendientes", "empresa_id", "estado", postgresql_where=text("estado NOT IN ('emitido','validado')")),
         Index("documento_venta_venta", "venta_id"),
+        Index("documento_por_enviar", "empresa_id", "proximo_intento_en",
+              postgresql_where=text("estado IN ('pendiente','error_temporal','contingencia')")),
     )
 
     id = Column(Uuid, primary_key=True, default=nuevo_id)
@@ -37,5 +39,7 @@ class DocumentoVentaModel(Constructor, BASE):
     referencia_proveedor = Column(Text)
     ultimo_mensaje = Column(Text)
     intentos = Column(Integer, nullable=False, default=0, server_default="0")
+    # Cuándo se vuelve a intentar el envío (espera creciente, F2-00 §6.2)
+    proximo_intento_en = Column(DateTime(timezone=True))
     creado_en = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
     actualizado_en = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))

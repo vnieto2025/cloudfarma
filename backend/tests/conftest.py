@@ -14,6 +14,9 @@ os.environ["DB_NAME"] = os.environ.get("DB_NAME_TEST", "cloudfarma_test")
 os.environ["APP_ENV"] = "development"
 # Las pruebas ingresan muchas veces desde la misma IP: el límite por IP se prueba aparte
 os.environ["LIMITE_PUBLICO"] = "100000"
+# La facturación se procesa a mano en las pruebas (sin hilos que compitan)
+os.environ["FACTURACION_INMEDIATA"] = "0"
+os.environ["FACTURACION_TRABAJADOR"] = "0"
 
 import psycopg  # noqa: E402
 import pytest  # noqa: E402

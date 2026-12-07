@@ -74,7 +74,9 @@ class Caja:
             "turno": estado_turno,
             "metodos": [{"id": m.id, "nombre": m.nombre, "tipo": m.tipo, "requiere_referencia": m.requiere_referencia}
                         for m in self.querys.metodos()],
-            "facturacion": {"modo": modo, **tp, "leyenda": LEYENDA_BASICO if modo == "basico" else None},
+            "facturacion": {"modo": modo, **tp, "leyenda": LEYENDA_BASICO if modo == "basico" else None,
+                            # Barra superior: documentos sin transmitir y tiempo restante (solo en los modos con DIAN, F2-00 §6.2)
+                            "contingencia": self.contingencia() if modo != "basico" else None},
             "parametros": {
                 "precio_cantidades_mixtas": mezcla.get("modo", "optimizar"),
                 "descuento_manual_umbral_pct": int((parametro(self.db, empresa_id, "descuento_manual_umbral_pct") or {}).get("valor", 0)),
@@ -185,6 +187,10 @@ class Caja:
     def numero(valor):
         texto = f"{valor:f}".rstrip("0").rstrip(".") if valor is not None else ""
         return texto.replace(".", ",")
+
+    def contingencia(self):
+        from Class.Facturacion import Facturacion
+        return Facturacion(self.db, self.ctx).calcular_alertas()["contingencia"]
 
     # ---------- Venta perdida (F2-01 §2.4) ----------
 

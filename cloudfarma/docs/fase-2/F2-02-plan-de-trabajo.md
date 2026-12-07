@@ -40,6 +40,8 @@ Ventana Devolución (boceto 08): buscar por QR o número, apto al mismo lote o m
 
 ## Bloque 5 · Facturación electrónica
 
+**Estado: listo (2026-12-07).** Decisiones en ADR-031; pruebas en `backend/tests/test_facturacion.py` (F2-00 §14 pruebas 4 a 9 y 11 a 14) y el recorrido `e2e/facturacion.py`.
+
 Conector **simulado** (validado, rechazado, demora, caída), cola con reintentos y contingencia de 48 h, alertas en la barra y el tablero, **Configuración → Facturación** (modos, proveedor, numeraciones con alertas de uso y vencimiento, bandeja de documentos con problema), cambio de modo con 2FA, declaración de régimen y alerta de tope de no obligados. Pruebas de F2-00 §14.
 
 ## Bloque 6 · Tablet, sin internet y cierre de fase

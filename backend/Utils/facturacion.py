@@ -111,6 +111,12 @@ def crear_documento(db, empresa_id, sede_id, venta_id, tipo: str, modo: str, caj
             raise CustomException("La sede no tiene consecutivo de comprobantes activo. Revisa Configuración → Facturación.", 409)
         documento.numeracion_id, documento.prefijo, documento.numero = numero["numeracion_id"], numero["prefijo"], numero["numero"]
         documento.estado = "emitido"
+    elif tipo not in ("nota_ajuste_pos", "nota_credito"):
+        # Rango DIAN de la caja o la sede. Si está agotado o vencido la venta sigue: el documento queda pendiente
+        # sin número y el envío lo numera cuando haya un rango nuevo (F2-00 §8)
+        numero = siguiente_numero(db, empresa_id, sede_id, tipo, caja_id)
+        if numero:
+            documento.numeracion_id, documento.prefijo, documento.numero = numero["numeracion_id"], numero["prefijo"], numero["numero"]
     db.add(documento)
     db.flush()
     return documento

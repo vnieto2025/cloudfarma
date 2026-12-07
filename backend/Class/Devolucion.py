@@ -294,7 +294,11 @@ class Devolucion:
                      "abrir_cajon": efectivo > 0,
                      "documento": {"tipo": tipo_doc, "nombre": NOMBRES[tipo_doc], "numero": numero_visible(documento), "estado": documento.estado}}
         resultado = idempotencia.guardar(self.db, self.ctx, 201, "Anulación registrada." if tipo == "anulacion" else "Devolución registrada.", respuesta)
+        documento_id, documento_estado = documento.id, documento.estado
         self.db.commit()
+        if documento_estado == "pendiente":
+            from Utils.emision import enviar_en_segundo_plano
+            enviar_en_segundo_plano(self.ctx["empresa_id"], documento_id)
         return resultado
 
     def devolver_linea(self, inventario, devolucion, linea, unidades: int, apto: bool, valor: int, motivo: str):

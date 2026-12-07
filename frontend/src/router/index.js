@@ -12,6 +12,7 @@ const router = createRouter({
     { path: '/registro', name: 'registro', component: () => import('@/views/RegistroView.vue'), meta: { publica: true } },
     // La caja ocupa toda la pantalla (09-caja §9.1): sin menú lateral
     { path: '/caja', name: 'caja', component: () => import('@/views/CajaView.vue'), meta: { permisos: ['caja.vender'] } },
+    { path: '/c/:token', name: 'comprobante', component: () => import('@/views/ComprobanteView.vue'), meta: { publica: true, abierta: true } },
     { path: '/registro/verificar', name: 'registro-verificar', component: () => import('@/views/RegistroView.vue'), meta: { publica: true, abierta: true } },
     {
       path: '/',
@@ -23,13 +24,14 @@ const router = createRouter({
         {
           path: 'configuracion',
           component: () => import('@/views/ConfiguracionView.vue'),
-          meta: { permisos: ['config.empresa', 'config.usuarios', 'config.terminales', 'catalogo.precios'] },
+          meta: { permisos: ['config.empresa', 'config.usuarios', 'config.terminales', 'catalogo.precios', 'facturacion.ver'] },
           children: [
             { path: '', name: 'configuracion', redirect: () => primeraPestana(useAuthStore()) },
             { path: 'empresa', name: 'config-empresa', component: () => import('@/views/config/ConfigEmpresa.vue'), meta: { permisos: ['config.empresa'] } },
             { path: 'sedes', name: 'config-sedes', component: () => import('@/views/config/ConfigSedes.vue'), meta: { permisos: ['config.empresa'] } },
             { path: 'terminales', name: 'config-terminales', component: () => import('@/views/config/ConfigTerminales.vue'), meta: { permisos: ['config.terminales'] } },
             { path: 'impuestos', name: 'config-impuestos', component: () => import('@/views/config/ConfigImpuestos.vue'), meta: { permisos: ['config.empresa', 'catalogo.precios'] } },
+            { path: 'facturacion', name: 'config-facturacion', component: () => import('@/views/config/ConfigFacturacion.vue'), meta: { permisos: ['facturacion.ver'] } },
             { path: 'usuarios', name: 'config-usuarios', component: () => import('@/views/config/ConfigUsuarios.vue'), meta: { permisos: ['config.usuarios'] } },
           ],
         },
@@ -50,6 +52,7 @@ function primeraPestana(auth) {
   if (auth.can('config.usuarios')) return { name: 'config-usuarios' }
   if (auth.can('config.empresa')) return { name: 'config-empresa' }
   if (auth.can('config.terminales')) return { name: 'config-terminales' }
+  if (auth.can('facturacion.ver') && !auth.can('catalogo.precios')) return { name: 'config-facturacion' }
   return { name: 'config-impuestos' }
 }
 

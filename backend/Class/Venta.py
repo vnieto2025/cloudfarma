@@ -338,7 +338,12 @@ class Venta:
             "documento": {"tipo": tipo, "nombre": NOMBRES[tipo], "numero": numero_visible(documento), "estado": documento.estado, "modo": modo},
         }
         resultado = idempotencia.guardar(self.db, self.ctx, 201, "Venta registrada.", respuesta)
+        documento_id, documento_estado = documento.id, documento.estado
         self.db.commit()
+        if documento_estado == "pendiente":
+            # Facturación después de la venta y fuera de la petición (RG-19, F2-00 §6.2)
+            from Utils.emision import enviar_en_segundo_plano
+            enviar_en_segundo_plano(self.ctx["empresa_id"], documento_id)
         if canal == "correo" and campos["comprobante_destino"] and "@" in campos["comprobante_destino"]:
             self.enviar_correo(campos["comprobante_destino"], enlace(venta.token_publico))
         return resultado

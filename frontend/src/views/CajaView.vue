@@ -53,6 +53,8 @@ const lectorVisto = ref(false)
 const enLinea = ref(navigator.onLine)
 
 const ctx = computed(() => caja.contexto)
+// Documentos sin transmitir a la DIAN y tiempo restante del más antiguo (F2-00 §6.2, solo en modos con DIAN)
+const contingencia = computed(() => ctx.value?.facturacion?.contingencia)
 const contextoTexto = computed(() => {
   if (!ctx.value) return ''
   const partes = [ctx.value.caja?.nombre || ctx.value.terminal.nombre || 'Sin caja', ctx.value.sede?.nombre]
@@ -342,7 +344,10 @@ onMounted(async () => {
     vistaProducto.value = caja.detalle.at(-1)?.producto || null
   }
   // Sincronización en segundo plano del catálogo (precios y existencias de la sede)
-  refresco = setInterval(() => caja.recargarCatalogo().catch(() => {}), 180000)
+  refresco = setInterval(() => {
+    caja.recargarCatalogo().catch(() => {})
+    caja.recargarContexto().catch(() => {})
+  }, 180000)
   enfocar()
 })
 
@@ -367,6 +372,10 @@ onBeforeUnmount(() => {
         {{ lectorVisto ? 'Lector listo' : 'Lector: esperando escaneo' }}
       </span>
       <span class="pildora conexion" :class="{ caida: !enLinea }"><i aria-hidden="true" />{{ enLinea ? 'En línea' : 'Sin conexión' }}</span>
+      <span v-if="contingencia?.documentos" class="pildora" :class="contingencia.alarma ? 'alerta' : 'aviso'" data-prueba="contingencia"
+            :title="'Documentos que aún no llegan a la DIAN. Se reenvían solos.'">
+        Contingencia · {{ contingencia.documentos }} doc.<template v-if="contingencia.horas_restantes != null"> · {{ Math.max(0, Math.floor(contingencia.horas_restantes)) }} h</template>
+      </span>
       <span class="espacio" />
       <button type="button" class="boton-barra" :disabled="!ctx?.caja" @click="espera = 'lista'">{{ ctx?.en_espera || 0 }} en espera (F6)</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="turno = 'movimiento'">Ingreso / retiro</button>
@@ -462,6 +471,12 @@ onBeforeUnmount(() => {
 .pildora.menta {
   background: var(--menta);
   color: var(--marca-oscuro);
+  font-weight: 600;
+}
+
+.pildora.aviso {
+  background: var(--ambar-fondo);
+  color: var(--ambar);
   font-weight: 600;
 }
 

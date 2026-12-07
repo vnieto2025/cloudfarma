@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
+import AlertasFacturacion from '@/components/AlertasFacturacion.vue'
 import { fechaLarga, saludo } from '@/utils/format'
 
 // Tablero. Los indicadores de ventas, vencimientos y caja (docs/10-tablero.md) llegan con sus módulos;
@@ -25,6 +26,8 @@ const pasos = computed(() => PASOS.map((paso) => ({ ...paso, disponible: router.
   <div>
     <PageHeader :contexto="fechaLarga()" :titulo="`${saludo()}, así va tu droguería`"
                 :subtitulo="auth.usuario?.empresa?.nombre" />
+
+    <AlertasFacturacion v-if="auth.can('facturacion.ver')" class="alertas" />
 
     <div class="rejilla">
       <section class="tarjeta" aria-labelledby="t-pasos">
@@ -61,6 +64,10 @@ const pasos = computed(() => PASOS.map((paso) => ({ ...paso, disponible: router.
 </template>
 
 <style scoped>
+.alertas {
+  margin-bottom: 16px;
+}
+
 .rejilla {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);

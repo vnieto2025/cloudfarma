@@ -78,10 +78,16 @@ def ingresar(page, correo, clave=CLAVE):
 
 
 def segundo_paso(page, correo):
+    # La primera vez (sin secreto guardado) la pantalla es la de configurar: se espera a que cargue el QR
+    if not SECRETOS.get(correo):
+        expect(page.get_by_text("No puedo escanear")).to_be_visible()
     if page.get_by_text("No puedo escanear").is_visible():
         page.get_by_text("No puedo escanear").click()
         SECRETOS[correo] = page.locator(".manual code").inner_text()
     elif SECRETOS.get(correo) and getattr(segundo_paso, "ultimo", {}).get(correo) == int(time.time() // 30):
+        esperar_paso_nuevo()
+    # Un código generado en los últimos segundos de su medio minuto puede vencer antes de llegar: se espera al siguiente
+    if time.time() % 30 > 26:
         esperar_paso_nuevo()
     page.get_by_label("Código de 6 dígitos").fill(totp(SECRETOS[correo]))
     segundo_paso.ultimo = {**getattr(segundo_paso, "ultimo", {}), correo: int(time.time() // 30)}

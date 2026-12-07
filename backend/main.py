@@ -48,9 +48,14 @@ if EN_PRODUCCION and len(os.getenv("MY_SECRET_KEY") or "") < 32:
 async def lifespan(app: FastAPI):
     # Proceso nocturno del inventario: consistencia y lotes vencidos (F1-05 5.8)
     from Utils.nocturno import programar
-    tarea = asyncio.create_task(programar())
+    tareas = [asyncio.create_task(programar())]
+    # Cola de facturación electrónica: reintentos y contingencia (F2-00 §6.2)
+    if os.getenv("FACTURACION_TRABAJADOR", "1") != "0":
+        from Utils.emision import trabajador
+        tareas.append(asyncio.create_task(trabajador()))
     yield
-    tarea.cancel()
+    for tarea in tareas:
+        tarea.cancel()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None if EN_PRODUCCION else "/docs", redoc_url=None,

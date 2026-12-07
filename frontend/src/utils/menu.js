@@ -39,7 +39,7 @@ export const MENU = [
     grupo: 'MÁS',
     items: [
       { nombre: 'Reportes', ruta: 'reportes', permisos: ['reportes.ver'] },
-      { nombre: 'Configuración', ruta: 'configuracion', permisos: ['config.empresa', 'config.usuarios', 'config.terminales', 'catalogo.precios'] },
+      { nombre: 'Configuración', ruta: 'configuracion', permisos: ['config.empresa', 'config.usuarios', 'config.terminales', 'catalogo.precios', 'facturacion.ver'] },
     ],
   },
 ]
