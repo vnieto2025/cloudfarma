@@ -81,6 +81,13 @@ def val_turno_cerrar(params):
     return reglas
 
 
+def val_filtro_turnos(p):
+    return [uuid("sede", p.get("sede_id"), False), uuid("caja", p.get("caja_id"), False),
+            campo("opcion", "estado", p.get("estado"), False, opciones=["abierto", "cerrado"]),
+            campo("date", "desde", p.get("desde"), False), campo("date", "hasta", p.get("hasta"), False),
+            campo("bool", "solo con diferencia", p.get("solo_diferencia"), False), campo("int", "límite", p.get("limite"), False)]
+
+
 def val_metodo(params):
     return [uuid("método de pago", params.get("metodo_pago_id"), False), campo("string", "nombre", params["nombre"], limite={"min": 2, "max": 40}),
             campo("opcion", "tipo", params["tipo"], opciones=TIPOS_METODO), campo("bool", "requiere referencia", params.get("requiere_referencia"), False),
@@ -93,6 +100,10 @@ RULES = {
     "/turno/movimiento": lambda p: [campo("opcion", "tipo", p["tipo"], opciones=["ingreso", "retiro", "apertura_cajon"]),
                                     dinero("valor", p.get("valor"), False), campo("string", "motivo", p["motivo"], limite={"min": 3, "max": 200})],
     "/turno/cerrar": val_turno_cerrar,
+    "/turno/list": lambda p: val_filtro_turnos(p),
+    "/turno/indicadores": lambda p: [uuid("sede", p.get("sede_id"), False)],
+    "/turno/ventas": lambda p: [uuid("turno", p["turno_id"])],
+    "/turno/exportar": lambda p: val_filtro_turnos(p),
     "/venta/cotizar": lambda p: val_lineas(p) + [campo("bool", "pide factura", p.get("pide_factura"), False)],
     "/venta/abiertas": lambda p: [campo("opcion", "estado", p.get("estado"), False, opciones=["borrador", "en_espera"])],
     "/venta/guardar_abierta": val_abierta,

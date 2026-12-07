@@ -100,3 +100,34 @@ export function imprimirAperturaCajon(caja, motivo) {
     <div class="c b">Apertura de cajón</div><div class="c">${esc(caja)}</div><div class="c">${fecha(new Date())}</div>
     <div class="sep"></div><div>${esc(motivo)}</div></body></html>`)
 }
+
+// Resumen del cierre de turno (Turnos y arqueos: "Imprimir")
+export function htmlCierre(r) {
+  const metodos = (r.metodos || []).filter((m) => m.contado != null || m.esperado)
+  const filas = metodos.map((m) => `
+    <div class="b">${esc(m.nombre)}</div>
+    ${m.esperado != null ? `<div class="fila sub"><span>Esperado</span><span>${formatMoney(m.esperado)}</span></div>` : ''}
+    ${m.contado != null ? `<div class="fila sub"><span>Contado</span><span>${formatMoney(m.contado)}</span></div>` : ''}
+    ${m.diferencia != null ? `<div class="fila sub b"><span>Diferencia</span><span>${formatMoney(m.diferencia)}</span></div>` : ''}
+    ${m.billetes ? Object.entries(m.billetes).sort((a, b) => Number(b[0]) - Number(a[0])).map(([d, n]) => Number(d) === 1
+    ? `<div class="fila sub"><span>Monedas y menores</span><span>${formatMoney(n)}</span></div>`
+    : `<div class="fila sub"><span>${formatMoney(Number(d))} × ${n}</span><span>${formatMoney(Number(d) * n)}</span></div>`).join('') : ''}`).join('')
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Cierre de turno</title><style>${ESTILO}</style></head><body>
+    <div class="c b g">Cierre de turno</div>
+    <div class="c">${esc(r.sede)} · ${esc(r.caja)}</div>
+    <div class="c">${esc(r.cajero || '')}</div>
+    <div class="sep"></div>
+    <div class="fila"><span>Abrió</span><span>${fecha(r.abierto_en)}</span></div>
+    <div class="fila"><span>Cerró</span><span>${fecha(r.cerrado_en)}</span></div>
+    <div class="fila"><span>Base</span><span>${formatMoney(r.base)}</span></div>
+    <div class="fila"><span>Ventas (${r.numero_ventas})</span><span>${formatMoney(r.total_ventas)}</span></div>
+    <div class="sep"></div>
+    ${filas}
+    ${r.nota ? `<div class="sep"></div><div>Nota: ${esc(r.nota)}</div>` : ''}
+    <div class="sep"></div><div class="c">Firma del cajero</div><br><br><div class="sep"></div>
+  </body></html>`
+}
+
+export function imprimirCierre(resumen, alTerminar = null) {
+  imprimirHtml(htmlCierre(resumen), alTerminar)
+}

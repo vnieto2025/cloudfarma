@@ -1,8 +1,11 @@
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from Utils.tools import Tools, CustomException, clean_text, como_uuid, nuevo_id, now
+from Utils.tools import Tools, CustomException, clean_text, como_uuid, nuevo_id, now, fecha_local, DEFAULT_TIMEZONE
 from Utils.autorizacion import consumir
 from Utils.parametros import parametro
+from Utils.archivos import generar_xlsx, respuesta_archivo
 from Querys.caja import CajaQuerys
 from Models.caja_model import CajaModel
 from Models.sede_model import SedeModel
@@ -57,7 +60,7 @@ class Turno:
                 raise CustomException("No tienes un turno abierto.", 404)
             return turno
         turno = self.querys.get_own(TurnoModel, turno_id, "turno")
-        if turno.usuario_id != self.ctx["usuario_id"] and self.ctx["permisos"].get("caja.turnos") != "directo":
+        if turno.usuario_id != self.ctx["usuario_id"] and not self.ve_todos():
             raise CustomException("El turno no existe.", 404)
         return turno
 
@@ -235,3 +238,152 @@ class Turno:
             autorizacion_id=autorizacion_id, commit=False)
         self.db.commit()
         return self.tools.output(200, "Turno cerrado.", self.resumen_de(turno))
+
+    # ---------- Módulo Turnos y arqueos (11-07, boceto 17) ----------
+
+    def ve_todos(self) -> bool:
+        """ Quien administra turnos o ve reportes ve los de todos; el cajero, solo los suyos """
+        permisos = self.ctx["permisos"]
+        return permisos.get("caja.turnos") == "directo" or permisos.get("reportes.ver") == "directo"
+
+    def sede_de(self, data: dict):
+        sedes = self.ctx.get("sedes") or []
+        sede_id = como_uuid(data.get("sede_id")) or (sedes[0]["id"] if sedes else None)
+        if not sede_id or not any(str(x["id"]) == str(sede_id) for x in sedes):
+            raise CustomException("No tienes acceso a esa sede.", 403)
+        return self.db.get(SedeModel, sede_id)
+
+    @staticmethod
+    def franja(fecha) -> str:
+        hora = fecha.astimezone(ZoneInfo(DEFAULT_TIMEZONE)).hour
+        return "Mañana" if hora < 12 else "Tarde" if hora < 18 else "Noche"
+
+    def filas_turnos(self, turnos: list) -> list:
+        """ Base, ventas, efectivo esperado y contado, y diferencia total de cada turno (consultas agrupadas) """
+        if not turnos:
+            return []
+        ids = [t.id for t in turnos]
+        efectivo = self.querys.efectivo()
+        metodos = {m.id: m for m in self.querys.metodos(solo_activos=False)}
+        dinero = {}
+        for turno_id, metodo_id, valor in self.querys.scoped(MovimientoCajaModel).with_entities(
+                MovimientoCajaModel.turno_id, MovimientoCajaModel.metodo_pago_id, func.sum(MovimientoCajaModel.valor)).filter(
+                MovimientoCajaModel.turno_id.in_(ids)).group_by(MovimientoCajaModel.turno_id, MovimientoCajaModel.metodo_pago_id).all():
+            dinero[(turno_id, metodo_id)] = int(valor or 0)
+        ventas = dict(self.querys.scoped(VentaModel).with_entities(VentaModel.turno_id, func.coalesce(func.sum(VentaModel.total), 0)).filter(
+            VentaModel.turno_id.in_(ids), VentaModel.finalizada_en.isnot(None)).group_by(VentaModel.turno_id).all())
+        arqueos = {}
+        for a in self.querys.scoped(ArqueoModel).filter(ArqueoModel.turno_id.in_(ids)).all():
+            arqueos.setdefault(a.turno_id, []).append(a)
+        cajas = {c.id: c.nombre for c in self.querys.scoped(CajaModel).all()}
+        usuarios = {u.id: u.nombre for u in self.db.query(UsuarioModel).filter(UsuarioModel.id.in_({t.usuario_id for t in turnos})).all()}
+        administra = self.ctx["permisos"].get("caja.turnos") == "directo"
+        filas = []
+        for t in turnos:
+            del_turno = arqueos.get(t.id, [])
+            arqueo_efectivo = next((a for a in del_turno if a.metodo_pago_id == efectivo.id), None)
+            oculto = t.estado == "abierto" and efectivo.conteo_manual and not administra
+            filas.append({
+                "id": t.id, "estado": t.estado, "abierto_en": t.abierto_en, "cerrado_en": t.cerrado_en, "franja": self.franja(t.abierto_en),
+                "caja": cajas.get(t.caja_id), "caja_id": t.caja_id, "cajero": usuarios.get(t.usuario_id), "base": t.base,
+                "ventas": int(ventas.get(t.id, 0)),
+                "efectivo_esperado": None if oculto else (arqueo_efectivo.esperado if arqueo_efectivo else dinero.get((t.id, efectivo.id), 0)),
+                "efectivo_contado": arqueo_efectivo.contado if arqueo_efectivo else None,
+                "diferencia": sum(a.diferencia for a in del_turno) if t.estado == "cerrado" else None,
+                "ciego": any(a.ciego for a in del_turno) or (t.estado == "abierto" and efectivo.conteo_manual),
+                "metodos_con_diferencia": [metodos[a.metodo_pago_id].nombre for a in del_turno if a.diferencia],
+            })
+        return filas
+
+    def consulta_turnos(self, data: dict, sede):
+        query = self.querys.scoped(TurnoModel).filter(TurnoModel.sede_id == sede.id)
+        if not self.ve_todos():
+            query = query.filter(TurnoModel.usuario_id == self.ctx["usuario_id"])
+        if data.get("estado"):
+            query = query.filter(TurnoModel.estado == data["estado"])
+        if data.get("caja_id"):
+            query = query.filter(TurnoModel.caja_id == como_uuid(data["caja_id"]))
+        if data.get("desde"):
+            query = query.filter(TurnoModel.abierto_en >= inicio_dia(data["desde"]))
+        if data.get("hasta"):
+            query = query.filter(TurnoModel.abierto_en < inicio_dia(data["hasta"]) + timedelta(days=1))
+        return query.order_by(TurnoModel.abierto_en.desc())
+
+    def listar(self, data: dict):
+        sede = self.sede_de(data)
+        turnos = self.consulta_turnos(data, sede).limit(int(data.get("limite") or 100)).all()
+        filas = self.filas_turnos(turnos)
+        if data.get("solo_diferencia"):
+            filas = [f for f in filas if f["diferencia"]]
+        return self.tools.output(200, "Turnos.", {"sede": {"id": sede.id, "nombre": sede.nombre}, "turnos": filas, "todos": self.ve_todos()})
+
+    def indicadores(self, data: dict):
+        """ Cajas abiertas, efectivo esperado ahora, descuadre del mes y faltantes repetidos (boceto 17) """
+        sede = self.sede_de(data)
+        cajas = self.querys.scoped(CajaModel).filter(CajaModel.sede_id == sede.id, CajaModel.activo.is_(True)).all()
+        abiertos = self.consulta_turnos({"estado": "abierto"}, sede).all()
+        filas_abiertos = self.filas_turnos(abiertos)
+        esperados = [f["efectivo_esperado"] for f in filas_abiertos]
+        hoy = fecha_local()
+        mes = self.consulta_turnos({"estado": "cerrado", "desde": str(hoy.replace(day=1))}, sede).all()
+        filas_mes = self.filas_turnos(mes)
+        con_diferencia = [f for f in filas_mes if f["diferencia"]]
+        # Faltantes seguidos por caja y franja (de lo más reciente hacia atrás)
+        cerrados = self.filas_turnos(self.consulta_turnos({"estado": "cerrado"}, sede).limit(200).all())
+        rachas = {}
+        for f in cerrados:
+            clave = (f["caja"], f["franja"])
+            racha = rachas.setdefault(clave, {"seguidos": 0, "cortada": False})
+            if racha["cortada"]:
+                continue
+            if (f["diferencia"] or 0) < 0:
+                racha["seguidos"] += 1
+            else:
+                racha["cortada"] = True
+        peor = max(rachas.items(), key=lambda x: x[1]["seguidos"], default=None)
+        return self.tools.output(200, "Indicadores de turnos.", {
+            "cajas_abiertas": len(abiertos), "cajas": len(cajas),
+            "abiertas_detalle": [f"{f['caja']}: {(f['cajero'] or '').split(' ')[0]}" for f in filas_abiertos],
+            "efectivo_esperado": None if any(e is None for e in esperados) else sum(esperados),
+            "descuadre_mes": sum(f["diferencia"] for f in filas_mes), "cierres_mes": len(filas_mes), "cierres_con_diferencia": len(con_diferencia),
+            "repetidos": {"caja": peor[0][0], "franja": peor[0][1], "seguidos": peor[1]["seguidos"]} if peor and peor[1]["seguidos"] >= 2 else None,
+        })
+
+    def ventas(self, data: dict):
+        """ Ventas del turno (botón "Ver ventas del turno") """
+        from Models.documento_venta_model import DocumentoVentaModel
+        from Models.pago_model import PagoModel
+        from Models.metodo_pago_model import MetodoPagoModel
+        from Utils.facturacion import NOMBRES, numero_visible
+        turno = self.turno_visible(data["turno_id"])
+        ventas = self.querys.scoped(VentaModel).filter(VentaModel.turno_id == turno.id, VentaModel.finalizada_en.isnot(None)).order_by(
+            VentaModel.finalizada_en).all()
+        ids = [v.id for v in ventas] or [None]
+        documentos = {d.venta_id: d for d in self.querys.scoped(DocumentoVentaModel).filter(DocumentoVentaModel.venta_id.in_(ids),
+                                                                                             DocumentoVentaModel.documento_origen_id.is_(None)).all()}
+        pagos = {}
+        for p, m in self.querys.scoped(PagoModel).join(MetodoPagoModel, MetodoPagoModel.id == PagoModel.metodo_pago_id).with_entities(
+                PagoModel, MetodoPagoModel).filter(PagoModel.venta_id.in_(ids)).all():
+            pagos.setdefault(p.venta_id, []).append(m.nombre)
+        return self.tools.output(200, "Ventas del turno.", [{
+            "id": v.id, "hora": v.finalizada_en, "estado": v.estado, "total": v.total,
+            "documento": f"{NOMBRES.get(documentos[v.id].tipo, '')} {numero_visible(documentos[v.id]) or ''}".strip() if v.id in documentos else None,
+            "metodos": sorted(set(pagos.get(v.id, []))),
+        } for v in ventas])
+
+    def exportar(self, data: dict):
+        sede = self.sede_de(data)
+        filas = self.filas_turnos(self.consulta_turnos(data, sede).limit(5000).all())
+        titulos = ["Apertura", "Franja", "Cierre", "Caja", "Cajero", "Estado", "Base", "Ventas", "Efectivo esperado", "Efectivo contado", "Diferencia"]
+        local = lambda f: f.astimezone(ZoneInfo(DEFAULT_TIMEZONE)).replace(tzinfo=None) if f else None  # noqa: E731
+        contenido = generar_xlsx("Turnos", titulos, [[local(f["abierto_en"]), f["franja"], local(f["cerrado_en"]), f["caja"], f["cajero"],
+                                                      f["estado"], f["base"], f["ventas"], f["efectivo_esperado"], f["efectivo_contado"],
+                                                      f["diferencia"]] for f in filas])
+        self.querys.audit("caja.turnos.exportar", "sede", sede.id, despues={"filas": len(filas)}, commit=True)
+        return respuesta_archivo(f"turnos-{fecha_local().isoformat()}", "xlsx", contenido)
+
+
+def inicio_dia(texto):
+    """ 00:00 de la fecha en hora de Colombia """
+    dia = date.fromisoformat(str(texto))
+    return datetime.combine(dia, time.min, tzinfo=ZoneInfo(DEFAULT_TIMEZONE))

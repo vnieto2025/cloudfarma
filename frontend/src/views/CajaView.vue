@@ -21,6 +21,7 @@ import ClienteDialog from '@/components/caja/ClienteDialog.vue'
 import DescuentoDialog from '@/components/caja/DescuentoDialog.vue'
 import CodigoNoEncontradoDialog from '@/components/caja/CodigoNoEncontradoDialog.vue'
 import FormulaDialog from '@/components/caja/FormulaDialog.vue'
+import CierreTurnoDialog from '@/components/CierreTurnoDialog.vue'
 import { NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Pantalla de caja de escritorio (09-caja §9.1, bocetos 01 a 03 y 05). Todo se puede hacer sin mouse (§9.6).
@@ -42,6 +43,7 @@ const volverACobro = ref(false)
 const descuentoDe = ref(-1)
 const codigoPendiente = ref(null)
 const formula = ref(null) // { inicial, desdeCobro }
+const cierre = ref(false)
 const lectorVisto = ref(false)
 const enLinea = ref(navigator.onLine)
 
@@ -339,6 +341,7 @@ onBeforeUnmount(() => {
       <button type="button" class="boton-barra" :disabled="!ctx?.caja" @click="espera = 'lista'">{{ ctx?.en_espera || 0 }} en espera (F6)</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="turno = 'movimiento'">Ingreso / retiro</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="turno = 'cajon'">Abrir cajón</button>
+      <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="cierre = true">Cerrar turno</button>
       <button type="button" class="boton-barra" @click="salir">Salir (Esc)</button>
     </header>
 
@@ -369,6 +372,7 @@ onBeforeUnmount(() => {
     <ClienteDialog :open="clienteAbierto" :aviso="clienteAviso" @cerrar="cerrarCliente" @asignado="onClienteAsignado" />
     <FormulaDialog :open="Boolean(formula)" :inicial="formula?.inicial" :desde-cobro="Boolean(formula?.desdeCobro)"
                    @cerrar="cerrarVentana(() => (formula = null))" @guardada="onFormulaGuardada" />
+    <CierreTurnoDialog :open="cierre" @cerrar="cerrarVentana(() => (cierre = false))" @cerrado="caja.recargarContexto()" />
     <DescuentoDialog :indice="descuentoDe" @cerrar="cerrarVentana(() => (descuentoDe = -1))" />
     <CodigoNoEncontradoDialog :codigo="codigoPendiente" @cerrar="cerrarVentana(() => (codigoPendiente = null))" @agregado="onCodigoAgregado" />
     <TurnoDialogs :modo="turno" @cerrar="cerrarVentana(() => (turno = null))" @hecho="cerrarVentana(() => (turno = null))" />

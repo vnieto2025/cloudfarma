@@ -22,7 +22,7 @@ export const MENU = [
   {
     grupo: 'DINERO',
     items: [
-      { nombre: 'Turnos y arqueos', ruta: 'turnos', permisos: ['caja.vender', 'reportes.ver'] },
+      { nombre: 'Turnos y arqueos', ruta: 'turnos', permisos: ['caja.vender', 'caja.turnos', 'reportes.ver'] },
       { nombre: 'Gastos', ruta: 'gastos', permisos: ['reportes.ver'] },
       { nombre: 'Cartera y pagos', ruta: 'cartera', permisos: ['reportes.ver'] },
     ],

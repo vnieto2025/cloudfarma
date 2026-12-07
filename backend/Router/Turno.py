@@ -16,7 +16,7 @@ def turno_actual(request: Request, db: Session = Depends(get_db)):
     return response
 
 
-@turno_router.post('/turno/resumen', tags=["Turno"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["caja.vender", "caja.turnos"]))])
+@turno_router.post('/turno/resumen', tags=["Turno"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["caja.vender", "caja.turnos", "reportes.ver"]))])
 @http_decorator
 def turno_resumen(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
@@ -45,4 +45,36 @@ def turno_movimiento(request: Request, db: Session = Depends(get_db)):
 def turno_cerrar(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
     response = Turno(db, request.state.user).cerrar(data)
+    return response
+
+
+@turno_router.post('/turno/list', tags=["Turno"], response_model=None, dependencies=[Depends(JWTBearer(permisos=["caja.vender", "caja.turnos", "reportes.ver"]))])
+@http_decorator
+def turno_list(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Turno(db, request.state.user).listar(data)
+    return response
+
+
+@turno_router.post('/turno/indicadores', tags=["Turno"], response_model=None, dependencies=[Depends(JWTBearer(permisos=["caja.vender", "caja.turnos", "reportes.ver"]))])
+@http_decorator
+def turno_indicadores(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Turno(db, request.state.user).indicadores(data)
+    return response
+
+
+@turno_router.post('/turno/ventas', tags=["Turno"], response_model=None, dependencies=[Depends(JWTBearer(permisos=["caja.vender", "caja.turnos", "reportes.ver"]))])
+@http_decorator
+def turno_ventas(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Turno(db, request.state.user).ventas(data)
+    return response
+
+
+@turno_router.post('/turno/exportar', tags=["Turno"], response_model=None, dependencies=[Depends(JWTBearer(permisos=["caja.vender", "caja.turnos", "reportes.ver"]))])
+@http_decorator
+def turno_exportar(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Turno(db, request.state.user).exportar(data)
     return response
