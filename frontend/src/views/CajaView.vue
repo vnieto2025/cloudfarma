@@ -22,6 +22,9 @@ import DescuentoDialog from '@/components/caja/DescuentoDialog.vue'
 import CodigoNoEncontradoDialog from '@/components/caja/CodigoNoEncontradoDialog.vue'
 import FormulaDialog from '@/components/caja/FormulaDialog.vue'
 import CierreTurnoDialog from '@/components/CierreTurnoDialog.vue'
+import DevolucionDialog from '@/components/caja/DevolucionDialog.vue'
+import { imprimirDevolucion } from '@/utils/tiquete'
+import { postData } from '@/services/api'
 import { NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Pantalla de caja de escritorio (09-caja §9.1, bocetos 01 a 03 y 05). Todo se puede hacer sin mouse (§9.6).
@@ -44,6 +47,8 @@ const descuentoDe = ref(-1)
 const codigoPendiente = ref(null)
 const formula = ref(null) // { inicial, desdeCobro }
 const cierre = ref(false)
+const devolucion = ref(false)
+const devolucionRef = ref(null)
 const lectorVisto = ref(false)
 const enLinea = ref(navigator.onLine)
 
@@ -96,6 +101,10 @@ const lector = crearLector({
   buscador: () => catalogo.value?.buscador,
   alEscanear(codigo, info) {
     lectorVisto.value = true
+    if (devolucion.value) {
+      devolucionRef.value?.recibirCodigo(codigo)
+      return
+    }
     if (hayVentana() && !info.desdeBuscador) {
       // Escaneo con una ventana abierta (p. ej. el cobro): no se pierde, va a la venta
       const r = caja.escanear(codigo)
@@ -168,6 +177,27 @@ function onFormulaGuardada() {
   toast.success('Fórmula registrada. Se guarda con la venta al cobrar.')
   if (seguir) setTimeout(onCobrar, 0)
   else enfocar()
+}
+
+function abrirDevolucion() {
+  if (!caja.turnoListo) return resultado({ ok: false, mensaje: 'Abra el turno para hacer devoluciones.' })
+  devolucion.value = true
+}
+
+async function onDevolucionHecha(r) {
+  devolucion.value = false
+  pitidoOk()
+  const doc = r.documento
+  toast.success(`${r.estado_venta === 'anulada' ? 'Venta anulada' : 'Devolución registrada'} · ${doc.nombre}${doc.numero ? ` ${doc.numero}` : ''} · `
+    + `Devolver ${r.reembolsos.map((x) => `${formatMoney(x.valor)} en ${x.nombre}`).join(' y ')}`)
+  enfocar()
+  caja.recargarCatalogo().catch(() => {})
+  caja.recargarContexto().catch(() => {})
+  try {
+    imprimirDevolucion(await postData('/devolucion/comprobante', { devolucion_id: r.devolucion_id }), enfocar)
+  } catch {
+    toast.error('No se pudo imprimir el comprobante de la devolución.')
+  }
 }
 
 function onCodigoAgregado(codigo) {
@@ -262,7 +292,7 @@ function onKeydown(e) {
   if (e.ctrlKey && !e.altKey) {
     const k = e.key.toLowerCase()
     if (k === 'r') { e.preventDefault(); reimprimir() }
-    if (k === 'd') { e.preventDefault(); toast.info('Las devoluciones todavía no están disponibles en la caja.') }
+    if (k === 'd') { e.preventDefault(); abrirDevolucion() }
     if (k === 'l') { e.preventDefault(); if (caja.seleccion >= 0) loteDe.value = caja.seleccion }
     return
   }
@@ -373,6 +403,7 @@ onBeforeUnmount(() => {
     <FormulaDialog :open="Boolean(formula)" :inicial="formula?.inicial" :desde-cobro="Boolean(formula?.desdeCobro)"
                    @cerrar="cerrarVentana(() => (formula = null))" @guardada="onFormulaGuardada" />
     <CierreTurnoDialog :open="cierre" @cerrar="cerrarVentana(() => (cierre = false))" @cerrado="caja.recargarContexto()" />
+    <DevolucionDialog ref="devolucionRef" :open="devolucion" @cerrar="cerrarVentana(() => (devolucion = false))" @hecha="onDevolucionHecha" />
     <DescuentoDialog :indice="descuentoDe" @cerrar="cerrarVentana(() => (descuentoDe = -1))" />
     <CodigoNoEncontradoDialog :codigo="codigoPendiente" @cerrar="cerrarVentana(() => (codigoPendiente = null))" @agregado="onCodigoAgregado" />
     <TurnoDialogs :modo="turno" @cerrar="cerrarVentana(() => (turno = null))" @hecho="cerrarVentana(() => (turno = null))" />

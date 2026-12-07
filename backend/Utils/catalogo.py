@@ -110,6 +110,8 @@ PARAMETROS_EMPRESA = {
     "formula_antiguedad_dias": {"valor": 30},
     "formula_foto": {"valor": "controlados"},
     "formula_rx_obligatoria": {"valor": True},
+    # Devoluciones (F2-01 §7.1): plazo en días [POR VERIFICAR con la droguería]
+    "devolucion_plazo_dias": {"valor": 30},
 }
 
 

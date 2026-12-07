@@ -37,6 +37,7 @@ from Router.Comprobante import comprobante_router
 from Router.Caja import caja_router
 from Router.Cliente import cliente_router
 from Router.Formula import formula_router
+from Router.Devolucion import devolucion_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -97,6 +98,7 @@ app.include_router(comprobante_router)
 app.include_router(caja_router)
 app.include_router(cliente_router)
 app.include_router(formula_router)
+app.include_router(devolucion_router)
 
 
 class Archivos(StaticFiles):

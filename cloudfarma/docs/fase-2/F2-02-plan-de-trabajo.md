@@ -34,6 +34,8 @@ Ventana Cliente (boceto 07) con listas de precios y campos según el documento; 
 
 ## Bloque 4 · Devoluciones y anulaciones
 
+**Estado: listo (2026-12-06).** Decisiones en ADR-030; pruebas en `backend/tests/test_devoluciones.py` y el recorrido `e2e/devolucion.py` (F2-01 §12 pruebas 9 y 10).
+
 Ventana Devolución (boceto 08): buscar por QR o número, apto al mismo lote o merma, reembolso proporcional, supervisor, documento según el modo; anulación del mismo turno.
 
 ## Bloque 5 · Facturación electrónica

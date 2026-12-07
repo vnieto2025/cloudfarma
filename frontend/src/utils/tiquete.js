@@ -131,3 +131,34 @@ export function htmlCierre(r) {
 export function imprimirCierre(resumen, alTerminar = null) {
   imprimirHtml(htmlCierre(resumen), alTerminar)
 }
+
+// Comprobante de la devolución o anulación (F2-01 §7.4)
+export function htmlDevolucion(d) {
+  const lineas = d.lineas.map((l) => `
+    <div>${esc(l.descripcion)}</div>
+    <div class="fila sub"><span>${l.unidades} u · ${l.apto ? 'al lote' : 'merma'}</span><span>${formatMoney(l.valor)}</span></div>`).join('')
+  const reembolsos = d.reembolsos.map((r) => `<div class="fila"><span>${esc(r.nombre)}</span><span>${formatMoney(r.valor)}</span></div>`).join('')
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(d.documento.nombre || 'Devolución')}</title><style>${ESTILO}</style></head><body>
+    <div class="c b g">${esc(d.empresa.nombre)}</div>
+    <div class="c">${esc(d.empresa.razon_social)}</div>
+    <div class="c">NIT ${esc(d.empresa.nit)}</div>
+    <div class="sep"></div>
+    <div class="c b">${esc(d.documento.nombre || '')}${d.tipo === 'anulacion' ? ' · Anulación' : ''}</div>
+    ${d.documento.numero ? `<div class="c">No. ${esc(d.documento.numero)}</div>` : ''}
+    <div class="c">${fecha(d.fecha)}</div>
+    <div>Venta: ${esc(d.original.nombre || '')} ${esc(d.original.numero || '')}</div>
+    <div>Motivo: ${esc(d.motivo)}${d.observacion ? ` · ${esc(d.observacion)}` : ''}</div>
+    <div class="fila"><span>Caja: ${esc(d.caja || '')}</span><span>Atendió: ${esc((d.cajero || '').split(' ')[0])}</span></div>
+    <div class="sep"></div>
+    ${lineas}
+    <div class="sep"></div>
+    <div class="fila b g"><span>DEVUELTO</span><span>${formatMoney(d.total)}</span></div>
+    ${reembolsos}
+    <div class="sep"></div>
+    ${(d.leyendas || []).map((x) => `<div class="c b">${esc(x)}</div>`).join('')}
+  </body></html>`
+}
+
+export function imprimirDevolucion(datos, alTerminar = null) {
+  imprimirHtml(htmlDevolucion(datos), alTerminar)
+}

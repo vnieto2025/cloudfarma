@@ -22,6 +22,7 @@ NOMBRES_PARAMETRO = {
     "formula_antiguedad_dias": "Antigüedad máxima de la fórmula (días)",
     "formula_foto": "Foto de la fórmula obligatoria",
     "formula_rx_obligatoria": "Fórmula obligatoria para productos Rx",
+    "devolucion_plazo_dias": "Plazo para devoluciones (días)",
 }
 
 CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
@@ -82,6 +83,8 @@ def validar_parametro(clave: str, valor):
         if not isinstance((valor or {}).get("valor"), bool):
             raise CustomException("Indica si la fórmula es obligatoria para los productos Rx.")
         return {"valor": valor["valor"]}
+    if clave == "devolucion_plazo_dias":
+        return {"valor": entero((valor or {}).get("valor"), 1, 365, "El plazo de devolución")}
     raise CustomException("Ese parámetro no existe.")
 
 

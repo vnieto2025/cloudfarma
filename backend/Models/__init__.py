@@ -63,3 +63,5 @@ from Models.venta_perdida_model import VentaPerdidaModel  # noqa: F401
 from Models.medico_model import MedicoModel  # noqa: F401
 from Models.formula_model import FormulaModel  # noqa: F401
 from Models.formula_linea_model import FormulaLineaModel  # noqa: F401
+from Models.devolucion_model import DevolucionModel  # noqa: F401
+from Models.devolucion_linea_model import DevolucionLineaModel  # noqa: F401
