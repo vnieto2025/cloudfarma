@@ -18,7 +18,8 @@ def val_lineas(params):
             continue
         reglas += [uuid(f"presentación de la línea {i}", l.get("presentacion_id")), campo("int", f"cantidad de la línea {i}", l.get("cantidad")),
                    uuid(f"lote de la línea {i}", l.get("lote_id"), False), uuid(f"ubicación de la línea {i}", l.get("ubicacion_id"), False),
-                   dinero(f"precio de la línea {i}", l.get("precio_manual"), False)]
+                   dinero(f"precio de la línea {i}", l.get("precio_manual"), False),
+                   dinero(f"precio sin conexión de la línea {i}", l.get("precio_offline"), False)]
         d = l.get("descuento")
         if d:
             reglas += [campo("opcion", f"tipo de descuento de la línea {i}", d.get("tipo") if isinstance(d, dict) else "x", opciones=["porcentaje", "valor"]),
@@ -34,6 +35,13 @@ def val_finalizar(params):
         reglas += [uuid(f"método del pago {i}", p.get("metodo_pago_id") if isinstance(p, dict) else "x"),
                    dinero(f"valor del pago {i}", p.get("valor") if isinstance(p, dict) else None),
                    campo("string", f"referencia del pago {i}", p.get("referencia") if isinstance(p, dict) else None, False, limite={"min": 1, "max": 60})]
+    reglas += [campo("bool", "sin conexión", params.get("sin_conexion"), False),
+               campo("string", "hora de la venta", params.get("vendida_en"), False, limite={"min": 10, "max": 40}),
+               campo("string", "enlace del comprobante", params.get("token_publico"), False, limite={"min": 24, "max": 64})]
+    reservado = params.get("numero_reservado")
+    if reservado is not None:
+        reservado = reservado if isinstance(reservado, dict) else {}
+        reglas += [uuid("reserva de numeración", reservado.get("reserva_id")), campo("int", "número reservado", reservado.get("numero"))]
     formulas = params.get("formulas")
     if formulas is not None and not isinstance(formulas, list):
         reglas.append(campo("list", "fórmulas", "x"))

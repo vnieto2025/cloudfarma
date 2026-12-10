@@ -6,7 +6,8 @@
 |---|---|---|
 | [F2-00-facturacion.md](F2-00-facturacion.md) | Los 3 modos de operación (Básico, POS electrónico, Facturación electrónica), independencia del módulo, conector de proveedores, contingencia, devoluciones, numeraciones, cambio de modo, protección del modo Básico, modelo de datos, endpoints y pruebas | Listo |
 | [F2-01-flujos-caja.md](F2-01-flujos-caja.md) | Flujos detallados de la caja: turno, agregar productos, cobro, pago mixto, crédito, fórmula y controlados, cliente, ventas en espera, devolución, anulación, sin internet, supervisor, errores y pruebas E2E | Listo |
-| [F2-02-plan-de-trabajo.md](F2-02-plan-de-trabajo.md) | Plan por bloques propuesto por desarrollo (venta en el servidor, pantalla de caja y cobro, cliente y fórmula, devoluciones, facturación electrónica, tablet y sin internet) | En curso |
+| [F2-02-plan-de-trabajo.md](F2-02-plan-de-trabajo.md) | Plan por bloques propuesto por desarrollo (venta en el servidor, pantalla de caja y cobro, cliente y fórmula, devoluciones, facturación electrónica, tablet y sin internet) | Listo |
+| [F2-03-cierre-de-fase.md](F2-03-cierre-de-fase.md) | Cierre: evidencia de las pruebas de F2-01 §12 y F2-00 §14, seguridad, rendimiento y pendientes | Listo |
 | Bocetos | Ventanas de **cobro**, **fórmula médica**, **cliente** y **devolución**: imágenes en [docs/bocetos/](../bocetos/README.md) y tableros "Caja · ventana …" del lienzo de diseño "CloudFarma – Pantallas". Mismo estilo que la caja aprobada (ADR-010) | Listo |
 
 ### Bocetos

@@ -6,7 +6,7 @@ import { documentoVisible } from '@/utils/clientes'
 
 // Ventana de cobro (boceto 05, F2-01 §3.2 a §3.4): efectivo por defecto, billetes que suman, exacto (F9), pago mixto
 // con "Pagado / Falta", canal del comprobante y Finalizar (Enter) solo cuando no falta nada.
-const props = defineProps({ open: { type: Boolean, default: false } })
+const props = defineProps({ open: { type: Boolean, default: false }, tablet: { type: Boolean, default: false } })
 const emit = defineEmits(['close', 'finalizado', 'cliente'])
 const caja = useCajaStore()
 
@@ -60,7 +60,9 @@ watch(() => props.open, async (abierto) => {
     metodoId.value = efectivo.value?.id || null
     // El canal preferido del cliente y su contacto salen de su ficha (F2-01 §5.1)
     const c = caja.cliente
-    canal.value = c?.comprobante_preferido || caja.contexto?.parametros.comprobante_canal || 'impreso'
+    // En tablet el conector del navegador no imprime (09-caja §9.15): por defecto, el comprobante digital
+    const porDefecto = caja.contexto?.parametros.comprobante_canal || 'impreso'
+    canal.value = c?.comprobante_preferido || (props.tablet && porDefecto === 'impreso' ? 'qr' : porDefecto)
     destino.value = canal.value === 'whatsapp' ? (c?.telefono || '') : canal.value === 'correo' ? (c?.correo || '') : ''
     autorizaEnvio.value = c ? c.autoriza_comprobante !== false : true
     if (!dialogo.value.open) dialogo.value.showModal()

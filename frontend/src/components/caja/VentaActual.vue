@@ -6,7 +6,33 @@ import { mesAnio } from '@/utils/existencias'
 import { documentoVisible, NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Columna 3 de la caja (09-caja §9.5): cabecera, líneas con presentación y lote, pie con total, tope POS y cobrar
-const emit = defineEmits(['resultado', 'ver', 'cobrar', 'espera', 'abrir-turno', 'enfocar', 'cliente', 'descuento', 'formula'])
+// En tablet (09-caja §9.15): controles de 48 px, deslizar a la izquierda para quitar y teclado numérico para la cantidad
+const props = defineProps({ tablet: { type: Boolean, default: false } })
+const emit = defineEmits(['resultado', 'ver', 'cobrar', 'espera', 'abrir-turno', 'enfocar', 'cliente', 'descuento', 'formula', 'teclado'])
+const deslizada = ref(null)
+let inicioToque = null
+
+function toqueInicio(e, l) {
+  inicioToque = { x: e.touches[0].clientX, y: e.touches[0].clientY, key: l.key }
+}
+
+function toqueMovimiento(e) {
+  if (!inicioToque) return
+  const dx = e.touches[0].clientX - inicioToque.x
+  const dy = Math.abs(e.touches[0].clientY - inicioToque.y)
+  if (dx < -60 && dy < 40) {
+    deslizada.value = inicioToque.key
+    inicioToque = null
+  } else if (dx > 40 && deslizada.value === inicioToque.key) {
+    deslizada.value = null
+    inicioToque = null
+  }
+}
+
+function quitarDeslizada(i) {
+  deslizada.value = null
+  quitar(i)
+}
 const caja = useCajaStore()
 const lista = ref(null)
 
@@ -80,10 +106,10 @@ watch(() => caja.seleccion, async (i) => {
 </script>
 
 <template>
-  <section class="venta" aria-label="Venta actual">
+  <section class="venta" :class="{ tablet }" aria-label="Venta actual">
     <div class="cabecera">
       <button type="button" class="cliente" :class="{ falta: caja.faltanCliente.length }" data-prueba="cliente" @click="emit('cliente')">
-        <small>Cliente (F4)</small>
+        <small>Cliente<template v-if="!tablet"> (F4)</template></small>
         <strong>{{ caja.cliente?.nombre || 'Consumidor final' }}</strong>
         <small v-if="caja.cliente">{{ documentoVisible(caja.cliente) }}</small>
         <small v-if="caja.faltanCliente.length" class="falta-texto">Faltan {{ caja.faltanCliente.map((c) => NOMBRES_CAMPO[c]).join(', ') }}</small>
@@ -114,7 +140,9 @@ watch(() => caja.seleccion, async (i) => {
     <ol ref="lista" class="lineas" aria-label="Líneas de la venta">
       <li v-for="(l, i) in caja.detalle" :key="l.key" class="linea"
           :class="{ seleccionada: i === caja.seleccion, resaltada: caja.resaltada === l.key || caja.cambiadas.includes(l.key), con_error: l.error || l.faltan > 0 }"
-          :aria-current="i === caja.seleccion ? 'true' : undefined" @click="seleccionar(i)">
+          :aria-current="i === caja.seleccion ? 'true' : undefined" :data-deslizada="deslizada === l.key ? 'si' : undefined" @click="seleccionar(i)"
+          @touchstart.passive="tablet && toqueInicio($event, l)" @touchmove.passive="tablet && toqueMovimiento($event)">
+        <button v-if="tablet && deslizada === l.key" type="button" class="quitar-deslizado" @click.stop="quitarDeslizada(i)">Quitar</button>
         <div class="arriba">
           <strong class="nombre">{{ l.producto.nombre }}<template v-if="i !== caja.seleccion && l.presentacion.factor > 1"> · {{ l.presentacion.nombre }}</template></strong>
           <strong class="total">{{ formatMoney(l.total) }}</strong>
@@ -154,10 +182,11 @@ watch(() => caja.seleccion, async (i) => {
 
         <div v-if="i === caja.seleccion" class="controles">
           <button type="button" class="paso" aria-label="Una menos" @click.stop="cantidad(i, -1)">−</button>
-          <span class="cant" aria-label="Cantidad de la línea">{{ l.cantidad }}</span>
+          <button v-if="tablet" type="button" class="cant cant-boton" aria-label="Cantidad de la línea" @click.stop="emit('teclado', i)">{{ l.cantidad }}</button>
+          <span v-else class="cant" aria-label="Cantidad de la línea">{{ l.cantidad }}</span>
           <button type="button" class="paso" aria-label="Una más" @click.stop="cantidad(i, 1)">+</button>
           <button type="button" class="accion" @click.stop="emit('descuento', i)">Descuento</button>
-          <button type="button" class="quitar" @click.stop="quitar(i)">Quitar <kbd>Supr</kbd></button>
+          <button type="button" class="quitar" @click.stop="quitar(i)">Quitar <kbd v-if="!tablet">Supr</kbd></button>
         </div>
       </li>
       <li v-if="!caja.detalle.length" class="sin-lineas muted">La venta está vacía. Escanee un producto o búsquelo por nombre.</li>
@@ -176,9 +205,9 @@ watch(() => caja.seleccion, async (i) => {
       <p v-if="caja.conControlado" class="aviso-rx morado">{{ caja.conControlado }} producto{{ caja.conControlado !== 1 ? 's' : '' }} controlado{{ caja.conControlado !== 1 ? 's' : '' }}: Cobrar abre primero el registro de la fórmula.</p>
       <p v-else-if="caja.conFormula" class="aviso-rx">{{ caja.conFormula }} producto{{ caja.conFormula !== 1 ? 's' : '' }} con fórmula: se piden los datos al cobrar.</p>
       <div class="botones">
-        <button type="button" class="btn btn-secundario grande" :disabled="!caja.contexto?.caja" @click="emit('espera')">En espera (F6)</button>
+        <button type="button" class="btn btn-secundario grande" :disabled="!caja.contexto?.caja" @click="emit('espera')">En espera<template v-if="!tablet"> (F6)</template></button>
         <button type="button" class="btn grande principal" :disabled="!puedeCobrar" @click="emit('cobrar')">
-          Cobrar {{ formatMoney(caja.totales.total) }} <span class="tecla">(F8)</span>
+          Cobrar {{ formatMoney(caja.totales.total) }} <span v-if="!tablet" class="tecla">(F8)</span>
         </button>
       </div>
     </div>
@@ -440,6 +469,65 @@ watch(() => caja.seleccion, async (i) => {
   color: var(--rojo-texto);
   font: 600 13px var(--fuente);
   cursor: pointer;
+}
+
+.linea {
+  position: relative;
+}
+
+.quitar-deslizado {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 96px;
+  border: 0;
+  background: #B42318;
+  color: #fff;
+  font: 600 16px var(--fuente);
+  cursor: pointer;
+}
+
+.cant-boton {
+  min-width: 64px;
+  min-height: 48px;
+  border: 1px solid var(--borde-campo);
+  border-radius: 10px;
+  background: var(--superficie);
+  font: 700 18px var(--fuente);
+  cursor: pointer;
+}
+
+.venta.tablet .paso {
+  width: 48px;
+  height: 48px;
+  font-size: 20px;
+}
+
+.venta.tablet .presentaciones button {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 15px;
+}
+
+.venta.tablet .cliente,
+.venta.tablet .campo .input {
+  min-height: 52px;
+}
+
+.venta.tablet .total-grande {
+  font-size: 38px;
+}
+
+.venta.tablet .grande {
+  min-height: 64px;
+  font-size: 18px;
+}
+
+.venta.tablet .accion,
+.venta.tablet .quitar {
+  min-height: 44px;
 }
 
 .sin-lineas {

@@ -22,25 +22,53 @@ export function guardarTerminal(terminal) {
   }
 }
 
+// Sesión sin conexión (09-caja §9.14): en una terminal de caja se guarda quién estaba (sin el token) para que la caja abra
+// sin internet tras recargar. Vence a las 12 horas y al volver la red se renueva la sesión real con la cookie
+const LLAVE_SESION_LOCAL = 'cf_sesion_local'
+const HORAS_SESION_LOCAL = 12
+
+function sesionLocal() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LLAVE_SESION_LOCAL) || 'null')
+    return s && Date.now() - s.guardada < HORAS_SESION_LOCAL * 3600000 ? s.usuario : null
+  } catch {
+    return null
+  }
+}
+
+function guardarSesionLocal(usuario) {
+  try {
+    if (usuario?.terminal_verificada) localStorage.setItem(LLAVE_SESION_LOCAL, JSON.stringify({ usuario, guardada: Date.now() }))
+    else localStorage.removeItem(LLAVE_SESION_LOCAL)
+  } catch {
+    // Sin almacenamiento: no hay sesión sin conexión
+  }
+}
+
 // Sesión (F1-02 §3). El token de acceso vive solo en memoria; el refresh va en una cookie httpOnly que
 // JavaScript no puede leer. Al recargar la página, la sesión se recupera con /auth/refrescar.
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(null)
   const usuario = ref(null)
   const listo = ref(false)
+  const sinConexion = ref(false) // sesión abierta con la copia local, sin token: solo sirve para la caja sin internet
   let renovando = null
 
-  const autenticado = computed(() => !!token.value && !!usuario.value)
+  const autenticado = computed(() => !!usuario.value && (!!token.value || sinConexion.value))
   const permisos = computed(() => usuario.value?.permisos || {})
 
   function aplicar(data) {
     token.value = data.token
     usuario.value = data.usuario
+    sinConexion.value = false
+    guardarSesionLocal(data.usuario)
   }
 
   function limpiar() {
     token.value = null
     usuario.value = null
+    sinConexion.value = false
+    guardarSesionLocal(null)
   }
 
   // Una sola renovación a la vez, también entre pestañas: dos refresh simultáneos con la misma cookie
@@ -48,7 +76,19 @@ export const useAuthStore = defineStore('auth', () => {
   async function renovar() {
     if (!renovando) {
       const tarea = async () => {
-        const response = await enviar('/auth/refrescar')
+        let response
+        try {
+          response = await enviar('/auth/refrescar')
+        } catch (error) {
+          // Sin red: la terminal de caja sigue con la sesión local (sin token) hasta que vuelva el internet
+          const local = sesionLocal()
+          if (local) {
+            usuario.value = local
+            sinConexion.value = true
+            return false
+          }
+          throw error
+        }
         if (!response.ok) {
           limpiar()
           return false
@@ -93,6 +133,7 @@ export const useAuthStore = defineStore('auth', () => {
       await post('/terminal/verificar', { terminal_id: terminal.terminal_id, token: terminal.token })
       const { data } = await post('/auth/yo')
       usuario.value = data
+      guardarSesionLocal(data)
     } catch (error) {
       // Revocada o de otra droguería: este navegador deja de ser terminal
       if (error.status === 403 || error.status === 404) guardarTerminal(null)
@@ -102,6 +143,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function recargar() {
     const { data } = await post('/auth/yo')
     usuario.value = data
+    guardarSesionLocal(data)
   }
 
   async function salir() {
@@ -126,5 +168,5 @@ export const useAuthStore = defineStore('auth', () => {
     },
   })
 
-  return { token, usuario, listo, autenticado, permisos, iniciar, ingresar, recibir, recargar, salir, renovar, can, verificarTerminal }
+  return { token, usuario, listo, autenticado, permisos, sinConexion, iniciar, ingresar, recibir, recargar, salir, renovar, can, verificarTerminal }
 })

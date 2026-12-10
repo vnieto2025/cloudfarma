@@ -1,6 +1,8 @@
-from fastapi.responses import JSONResponse
+import decimal
+import json
+from fastapi.responses import JSONResponse, Response
 from fastapi.encoders import jsonable_encoder
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 import unicodedata
 import uuid
@@ -66,6 +68,17 @@ def clean_text(text):
     return text or None
 
 
+def _a_json(valor):
+    """ Conversión de los tipos que json no conoce, igual que jsonable_encoder """
+    if isinstance(valor, (datetime, date)):
+        return valor.isoformat()
+    if isinstance(valor, uuid.UUID):
+        return str(valor)
+    if isinstance(valor, decimal.Decimal):
+        return int(valor) if valor == valor.to_integral_value() else float(valor)
+    raise TypeError(f"Tipo no serializable: {type(valor).__name__}")
+
+
 class Tools:
 
     """ Esta funcion permite darle formato a la respuesta de la API """
@@ -81,6 +94,13 @@ class Tools:
             media_type="application/json"
         )
         return response
+
+    def output_rapido(self, codigo, message, data={}):
+        """ Igual que output para respuestas grandes (catálogo de la caja): json.dumps en C con conversión directa de UUID,
+            fechas y decimales, sin recorrer cada valor con jsonable_encoder (cientos de miles de valores) """
+        contenido = json.dumps({"code": codigo, "message": message, "data": data}, default=_a_json, ensure_ascii=False,
+                               separators=(",", ":"))
+        return Response(content=contenido.encode("utf-8"), status_code=codigo, media_type="application/json")
 
     def result(self, msg, code=400, error="", data=[]):
         return {

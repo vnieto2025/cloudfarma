@@ -8,6 +8,7 @@ import { simularCarrito, totalVendible, formatoExistencia, factorMostrar } from 
 import { pareceGs1, analizarGs1 } from '@/utils/gs1'
 import { formatMoney } from '@/utils/format'
 import { faltantes } from '@/utils/clientes'
+import * as almacen from '@/utils/almacen'
 
 // Estado de la pantalla de caja (09-caja, F2-01). El borrador vive en el navegador y se respalda en el servidor como
 // "venta abierta" para recuperarlo si se cierra la pestaña; solo /venta/finalizar mueve inventario y dinero.
@@ -41,12 +42,73 @@ export const useCajaStore = defineStore('caja', () => {
 
   // ---------- Carga ----------
 
+  // ---------- Sin conexión (09-caja §9.14, F2-01 §9) ----------
+
+  const enLinea = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
+  const desdeCopia = ref(false) // la caja abrió con la copia guardada en el navegador
+  const cola = ref([]) // ventas por sincronizar de este usuario
+  const sincronizando = ref(false)
+  const colaErrores = computed(() => cola.value.filter((x) => x.estado === 'error'))
+  let reservasLocales = []
+
+  function llave(nombre) {
+    return `${nombre}:${auth.usuario?.id || ''}`
+  }
+
+  async function guardarCopia() {
+    await almacen.guardar(llave('contexto'), contexto.value)
+    await almacen.guardar(llave('catalogo'), { productos: productos.value, generado_en: catalogoEn.value })
+  }
+
+  async function leerCola() {
+    cola.value = await almacen.colaListar(auth.usuario?.id)
+  }
+
+  async function reservarNumeros() {
+    try {
+      const r = await postData('/caja/reservar_numeracion')
+      reservasLocales = r.reservas
+      await almacen.guardar(llave('reservas'), reservasLocales)
+    } catch {
+      // Sin conexión o sin terminal: se usan las que ya estaban guardadas
+    }
+  }
+
+  // Número del bloque reservado para el documento que va a salir (F2-00 §8); se marca como usado en el navegador
+  async function tomarNumero(tipo) {
+    if (!reservasLocales.length) reservasLocales = (await almacen.leer(llave('reservas'))) || []
+    const reserva = reservasLocales.find((r) => r.tipo === tipo && r.libres.length)
+    if (!reserva) return null
+    const numero = reserva.libres.shift()
+    await almacen.guardar(llave('reservas'), reservasLocales)
+    return { reserva_id: reserva.reserva_id, numero, prefijo: reserva.prefijo }
+  }
+
   async function cargar() {
     cargando.value = true
     try {
-      const [ctx, cat] = await Promise.all([postData('/caja/contexto'), postData('/caja/catalogo')])
+      let ctx
+      let cat
+      try {
+        [ctx, cat] = await Promise.all([postData('/caja/contexto'), postData('/caja/catalogo')])
+        desdeCopia.value = false
+      } catch (error) {
+        // Sin internet: la caja abre con la copia del catálogo y del contexto guardada en el navegador
+        if (!(error instanceof ApiError) || error.status !== 0) throw error
+        ctx = await almacen.leer(llave('contexto'))
+        cat = await almacen.leer(llave('catalogo'))
+        if (!ctx || !cat) throw new ApiError('Sin conexión y sin una copia del catálogo en este equipo: conéctese una vez para preparar la caja.', 0)
+        desdeCopia.value = true
+        enLinea.value = false
+      }
       contexto.value = ctx
       recibirCatalogo(cat)
+      if (!desdeCopia.value) {
+        guardarCopia()
+        reservarNumeros()
+      }
+      await leerCola()
+      if (enLinea.value && cola.value.length) sincronizar()
       listaId.value ??= ctx.listas.find((l) => l.defecto)?.id || ctx.listas[0]?.id || null
       vendedorId.value ??= ctx.usuario.id
       // Borrador que quedó de una pestaña cerrada: se recupera tal cual (F2-01 §0.1)
@@ -58,10 +120,12 @@ export const useCajaStore = defineStore('caja', () => {
 
   async function recargarContexto() {
     contexto.value = await postData('/caja/contexto')
+    guardarCopia()
   }
 
   async function recargarCatalogo() {
     recibirCatalogo(await postData('/caja/catalogo'))
+    guardarCopia()
   }
 
   function recibirCatalogo(cat) {
@@ -419,10 +483,13 @@ export const useCajaStore = defineStore('caja', () => {
   }
 
   async function finalizar({ pagos, canal, destino }) {
+    const precios = new Map(detalle.value.map((l) => [l.key, l.calculo?.precio_unitario]))
     const cuerpo = {
       venta_id: ventaId.value,
       lineas: lineas.value.map((l) => ({
         presentacion_id: l.presentacion_id, cantidad: l.cantidad, ...(l.lote_id ? { lote_id: l.lote_id } : {}), ...(l.descuento ? { descuento: l.descuento } : {}),
+        // Precio con el que se cobró, por si la venta termina saliendo sin conexión
+        precio_offline: precios.get(l.key) ?? null,
       })),
       lista_precios_id: listaId.value, total_esperado: totales.value.total, pagos, pide_factura: pideFactura.value, cliente_id: cliente.value?.id || null,
       formulas: formulasParaCobrar(),
@@ -439,15 +506,28 @@ export const useCajaStore = defineStore('caja', () => {
     // Un respaldo que ya salió termina antes de finalizar (si no, llegaría después y la venta ya no estaría abierta)
     await respaldoEnCurso?.catch(() => {})
     try {
-      const { data } = await post('/venta/finalizar', cuerpo, { headers: { 'Idempotency-Key': claveCobro }, entidad: 'venta', entidadId: ventaId.value })
+      if (!enLinea.value) return await finalizarSinConexion(cuerpo)
+      let respuesta
+      try {
+        respuesta = await post('/venta/finalizar', cuerpo, { headers: { 'Idempotency-Key': claveCobro }, entidad: 'venta', entidadId: ventaId.value })
+      } catch (error) {
+        // Se cayó la red al cobrar: la venta sigue sin conexión con la misma llave (el servidor nunca la duplica)
+        if (error instanceof ApiError && error.status === 0) {
+          enLinea.value = false
+          return await finalizarSinConexion(cuerpo)
+        }
+        throw error
+      }
+      const { data } = respuesta
       clearTimeout(temporizador)
       ultimoRespaldo = ''
       ultimaVenta.value = data
       limpiar()
       claveCobro = null
       cuerpoCobro = ''
-      // Las existencias cambiaron: el catálogo se refresca sin frenar la caja
+      // Las existencias cambiaron: el catálogo se refresca sin frenar la caja; la venta usó un número del bloque de la caja
       recargarCatalogo().catch(() => {})
+      reservarNumeros()
       return data
     } catch (error) {
       if (error instanceof ApiError && error.status !== 0) {
@@ -462,6 +542,11 @@ export const useCajaStore = defineStore('caja', () => {
         if (l) {
           errorLinea.value = { [l.key]: error.message.replace(/^Línea \d+: /, '') }
           seleccion.value = error.data.linea - 1
+          // Otra caja vendió lo último: se ofrecen equivalentes (F2-01 §11)
+          if (error.data.codigo === 'existencia_insuficiente' && !error.data.disponible) {
+            const producto = porId.value.get(l.producto_id)
+            if (producto) agotado.value = { producto, presentacion: producto.presentaciones.find((x) => x.id === l.presentacion_id), cantidad: l.cantidad }
+          }
         }
         await recargarCatalogo().catch(() => {})
       }
@@ -471,6 +556,125 @@ export const useCajaStore = defineStore('caja', () => {
       throw error
     } finally {
       cobrando = false
+    }
+  }
+
+  function tokenLocal() {
+    const bytes = crypto.getRandomValues(new Uint8Array(24))
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  }
+
+  /* La venta ya ocurrió: queda en la cola del navegador con su llave, hora, número reservado y enlace del QR.
+     Lo que no se puede sin conexión se avisa antes de guardar (F2-01 §9.3) */
+  async function finalizarSinConexion(cuerpo) {
+    if (cuerpo.formulas?.length || formulaPendiente.value.length) {
+      throw new ApiError('Sin conexión no se venden productos con fórmula: espere a que vuelva el internet o quite esas líneas.', 409)
+    }
+    const doc = documento.value
+    const numero = await tomarNumero(doc.tipo)
+    const token = tokenLocal()
+    const vendidaEn = new Date().toISOString()
+    const item = {
+      id: cuerpo.venta_id, orden: Date.now(), clave: claveCobro, usuario_id: auth.usuario?.id, estado: 'pendiente', error: null,
+      total: totales.value.total, creado_en: vendidaEn,
+      cuerpo: { ...cuerpo, sin_conexion: true, vendida_en: vendidaEn, token_publico: token, ...(numero ? { numero_reservado: { reserva_id: numero.reserva_id, numero: numero.numero } } : {}) },
+    }
+    await almacen.colaAgregar(item)
+    // Las existencias del navegador bajan como si el servidor ya lo supiera
+    for (const l of detalle.value) {
+      for (const a of l.asignaciones || []) {
+        const e = l.producto.existencias.find((x) => x.lote_id === a.lote_id && x.ubicacion_id === a.ubicacion_id)
+        if (e) {
+          e.unidades -= a.tomar
+          e.caja_abierta = l.producto.factor_caja ? Math.max(0, e.unidades) % l.producto.factor_caja : 0
+        }
+      }
+    }
+    productos.value = [...productos.value]
+    guardarCopia()
+    const efectivo = cuerpo.pagos.filter((p) => contexto.value?.metodos.find((m) => m.id === p.metodo_pago_id)?.tipo === 'efectivo')
+      .reduce((s, p) => s + p.valor, 0)
+    const electronicos = cuerpo.pagos.reduce((s, p) => s + p.valor, 0) - efectivo
+    const resultado = {
+      venta_id: cuerpo.venta_id, total: item.total, sin_conexion: true, token, enlace: `${window.location.origin}/c/${token}`, qr: null,
+      recibido_efectivo: efectivo || null, cambio: efectivo ? efectivo - (item.total - electronicos) : null, abrir_cajon: efectivo > 0,
+      documento: { tipo: doc.tipo, nombre: doc.nombre, numero: numero ? `${numero.prefijo}-${numero.numero}` : null, estado: 'sin_conexion', modo: doc.modo },
+      local: datosLocalesDelTiquete(cuerpo, numero, vendidaEn, token),
+    }
+    ultimoRespaldo = ''
+    ultimaVenta.value = resultado
+    limpiar()
+    claveCobro = null
+    cuerpoCobro = ''
+    await leerCola()
+    return resultado
+  }
+
+  // Tiquete impreso sin conexión: lo mismo que arma el servidor, con lo que hay en el navegador
+  function datosLocalesDelTiquete(cuerpo, numero, vendidaEn, token) {
+    const ctx = contexto.value
+    const doc = documento.value
+    return {
+      empresa: { nombre: auth.usuario?.empresa?.nombre || '', razon_social: auth.usuario?.empresa?.razon_social || '', nit: auth.usuario?.empresa?.nit || '' },
+      sede: { nombre: ctx?.sede?.nombre || '', direccion: ctx?.sede?.direccion || '' }, caja: ctx?.caja?.nombre, cajero: ctx?.usuario?.nombre,
+      fecha: vendidaEn, cliente: cliente.value ? { nombre: cliente.value.nombre, tipo_documento: cliente.value.tipo_documento, documento: '' } : null,
+      documento: { nombre: doc.nombre, numero: numero ? `${numero.prefijo}-${numero.numero}` : null, estado_texto: 'Sin conexión: se sincroniza al volver el internet' },
+      lineas: detalle.value.map((l) => ({ descripcion: `${l.producto.nombre} · ${l.presentacion.nombre}`, cantidad: l.cantidad,
+                                          precio_unitario: l.calculo?.precio_unitario || 0, bruto: l.calculo?.bruto || 0, descuento: l.calculo?.descuento || 0,
+                                          lotes: (l.asignaciones || []).filter((a) => a.lote && a.lote !== 'SIN-LOTE').map((a) => ({ numero: a.lote, vence_en: a.vence_en })) })),
+      subtotal: totales.value.subtotal, descuentos: totales.value.descuentos, impuestos: totales.value.impuestos, total: totales.value.total,
+      pagos: cuerpo.pagos.map((p) => ({ metodo: ctx?.metodos.find((m) => m.id === p.metodo_pago_id)?.nombre || '', valor: p.valor })),
+      recibido_efectivo: null, cambio: null, leyendas: doc.modo === 'basico' ? [ctx?.facturacion?.leyenda].filter(Boolean) : [],
+      enlace: `${window.location.origin}/c/${token}`, qr: null,
+    }
+  }
+
+  /* Envía la cola en orden, una por una, con su llave de idempotencia. Un error de negocio deja la venta marcada y sigue
+     con las demás; sin red se detiene y espera */
+  async function sincronizar() {
+    if (sincronizando.value) return
+    // La caja abrió sin internet con la sesión local: primero se renueva la sesión real
+    if (!auth.token && !(await auth.renovar())) return 0
+    sincronizando.value = true
+    let enviadas = 0
+    try {
+      await leerCola()
+      for (const item of cola.value.filter((x) => x.estado !== 'error')) {
+        try {
+          await post('/venta/finalizar', item.cuerpo, { headers: { 'Idempotency-Key': item.clave } })
+          await almacen.colaQuitar(item.id)
+          enviadas += 1
+          enLinea.value = true
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 0) {
+            enLinea.value = false
+            break
+          }
+          await almacen.colaActualizar({ ...item, estado: 'error', error: error.message })
+        }
+      }
+    } finally {
+      await leerCola()
+      sincronizando.value = false
+    }
+    if (enviadas) {
+      recargarCatalogo().catch(() => {})
+      recargarContexto().catch(() => {})
+      reservarNumeros()
+    }
+    return enviadas
+  }
+
+  async function reintentarError(item) {
+    await almacen.colaActualizar({ ...item, estado: 'pendiente', error: null })
+    return sincronizar()
+  }
+
+  function alCambiarConexion(conectado) {
+    enLinea.value = conectado
+    if (conectado) {
+      sincronizar()
+      if (desdeCopia.value) cargar().catch(() => {})
     }
   }
 
@@ -553,5 +757,6 @@ export const useCajaStore = defineStore('caja', () => {
     cargar, recargarContexto, recargarCatalogo, precioDe, agregar, escanear, agregarConPrefijo, buscar, cambiarCantidad,
     cambiarPresentacion, elegirLote, ponerDescuento, quitar, limpiar, asignarCliente, ventaPerdida, venderLoQueHay, respaldar, ponerEnEspera, enEspera, retomar, descartar, finalizar, comprobante,
     ultimo, abrirTurno, movimiento, auth, formatMoney,
+    enLinea, desdeCopia, cola, colaErrores, sincronizando, sincronizar, reintentarError, alCambiarConexion,
   }
 })

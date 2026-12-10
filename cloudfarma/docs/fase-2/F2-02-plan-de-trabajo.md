@@ -46,6 +46,8 @@ Conector **simulado** (validado, rechazado, demora, caída), cola con reintentos
 
 ## Bloque 6 · Tablet, sin internet y cierre de fase
 
+**Estado: listo (2026-12-10).** Decisiones en ADR-032; pruebas en `backend/tests/test_sin_conexion.py`, `test_tres_modos.py` y los recorridos `e2e/sin_conexion.py` y `e2e/tablet.py`. Cierre de la fase en [F2-03](F2-03-cierre-de-fase.md).
+
 Caja en tablet (boceto 04), PWA con catálogo local y cola de ventas sin conexión (idempotencia, numeración por bloques), y las pruebas de extremo a extremo de F2-01 §12 en escritorio, tablet y los 3 modos.
 
 ## Fuera de esta fase o pendientes de decisión

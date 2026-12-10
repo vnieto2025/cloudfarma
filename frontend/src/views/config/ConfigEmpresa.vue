@@ -18,12 +18,12 @@ const editar = ref(null)
 
 const PLANTILLAS = { administrador: 'Administrador', regente: 'Regente', cajero: 'Cajero', bodega: 'Bodega', contador: 'Contador' }
 const CANALES = { impreso: 'Impreso', qr: 'QR en pantalla', whatsapp: 'WhatsApp', correo: 'Correo', ninguno: 'Ninguno' }
-const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias']
+const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion']
 const FOTO_FORMULA = { nunca: 'Nunca', controlados: 'Solo en controlados', siempre: 'Siempre' }
 const ETIQUETAS_NUMERO = {
   alerta_vencimiento_dias: 'Días antes del vencimiento', descuento_manual_umbral_pct: 'Porcentaje',
   arqueo_umbral_diferencia: 'Pesos de diferencia (sobrante o faltante)', ventas_espera_max: 'Máximo por caja',
-  formula_antiguedad_dias: 'Días desde la expedición (0 = sin límite)', devolucion_plazo_dias: 'Días desde la venta',
+  formula_antiguedad_dias: 'Días desde la expedición (0 = sin límite)', devolucion_plazo_dias: 'Días desde la venta', bloque_numeracion: 'Números por caja',
 }
 
 async function load() {
@@ -50,6 +50,7 @@ function texto(p) {
     case 'comprobante_defecto': return CANALES[v.canal] || v.canal
     case 'formula_antiguedad_dias': return v.valor ? `${v.valor} días` : 'Sin límite'
     case 'devolucion_plazo_dias': return `${v.valor} días`
+    case 'bloque_numeracion': return `${v.valor} números`
     case 'formula_foto': return FOTO_FORMULA[v.valor] || v.valor
     case 'formula_rx_obligatoria': return v.valor ? 'Sí' : 'No (solo los controlados)'
     default: return JSON.stringify(v)

@@ -67,7 +67,8 @@ class Caja:
                 borrador = {"id": propio.id, "carrito": propio.carrito, "actualizado_en": propio.actualizado_en}
         mezcla = parametro(self.db, empresa_id, "precio_cantidades_mixtas") or {}
         return self.tools.output(200, "Contexto de la caja.", {
-            "terminal": {"autorizada": autorizada, "id": terminal.get("id"), "nombre": terminal.get("nombre"), "con_caja": bool(caja)},
+            "terminal": {"autorizada": autorizada, "id": terminal.get("id"), "nombre": terminal.get("nombre"), "con_caja": bool(caja),
+                         "tipo": terminal.get("tipo") or "pc"},
             "caja": {"id": caja.id, "nombre": caja.nombre, "base_defecto": caja.base_defecto, "ocupada_por": ocupada_por} if caja else None,
             "sede": {"id": sede.id, "nombre": sede.nombre} if sede else None,
             "usuario": {"id": usuario.id, "nombre": usuario.nombre},
@@ -181,7 +182,7 @@ class Caja:
                     "codigos": [c.codigo for c in codigos.get(x.id, [])]} for x in de_venta],
                 "existencias": existencias.get(p.id, []),
             })
-        return self.tools.output(200, "Catálogo de la sede.", {"sede_id": sede_id, "generado_en": now(), "productos": resultado})
+        return self.tools.output_rapido(200, "Catálogo de la sede.", {"sede_id": sede_id, "generado_en": now(), "productos": resultado})
 
     @staticmethod
     def numero(valor):
@@ -217,3 +218,13 @@ class Caja:
         self.db.add(fila)
         self.db.commit()
         return self.tools.output(201, "Venta perdida registrada.", {"id": fila.id, "unidades": unidades})
+
+    # ---------- Números para vender sin conexión (F2-00 §8) ----------
+
+    def reservar_numeracion(self, data: dict):
+        from Utils import bloques
+        caja = self.querys.caja_de_terminal()
+        modo = modo_de(self.db, self.ctx["empresa_id"])
+        reservas = bloques.reservar(self.db, self.ctx, caja, modo)
+        self.db.commit()
+        return self.tools.output(200, "Números reservados para trabajar sin conexión.", {"modo": modo, "reservas": reservas})

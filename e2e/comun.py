@@ -23,8 +23,9 @@ def abrir_navegador(p):
     return p.chromium.launch(channel=os.getenv("E2E_NAVEGADOR", "msedge"))
 
 
-def contexto(browser, ancho=1440, alto=900):
-    page = browser.new_page(viewport={"width": ancho, "height": alto})
+def contexto(browser, ancho=1440, alto=900, tactil=False):
+    """ Pestaña nueva con su propio contexto (cookies). tactil=True emula una pantalla táctil (tablet) """
+    page = browser.new_context(viewport={"width": ancho, "height": alto}, has_touch=tactil).new_page()
     page.on("console", lambda m: errores.append(m.text) if m.type == "error" else None)
     return page
 
@@ -129,7 +130,7 @@ def ejecutar(sql: str):
                    env={**os.environ, "DB_NAME": os.getenv("DB_NAME_E2E", "cloudfarma_e2e")})
 
 
-def emparejar_caja(page, nombre="Caja 1 · mostrador"):
+def emparejar_caja(page, nombre="Caja 1 · mostrador", tipo=None):
     """ La administradora deja este navegador emparejado como terminal de la Caja 1 y sale """
     import re as _re  # noqa: F401
     from playwright.sync_api import expect
@@ -138,6 +139,8 @@ def emparejar_caja(page, nombre="Caja 1 · mostrador"):
     page.get_by_role("button", name="+ Nueva terminal").click()
     page.get_by_role("dialog").get_by_label("Nombre").fill(nombre)
     page.get_by_role("dialog").get_by_label("Caja").select_option(label="Sede Centro · Caja 1")
+    if tipo:
+        page.get_by_role("dialog").get_by_label("Tipo").select_option(label=tipo)
     page.get_by_role("dialog").get_by_role("button", name="Crear y generar código").click()
     codigo = page.get_by_role("dialog", name=f"Código para {nombre}").locator(".codigo-grande").inner_text()
     page.get_by_role("button", name="Listo").click()

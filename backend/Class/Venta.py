@@ -9,6 +9,7 @@ from Utils.inventario import ServicioInventario
 from Utils import idempotencia
 from Utils.facturacion import elegir_tipo_documento, modo_de, topes, crear_documento, documento_previsto, NOMBRES, numero_visible
 from Utils.comprobante import datos_comprobante, tiquete_texto, enlace, qr_svg
+from Utils import bloques
 from Utils.formulas import validar as validar_formulas, parametros_de as formulas_parametros
 from Querys.caja import CajaQuerys
 from Models.venta_model import VentaModel
@@ -176,6 +177,40 @@ class Venta:
             aplicados.append((efectivo[0][0], falta, None))
         return aplicados, (recibido if efectivo else None), (recibido - falta if efectivo else None)
 
+    @staticmethod
+    def hora_sin_conexion(valor):
+        """ Hora real de la venta hecha sin conexión: no futura ni de hace más de 3 días """
+        from datetime import datetime, timedelta
+        try:
+            hora = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+        except ValueError:
+            raise CustomException("La hora de la venta sin conexión no es válida.")
+        if hora.tzinfo is None:
+            raise CustomException("La hora de la venta sin conexión debe traer zona horaria.")
+        ahora = now()
+        if hora > ahora + timedelta(minutes=5) or hora < ahora - timedelta(days=3):
+            raise CustomException("La hora de la venta sin conexión está fuera de rango: revise el reloj del equipo.", 409)
+        return min(hora, ahora)
+
+    def token_para(self, data: dict, sin_conexion: bool) -> str:
+        """ El enlace del QR: sin conexión lo genera la caja para que el tiquete impreso sirva después """
+        import re
+        token = str(data.get("token_publico") or "")
+        if sin_conexion and re.fullmatch(r"[A-Za-z0-9_-]{24,64}", token):
+            if not self.querys.scoped(VentaModel).filter(VentaModel.token_publico == token).first():
+                return token
+        return secrets.token_urlsafe(18)
+
+    def alertas_sin_conexion(self, venta, faltantes: list, precio_distinto: bool):
+        """ Lo que quedó raro al sincronizar: faltantes de inventario (alerta de inconsistencia) y precios distintos """
+        if faltantes:
+            self.querys.audit("inventario.alerta.faltante_sin_conexion", "venta", venta.id,
+                              motivo="Venta sin conexión con más de lo que había: revise con un conteo o un ajuste.",
+                              despues={"faltantes": faltantes}, commit=False)
+        if precio_distinto:
+            self.querys.audit("caja.venta.precio_sin_conexion", "venta", venta.id, motivo="Se cobró con el precio que tenía la caja sin conexión.",
+                              despues={"total": venta.total}, commit=False)
+
     def cliente_para(self, cliente_id, tipo: str, modo: str):
         """ El cliente de la venta y los datos que exige el documento que sale (F2-01 §5.2, F2-00 §3.2 y §3.3): en modo POS,
             al cruzar a factura electrónica hay que identificar al adquirente; en modo factura, sin cliente sale a consumidor final """
@@ -252,13 +287,25 @@ class Venta:
         if venta and (venta.estado not in ("borrador", "en_espera") or venta.caja_id != caja.id):
             raise CustomException("Esa venta ya se finalizó o no es de esta caja.", 409)
 
+        # Venta hecha sin conexión que llega de la cola de la caja (F2-01 §9, 15.5): ya ocurrió, se acepta siempre
+        sin_conexion = data.get("sin_conexion") is True
+        vendida_en = self.hora_sin_conexion(data.get("vendida_en")) if sin_conexion else None
         cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(data["lineas"], caja.sede_id, data.get("lista_precios_id"))
         t = cotizacion["totales"]
+        requiere, precio_distinto = list(cotizacion["requiere"]), False
         if data.get("total_esperado") not in (None, "") and int(data["total_esperado"]) != t["total"]:
-            # No se cobra distinto de lo que vio el cliente (F2-01 §3.7 paso 2)
-            raise CustomException("Los precios cambiaron: revisa la venta antes de cobrar.", 409,
-                                  {"codigo": "precios_cambiaron", **self.cotizacion_publica(cotizacion)})
-        autorizaciones = self.autorizar(cotizacion["requiere"], venta_id)
+            if sin_conexion and all(l.get("precio_offline") not in (None, "") for l in data["lineas"]):
+                # Se cobró con el precio que tenía la caja: se respeta y queda en la auditoría
+                lineas = [{**l, "precio_manual": l["precio_offline"]} for l in data["lineas"]]
+                cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(lineas, caja.sede_id, data.get("lista_precios_id"))
+                t = cotizacion["totales"]
+                requiere = [r for r in cotizacion["requiere"] if r != "caja.cambiar_precio"]
+                precio_distinto = True
+            else:
+                # No se cobra distinto de lo que vio el cliente (F2-01 §3.7 paso 2)
+                raise CustomException("Los precios cambiaron: revisa la venta antes de cobrar.", 409,
+                                      {"codigo": "precios_cambiaron", **self.cotizacion_publica(cotizacion)})
+        autorizaciones = self.autorizar(requiere, venta_id)
         aplicados, recibido, cambio = self.pagos(data, t["total"])
         modo = modo_de(self.db, self.ctx["empresa_id"])
         tp = topes(self.db, self.ctx["empresa_id"])
@@ -274,9 +321,9 @@ class Venta:
                   "cliente_id": cliente.id if cliente else None, "lista_precios_id": cotizacion["lista"].id,
                   "subtotal": t["subtotal"], "descuentos": t["descuentos"], "impuestos": t["impuestos"], "total": t["total"],
                   "recibido_efectivo": recibido, "cambio": cambio, "pide_factura": data.get("pide_factura") is True,
-                  "clave_idempotencia": self.ctx["idempotencia"].strip(), "token_publico": secrets.token_urlsafe(18), "carrito": None,
+                  "clave_idempotencia": self.ctx["idempotencia"].strip(), "token_publico": self.token_para(data, sin_conexion), "carrito": None,
                   "comprobante_canal": canal, "comprobante_destino": clean_text(data.get("comprobante", {}).get("destino")),
-                  "finalizada_en": now(), "terminal_id": self.ctx["terminal"]["id"]}
+                  "finalizada_en": vendida_en or now(), "terminal_id": self.ctx["terminal"]["id"], "creada_sin_conexion": sin_conexion}
         if venta:
             for k, v in campos.items():
                 setattr(venta, k, v)
@@ -286,7 +333,7 @@ class Venta:
         self.db.flush()
 
         inventario = ServicioInventario(self.db, self.ctx)
-        filas = {}
+        filas, faltantes = {}, []
         for linea in cotizacion["lineas"]:
             producto, presentacion = linea["producto"], linea["presentacion"]
             asignaciones, elegido = [], None
@@ -294,11 +341,17 @@ class Venta:
                 try:
                     asignaciones = inventario.asignar_salida(producto, caja.sede_id, linea["unidades"],
                                                              por_caja=producto.presentacion_cerrada_id == presentacion.id,
-                                                             lote_preferido=linea["lote_id"], ubicacion_preferida=linea["ubicacion_id"])
+                                                             lote_preferido=linea["lote_id"], ubicacion_preferida=linea["ubicacion_id"],
+                                                             permitir_faltante=sin_conexion)
+                    if inventario.faltante:
+                        faltantes.append({"producto": producto.nombre, "unidades": inventario.faltante})
                 except CustomException as e:
-                    # Se dice QUÉ línea falló y nada se cobra (F2-01 §3.7)
-                    raise CustomException(f"Línea {linea['numero']}: {e.message}", e.codigo, {**(e.data or {}), "linea": linea["numero"],
-                                                                                              "producto_id": str(producto.id)})
+                    # Se dice QUÉ línea falló y nada se cobra (F2-01 §3.7); si otra caja vendió lo último, el mensaje de §11
+                    mensaje = e.message
+                    if (e.data or {}).get("codigo") == "existencia_insuficiente" and not (e.data or {}).get("disponible"):
+                        mensaje = f"Ya no hay existencia de {producto.nombre}. Le mostramos equivalentes."
+                    raise CustomException(f"Línea {linea['numero']}: {mensaje}", e.codigo, {**(e.data or {}), "linea": linea["numero"],
+                                                                                           "producto_id": str(producto.id)})
                 if linea["lote_id"]:
                     # Lote elegido a mano (Ctrl+L) o reasignado porque otra caja lo vendió (F2-01 §2.3)
                     elegido = "reasignado" if any(a[1].id != linea["lote_id"] for a in asignaciones) else "elegido"
@@ -311,7 +364,7 @@ class Venta:
             self.db.flush()
             filas[linea["numero"]] = fila
             if asignaciones:
-                for mov in inventario.registrar_salida(producto, asignaciones, "venta", "venta", venta.id):
+                for mov in inventario.registrar_salida(producto, asignaciones, "venta", "venta", venta.id, permitir_negativo=sin_conexion):
                     self.db.add(VentaLineaLoteModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "venta_linea_id": fila.id,
                                                      "lote_id": mov.lote_id, "ubicacion_id": mov.ubicacion_id, "unidades": -mov.unidades,
                                                      "costo_unitario_milesimas": mov.costo_unitario_milesimas, "movimiento_id": mov.id}))
@@ -326,7 +379,13 @@ class Venta:
                                              "metodo_pago_id": metodo.id, "tipo": "venta", "valor": valor, "venta_id": venta.id,
                                              "usuario_id": self.ctx["usuario_id"]}))
 
-        documento = crear_documento(self.db, self.ctx["empresa_id"], caja.sede_id, venta.id, tipo, modo, caja.id)
+        reservado = bloques.usar(self.db, self.ctx["empresa_id"], caja.id, tipo, data.get("numero_reservado")) if sin_conexion else None
+        documento = crear_documento(self.db, self.ctx["empresa_id"], caja.sede_id, venta.id, tipo, modo, caja.id, reservado=reservado)
+        if sin_conexion and documento.estado == "pendiente":
+            # El documento electrónico entra en contingencia desde la hora de la venta (48 h, F2-00 §6.2)
+            documento.en_contingencia_desde = vendida_en
+        if sin_conexion:
+            self.alertas_sin_conexion(venta, faltantes, precio_distinto)
         self.db.flush()
         self.querys.audit("caja.venta.finalizar", "venta", venta.id, despues={
             "total": t["total"], "documento": NOMBRES[tipo], "numero": numero_visible(documento), "pagos": [

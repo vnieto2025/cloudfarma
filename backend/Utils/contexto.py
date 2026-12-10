@@ -66,7 +66,7 @@ def terminal_de(db, sesion):
     terminal = db.get(TerminalModel, sesion.terminal_id) if sesion and sesion.terminal_id else None
     verificada = bool(terminal and terminal.estado == "activa" and sesion.terminal_verificada_en
                       and sesion.terminal_verificada_en > now() - timedelta(hours=TERMINAL_HORAS))
-    return verificada, ({"id": terminal.id, "nombre": terminal.nombre, "caja_id": terminal.caja_id} if verificada else None)
+    return verificada, ({"id": terminal.id, "nombre": terminal.nombre, "caja_id": terminal.caja_id, "tipo": terminal.tipo} if verificada else None)
 
 
 def datos_de_usuario(db, usuario, sesion=None) -> dict:

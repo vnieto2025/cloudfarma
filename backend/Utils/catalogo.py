@@ -112,6 +112,8 @@ PARAMETROS_EMPRESA = {
     "formula_rx_obligatoria": {"valor": True},
     # Devoluciones (F2-01 §7.1): plazo en días [POR VERIFICAR con la droguería]
     "devolucion_plazo_dias": {"valor": 30},
+    # Números que cada caja reserva para vender sin conexión (F2-00 §8)
+    "bloque_numeracion": {"valor": 50},
 }
 
 

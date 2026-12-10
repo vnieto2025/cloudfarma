@@ -100,12 +100,18 @@ def siguiente_numero(db, empresa_id, sede_id, tipo: str, caja_id=None):
     return {"numeracion_id": fila.id, "prefijo": fila.prefijo, "numero": fila.siguiente}
 
 
-def crear_documento(db, empresa_id, sede_id, venta_id, tipo: str, modo: str, caja_id=None, origen_id=None) -> DocumentoVentaModel:
+def crear_documento(db, empresa_id, sede_id, venta_id, tipo: str, modo: str, caja_id=None, origen_id=None, reservado=None) -> DocumentoVentaModel:
     """ Documento de la venta (o devolución) en la misma transacción. Básico: numerado y emitido """
     documento = DocumentoVentaModel({"id": nuevo_id(), "empresa_id": empresa_id, "sede_id": sede_id, "venta_id": venta_id,
                                      "documento_origen_id": origen_id, "modo": modo, "tipo": tipo, "estado": "pendiente"})
-    if modo == Modo.BASICO.value:
-        numero = siguiente_numero(db, empresa_id, sede_id, tipo, caja_id)
+    if reservado:
+        # Número del bloque que la caja usó sin conexión (F2-00 §8)
+        documento.numeracion_id, documento.prefijo, documento.numero = reservado["numeracion_id"], reservado["prefijo"], reservado["numero"]
+        if modo == Modo.BASICO.value:
+            documento.estado = "emitido"
+    elif modo == Modo.BASICO.value:
+        from Utils.bloques import siguiente_de_reserva
+        numero = siguiente_de_reserva(db, empresa_id, caja_id, tipo) or siguiente_numero(db, empresa_id, sede_id, tipo, caja_id)
         if not numero:
             # El consecutivo interno no tiene tope ni vigencia: solo falta si alguien lo inactivó
             raise CustomException("La sede no tiene consecutivo de comprobantes activo. Revisa Configuración → Facturación.", 409)
@@ -114,7 +120,8 @@ def crear_documento(db, empresa_id, sede_id, venta_id, tipo: str, modo: str, caj
     elif tipo not in ("nota_ajuste_pos", "nota_credito"):
         # Rango DIAN de la caja o la sede. Si está agotado o vencido la venta sigue: el documento queda pendiente
         # sin número y el envío lo numera cuando haya un rango nuevo (F2-00 §8)
-        numero = siguiente_numero(db, empresa_id, sede_id, tipo, caja_id)
+        from Utils.bloques import siguiente_de_reserva
+        numero = siguiente_de_reserva(db, empresa_id, caja_id, tipo) or siguiente_numero(db, empresa_id, sede_id, tipo, caja_id)
         if numero:
             documento.numeracion_id, documento.prefijo, documento.numero = numero["numeracion_id"], numero["prefijo"], numero["numero"]
     db.add(documento)

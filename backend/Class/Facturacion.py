@@ -172,6 +172,12 @@ class Facturacion:
                                                    "motivo": motivo, "usuario_id": self.ctx["usuario_id"]}))
         if nuevo == "basico":
             self.registrar_declaracion()
+        # Los bloques de números de las cajas eran del modo anterior: se liberan y lo no usado queda como salto (F2-00 §8)
+        from Utils import bloques
+        saltos = bloques.liberar(self.db, self.empresa_id)
+        if saltos:
+            self.querys.audit("facturacion.numeracion.saltos", "config_facturacion", self.empresa_id,
+                              motivo="Números reservados por las cajas sin usar al cambiar el modo", despues={"saltos": saltos}, commit=False)
         self.db.flush()
         self.querys.audit("facturacion.modo.cambiar", "config_facturacion", self.empresa_id, motivo=motivo,
                           antes={"modo": anterior}, despues={"modo": nuevo}, commit=False)

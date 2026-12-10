@@ -230,6 +230,7 @@ class Turno:
                                      "esperado": esperado, "contado": contado, "diferencia": diferencia, "ciego": metodo.conteo_manual,
                                      "billetes": billetes, "autorizacion_id": autorizacion_id}))
         turno.estado, turno.cerrado_en, turno.cerrado_por = "cerrado", now(), self.ctx["usuario_id"]
+
         if nota:
             turno.nota = nota
         self.db.flush()

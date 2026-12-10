@@ -265,8 +265,10 @@ class ServicioInventario:
         return lista
 
     def asignar_salida(self, producto, sede_id, unidades: int, por_caja=False, lote_preferido=None, ubicacion_preferida=None,
-                       incluir_no_vendibles=False):
-        """ Calcula de dónde sale (sin escribir): [(existencia, lote, ubicacion, unidades)] """
+                       incluir_no_vendibles=False, permitir_faltante=False):
+        """ Calcula de dónde sale (sin escribir): [(existencia, lote, ubicacion, unidades)].
+            permitir_faltante: venta hecha sin conexión que ya ocurrió (15.5): lo que no alcance sale del primer lote y queda
+            en negativo; self.faltante dice cuántas unidades faltaron para la alerta de inconsistencia """
         if unidades <= 0:
             raise CustomException("La cantidad que sale debe ser mayor que cero.")
         f = self.factor_caja(producto)
@@ -314,6 +316,12 @@ class ServicioInventario:
                 if not pendiente:
                     break
 
+        self.faltante = 0
+        if pendiente > 0 and permitir_faltante:
+            destino = candidatos[0] if candidatos else self.existencia_cualquiera(producto, sede_id)
+            if destino:
+                tomar(destino, pendiente)
+                self.faltante, pendiente = pendiente, 0
         if pendiente > 0:
             total = sum(c[0].unidades for c in candidatos)
             if f:
@@ -326,13 +334,22 @@ class ServicioInventario:
                                   {"codigo": "existencia_insuficiente", "disponible": total})
         return [(c[0], c[1], c[2], cantidad) for c, cantidad in tomado.values()]
 
-    def registrar_salida(self, producto, asignaciones, tipo: str, documento_tipo: str, documento_id, motivo=None):
+    def existencia_cualquiera(self, producto, sede_id):
+        """ Para un faltante: la existencia más reciente del producto en la sede aunque esté en cero (lote y ubicación conocidos) """
+        filas = [f for f in self.bloquear(producto.id, sede_id)]
+        if not filas:
+            return None
+        fila = max(filas, key=lambda f: (f.unidades, f.actualizado_en))
+        return (fila, self.db.get(LoteModel, fila.lote_id), self.db.get(UbicacionModel, fila.ubicacion_id))
+
+    def registrar_salida(self, producto, asignaciones, tipo: str, documento_tipo: str, documento_id, motivo=None, permitir_negativo=False):
         if tipo not in TIPOS_SALIDA:
             raise CustomException("Tipo de salida no válido.")
         movimientos = []
         for existencia, _, ubicacion, cantidad in sorted(asignaciones, key=lambda a: (a[0].lote_id, a[0].ubicacion_id)):
             costo = self.costo(producto.id, ubicacion.sede_id)
-            movimientos.append(self.aplicar(existencia, producto, -cantidad, tipo, documento_tipo, documento_id, motivo, costo))
+            movimientos.append(self.aplicar(existencia, producto, -cantidad, tipo, documento_tipo, documento_id, motivo, costo,
+                                            permitir_negativo=permitir_negativo))
         return movimientos
 
     def salida_de(self, producto, lote, ubicacion, unidades: int, tipo: str, documento_tipo: str, documento_id, motivo=None):

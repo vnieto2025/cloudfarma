@@ -141,6 +141,8 @@ def medir(codigo_muestra=None):
         ("Filtro «Sin INVIMA»", "/producto/list", {"filtro": "sin_invima"}),
         ("Lotes y vencimientos (20.000 lotes)", "/inventario/lotes", {}),
         ("Lotes por vencer", "/inventario/lotes", {"filtro": "por_vencer"}),
+        # Fase 2: lo que descarga la caja al abrir (09-caja §9.16: abrir con 6.000 productos en menos de 3 s)
+        ("Catálogo de la caja (6.000 productos)", "/caja/catalogo", {}),
     ]
     filas = []
     for nombre, ruta, cuerpo in casos:
@@ -154,11 +156,15 @@ def medir(codigo_muestra=None):
         filas.append((nombre, statistics.median(tiempos), tiempos[int(len(tiempos) * 0.95) - 1]))
     print(f"\n{'Caso':40} {'mediana':>10} {'p95':>10}")
     for nombre, mediana, p95 in filas:
-        marca = "" if p95 < OBJETIVO_MS or "Lotes" in nombre else "  ← sobre 200 ms"
+        marca = "" if p95 < OBJETIVO_MS or "Lotes" in nombre or "Catálogo" in nombre else "  ← sobre 200 ms"
         print(f"{nombre:40} {mediana:8.0f} ms {p95:8.0f} ms{marca}")
     busquedas = [f for f in filas if f[0].startswith(("Buscar", "Escanear"))]
     ok = all(p95 < OBJETIVO_MS for _, _, p95 in busquedas)
     print("\nBúsqueda < 200 ms (p95):", "SÍ" if ok else "NO")
+    catalogo = next((f for f in filas if f[0].startswith("Catálogo")), None)
+    if catalogo:
+        print("Catálogo de la caja < 3 s (p95):", "SÍ" if catalogo[2] < 3000 else "NO")
+        ok = ok and catalogo[2] < 3000
     return ok
 
 

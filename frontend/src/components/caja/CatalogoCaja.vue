@@ -9,7 +9,9 @@ import { GRUPOS, filtrarGrupo, iniciales, colorGrupo, principal, existenciaTexto
 import ListaVirtual from '@/components/caja/ListaVirtual.vue'
 
 // Columna 1 de la caja (09-caja §9.3): cantidad, buscador con prefijos, categorías, vistas y aviso de agotado
-const emit = defineEmits(['resultado', 'ver', 'mover-linea', 'cantidad-linea', 'presentacion-linea', 'resolver-codigo'])
+// En tablet (09-caja §9.15): tocar un producto abre su detalle; mantener presionado elige la presentación; íconos grandes en 3 columnas
+const props = defineProps({ tablet: { type: Boolean, default: false } })
+const emit = defineEmits(['resultado', 'ver', 'mover-linea', 'cantidad-linea', 'presentacion-linea', 'resolver-codigo', 'detalle', 'camara'])
 const caja = useCajaStore()
 
 const buscador = ref(null)
@@ -23,7 +25,7 @@ const otrasSedes = ref([])
 const llaveVista = computed(() => `cf_caja_vista_${caja.contexto?.usuario.id || ''}_${caja.contexto?.terminal.id || ''}`)
 const vista = ref('lista')
 onMounted(() => {
-  try { vista.value = localStorage.getItem(llaveVista.value) || 'lista' } catch { /* sin almacenamiento */ }
+  try { vista.value = localStorage.getItem(llaveVista.value) || (props.tablet ? 'grandes' : 'lista') } catch { vista.value = props.tablet ? 'grandes' : 'lista' }
 })
 watch(vista, (v) => {
   try { localStorage.setItem(llaveVista.value, v) } catch { /* sin almacenamiento */ }
@@ -41,7 +43,18 @@ watch(activo, (i) => {
 })
 
 const ancho = ref(700)
-const columnas = computed(() => (vista.value === 'pequenos' ? (ancho.value > 900 ? 6 : 3) : vista.value === 'grandes' ? 2 : 1))
+const columnas = computed(() => (vista.value === 'pequenos' ? (ancho.value > 900 ? 6 : 3) : vista.value === 'grandes' ? (props.tablet ? 3 : 2) : 1))
+const camaraDisponible = typeof window !== 'undefined' && 'BarcodeDetector' in window && !!navigator.mediaDevices
+
+function tocar(indice, p) {
+  activo.value = indice
+  if (props.tablet) {
+    emit('ver', p)
+    emit('detalle', p)
+  } else {
+    agregarProducto(p)
+  }
+}
 const alto = computed(() => (vista.value === 'pequenos' ? 160 : vista.value === 'grandes' ? 250 : 49))
 const contenedor = ref(null)
 onMounted(() => {
@@ -192,7 +205,7 @@ defineExpose({ enfocar, escaneado, buscador, texto })
 </script>
 
 <template>
-  <section ref="contenedor" class="catalogo" aria-label="Catálogo">
+  <section ref="contenedor" class="catalogo" :class="{ tablet }" aria-label="Catálogo">
     <div class="busqueda">
       <div class="campo-cantidad">
         <label for="caja-cantidad">Cantidad</label>
@@ -213,6 +226,7 @@ defineExpose({ enfocar, escaneado, buscador, texto })
               @click="grupo = grupo === g.id ? null : g.id; enfocar()">{{ g.nombre }}</button>
     </div>
 
+    <button v-if="tablet && camaraDisponible" type="button" class="btn btn-secundario camara" @click="emit('camara')">Cámara</button>
     <div class="vistas" role="group" aria-label="Vista del catálogo">
       <button v-for="v in [['lista', 'Lista'], ['pequenos', 'Íconos pequeños'], ['grandes', 'Íconos grandes']]" :key="v[0]" type="button"
               :class="{ activo: vista === v[0] }" :aria-pressed="vista === v[0]" @click="vista = v[0]; enfocar()">{{ v[1] }}</button>
@@ -230,7 +244,7 @@ defineExpose({ enfocar, escaneado, buscador, texto })
         <template #default="{ item: p, indice }">
           <div v-if="vista === 'lista'" class="fila-producto" role="option" :aria-selected="indice === activo"
                :class="{ activa: indice === activo, agotada: estaAgotado(p) }" :data-producto="p.nombre"
-               @click="activo = indice; agregarProducto(p)" @contextmenu="abrirMenu($event, p)"
+               @click="tocar(indice, p)" @contextmenu="abrirMenu($event, p)"
                @touchstart.passive="inicioToque($event, p)" @touchend="finToque" @touchmove="finToque">
             <div class="prod">
               <span class="mini" :style="colorGrupo(p)">
@@ -254,7 +268,7 @@ defineExpose({ enfocar, escaneado, buscador, texto })
           </div>
           <div v-else class="tarjeta-producto" role="option" :aria-selected="indice === activo"
                :class="{ activa: indice === activo, agotada: estaAgotado(p) }" :data-producto="p.nombre"
-               @click="activo = indice; agregarProducto(p)" @contextmenu="abrirMenu($event, p)"
+               @click="tocar(indice, p)" @contextmenu="abrirMenu($event, p)"
                @touchstart.passive="inicioToque($event, p)" @touchend="finToque" @touchmove="finToque">
             <span class="mini grande" :style="colorGrupo(p)">
               <img v-if="p.miniatura" :src="p.miniatura" alt="" loading="lazy">
@@ -274,6 +288,8 @@ defineExpose({ enfocar, escaneado, buscador, texto })
         </template>
       </ListaVirtual>
     </div>
+
+    <p v-if="tablet" class="ayuda-tablet muted">Toca un producto para ver su detalle · mantén presionado para elegir caja, blíster o unidad</p>
 
     <div v-if="caja.agotado" class="aviso agotado" role="alert">
       <div class="agotado-texto">
@@ -640,6 +656,26 @@ defineExpose({ enfocar, escaneado, buscador, texto })
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
+}
+
+.ayuda-tablet {
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+}
+
+.camara {
+  min-height: 44px;
+}
+
+.catalogo.tablet .buscar {
+  min-height: 52px;
+  font-size: 17px;
+}
+
+.catalogo.tablet .chip {
+  min-height: 44px;
+  padding: 0 16px;
 }
 
 .velo-menu {

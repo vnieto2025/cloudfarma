@@ -25,6 +25,9 @@ import CierreTurnoDialog from '@/components/CierreTurnoDialog.vue'
 import DevolucionDialog from '@/components/caja/DevolucionDialog.vue'
 import { imprimirDevolucion } from '@/utils/tiquete'
 import { postData } from '@/services/api'
+import AppModal from '@/components/AppModal.vue'
+import TecladoNumerico from '@/components/caja/TecladoNumerico.vue'
+import CamaraDialog from '@/components/caja/CamaraDialog.vue'
 import { NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Pantalla de caja de escritorio (09-caja §9.1, bocetos 01 a 03 y 05). Todo se puede hacer sin mouse (§9.6).
@@ -50,14 +53,59 @@ const cierre = ref(false)
 const devolucion = ref(false)
 const devolucionRef = ref(null)
 const lectorVisto = ref(false)
-const enLinea = ref(navigator.onLine)
+const verCola = ref(false)
+// Caja en tablet (09-caja §9.15, boceto 04): la terminal es tablet o la pantalla es táctil y angosta
+const tactil = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse) and (max-width: 1366px)').matches
+const esTablet = computed(() => ctx.value?.terminal?.tipo === 'tablet' || tactil)
+const panelDetalle = ref(false)
+const masOpciones = ref(false)
+const lineaTeclado = ref(-1)
+const camara = ref(false)
+
+function abrirDetalle(producto) {
+  vistaProducto.value = producto
+  panelDetalle.value = true
+}
+
+function agregarDesdePanel(presentacion) {
+  const r = caja.agregarConPrefijo(vistaProducto.value, presentacion, { cantidad: null, tipo: null })
+  resultado(r)
+  if (r.ok) panelDetalle.value = false
+}
+
+function aceptarTeclado(n) {
+  const i = lineaTeclado.value
+  lineaTeclado.value = -1
+  if (i >= 0) resultado(caja.cambiarCantidad(i, n), { silencioOk: true })
+}
+
+function opcion(accion) {
+  masOpciones.value = false
+  accion()
+}
+
+function codigoCamara(codigo) {
+  camara.value = false
+  resultado(caja.escanear(codigo))
+}
+// Conexión y ventas por sincronizar (09-caja §9.2): "Sin conexión · 3 ventas por sincronizar"
+const conexion = computed(() => {
+  const pendientes = caja.cola.filter((x) => x.estado !== 'error').length
+  const errores = caja.colaErrores.length
+  if (errores) return { clase: 'alerta', texto: `${errores} venta${errores !== 1 ? 's' : ''} sin sincronizar` }
+  if (!caja.enLinea) return { clase: 'caida', texto: `Sin conexión${pendientes ? ` · ${pendientes} venta${pendientes !== 1 ? 's' : ''} por sincronizar` : ''}` }
+  if (pendientes) return { clase: 'caida', texto: `Sincronizando ${pendientes} venta${pendientes !== 1 ? 's' : ''}…` }
+  return { clase: '', texto: 'En línea' }
+})
 
 const ctx = computed(() => caja.contexto)
 // Documentos sin transmitir a la DIAN y tiempo restante del más antiguo (F2-00 §6.2, solo en modos con DIAN)
 const contingencia = computed(() => ctx.value?.facturacion?.contingencia)
 const contextoTexto = computed(() => {
   if (!ctx.value) return ''
-  const partes = [ctx.value.caja?.nombre || ctx.value.terminal.nombre || 'Sin caja', ctx.value.sede?.nombre]
+  // En tablet se nombra la tablet (boceto 04: "Tablet 2 · Sede Centro · Laura")
+  const puesto = esTablet.value ? ctx.value.terminal.nombre || ctx.value.caja?.nombre : ctx.value.caja?.nombre || ctx.value.terminal.nombre
+  const partes = [puesto || 'Sin caja', ctx.value.sede?.nombre]
   if (ctx.value.turno?.en_esta_caja) partes.push(`Turno de ${ctx.value.usuario.nombre.split(' ')[0]}`)
   return partes.filter(Boolean).join(' · ')
 })
@@ -214,9 +262,15 @@ async function onFinalizado({ venta, canal, destino }) {
   cobro.value = false
   pitidoOk()
   const doc = venta.documento
-  toast.success(`Venta registrada · ${doc.nombre}${doc.numero ? ` ${doc.numero}` : ''}${venta.cambio ? ` · Cambio ${formatMoney(venta.cambio)}` : ''}`)
   vistaProducto.value = null
   enfocar()
+  if (venta.sin_conexion) {
+    // La venta quedó en la cola del navegador: se imprime con lo que hay aquí (el QR del servidor no existe todavía)
+    toast.success(`Venta guardada sin conexión${doc.numero ? ` · ${doc.nombre} ${doc.numero}` : ''}${venta.cambio ? ` · Cambio ${formatMoney(venta.cambio)}` : ''}. Se sincroniza al volver el internet.`)
+    if (canal !== 'ninguno') imprimirTiquete(venta.local, enfocar)
+    return
+  }
+  toast.success(`Venta registrada · ${doc.nombre}${doc.numero ? ` ${doc.numero}` : ''}${venta.cambio ? ` · Cambio ${formatMoney(venta.cambio)}` : ''}`)
   if (canal === 'impreso') {
     try {
       imprimirTiquete(await caja.comprobante(venta.venta_id), enfocar)
@@ -317,8 +371,23 @@ function onKeydown(e) {
 // ---------- Ciclo de vida ----------
 
 let refresco = null
-function onOnline() { enLinea.value = true }
-function onOffline() { enLinea.value = false }
+function onOnline() { caja.alCambiarConexion(true) }
+function onOffline() { caja.alCambiarConexion(false) }
+// Cada 15 s: si hay ventas en cola se intenta enviarlas; si se cayó el servidor (aunque el equipo diga que hay red) se prueba volver
+let pulso = null
+async function revisarConexion() {
+  if (caja.cola.some((x) => x.estado !== 'error')) {
+    caja.sincronizar()
+  } else if (!caja.enLinea) {
+    try {
+      if (!caja.auth.token && !(await caja.auth.renovar())) return
+      await caja.recargarContexto()
+      caja.alCambiarConexion(true)
+    } catch {
+      // Sigue sin conexión
+    }
+  }
+}
 // Al cerrarse cualquier ventana el navegador devuelve el foco al botón que la abrió: la caja lo lleva al buscador (F2-01 §0.3)
 function onCierreVentana() {
   setTimeout(() => { if (!hayVentana()) enfocar() }, 0)
@@ -345,9 +414,11 @@ onMounted(async () => {
   }
   // Sincronización en segundo plano del catálogo (precios y existencias de la sede)
   refresco = setInterval(() => {
+    if (!caja.enLinea) return
     caja.recargarCatalogo().catch(() => {})
     caja.recargarContexto().catch(() => {})
   }, 180000)
+  pulso = setInterval(revisarConexion, 15000)
   enfocar()
 })
 
@@ -359,11 +430,12 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisible)
   document.removeEventListener('close', onCierreVentana, true)
   clearInterval(refresco)
+  clearInterval(pulso)
 })
 </script>
 
 <template>
-  <div class="pantalla-caja">
+  <div class="pantalla-caja" :class="{ tablet: esTablet }">
     <header class="barra">
       <strong class="marca">CloudFarma</strong>
       <span class="contexto">{{ contextoTexto }}</span>
@@ -371,29 +443,57 @@ onBeforeUnmount(() => {
       <span class="pildora" :class="lectorVisto ? 'menta' : 'borde'" :title="lectorVisto ? 'Se detectó el lector de códigos' : 'Aún no se ha escaneado en esta sesión'">
         {{ lectorVisto ? 'Lector listo' : 'Lector: esperando escaneo' }}
       </span>
-      <span class="pildora conexion" :class="{ caida: !enLinea }"><i aria-hidden="true" />{{ enLinea ? 'En línea' : 'Sin conexión' }}</span>
+      <button type="button" class="pildora conexion" :class="conexion.clase" data-prueba="conexion" @click="verCola = caja.cola.length > 0">
+        <i aria-hidden="true" />{{ conexion.texto }}
+      </button>
       <span v-if="contingencia?.documentos" class="pildora" :class="contingencia.alarma ? 'alerta' : 'aviso'" data-prueba="contingencia"
             :title="'Documentos que aún no llegan a la DIAN. Se reenvían solos.'">
         Contingencia · {{ contingencia.documentos }} doc.<template v-if="contingencia.horas_restantes != null"> · {{ Math.max(0, Math.floor(contingencia.horas_restantes)) }} h</template>
       </span>
       <span class="espacio" />
+      <template v-if="esTablet">
+        <button type="button" class="boton-barra grande" :disabled="!ctx?.caja" @click="espera = 'lista'">{{ ctx?.en_espera || 0 }} en espera</button>
+        <div class="mas">
+          <button type="button" class="boton-barra grande" aria-label="Más opciones" :aria-expanded="masOpciones" @click="masOpciones = !masOpciones">⋯</button>
+          <div v-if="masOpciones" class="menu-mas" role="menu">
+            <button type="button" role="menuitem" @click="opcion(abrirCliente)">Cliente</button>
+            <button type="button" role="menuitem" @click="opcion(() => { caja.consulta = true; toast.info('Consultar precio: toque o escanee el producto.') })">Consultar precio</button>
+            <button type="button" role="menuitem" :disabled="!caja.turnoListo" @click="opcion(abrirDevolucion)">Devolución</button>
+            <button type="button" role="menuitem" @click="opcion(reimprimir)">Reimprimir último</button>
+            <button type="button" role="menuitem" :disabled="!caja.turnoListo" @click="opcion(() => (turno = 'movimiento'))">Ingreso / retiro</button>
+            <button type="button" role="menuitem" :disabled="!caja.turnoListo || caja.cola.length > 0" @click="opcion(() => (cierre = true))">Cerrar turno</button>
+            <button type="button" role="menuitem" @click="opcion(salir)">Salir</button>
+          </div>
+        </div>
+      </template>
+      <template v-else>
       <button type="button" class="boton-barra" :disabled="!ctx?.caja" @click="espera = 'lista'">{{ ctx?.en_espera || 0 }} en espera (F6)</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="turno = 'movimiento'">Ingreso / retiro</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="turno = 'cajon'">Abrir cajón</button>
-      <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="cierre = true">Cerrar turno</button>
+      <button type="button" class="boton-barra" :disabled="!caja.turnoListo || caja.cola.length > 0" @click="cierre = true"
+              :title="caja.cola.length ? 'Primero se sincronizan las ventas hechas sin conexión' : undefined">Cerrar turno</button>
       <button type="button" class="boton-barra" @click="salir">Salir (Esc)</button>
+      </template>
     </header>
 
     <main class="area">
-      <CatalogoCaja ref="catalogo" @resultado="resultado" @ver="ver" @mover-linea="moverLinea" @cantidad-linea="cantidadLinea"
-                    @presentacion-linea="presentacionLinea" @resolver-codigo="codigoPendiente = $event" />
-      <DetalleProducto :producto="vistaProducto" :puede-elegir-lote="caja.seleccion >= 0 && caja.detalle[caja.seleccion]?.producto.id === vistaProducto?.id"
+      <div class="zona-catalogo">
+        <CatalogoCaja ref="catalogo" :tablet="esTablet" @resultado="resultado" @ver="ver" @mover-linea="moverLinea" @cantidad-linea="cantidadLinea"
+                      @presentacion-linea="presentacionLinea" @resolver-codigo="codigoPendiente = $event" @detalle="abrirDetalle" @camara="camara = true" />
+        <template v-if="esTablet && panelDetalle && vistaProducto">
+          <div class="velo-detalle" @click="panelDetalle = false" />
+          <DetalleProducto class="panel-detalle" tablet :producto="vistaProducto" :puede-elegir-lote="false"
+                           @agregar="agregarDesdePanel" @cerrar="panelDetalle = false" @equivalentes="equivalentesDe = vistaProducto" />
+        </template>
+      </div>
+      <DetalleProducto v-if="!esTablet" :producto="vistaProducto" :puede-elegir-lote="caja.seleccion >= 0 && caja.detalle[caja.seleccion]?.producto.id === vistaProducto?.id"
                        @elegir-lote="loteDe = caja.seleccion" @equivalentes="equivalentesDe = vistaProducto" />
-      <VentaActual @resultado="resultado" @ver="ver" @cobrar="onCobrar" @espera="onEspera" @abrir-turno="turno = 'abrir'" @enfocar="enfocar"
-                   @cliente="abrirCliente()" @descuento="descuentoDe = $event" @formula="formula = { inicial: $event, desdeCobro: false }" />
+      <VentaActual :tablet="esTablet" @resultado="resultado" @ver="ver" @cobrar="onCobrar" @espera="onEspera" @abrir-turno="turno = 'abrir'" @enfocar="enfocar"
+                   @cliente="abrirCliente()" @descuento="descuentoDe = $event" @formula="formula = { inicial: $event, desdeCobro: false }"
+                   @teclado="lineaTeclado = $event" />
     </main>
 
-    <footer class="atajos" aria-label="Atajos de teclado">
+    <footer v-if="!esTablet" class="atajos" aria-label="Atajos de teclado">
       <span><kbd>F2</kbd> Buscar</span>
       <span><kbd>F3</kbd> Consultar precio</span>
       <span><kbd>F4</kbd> Cliente</span>
@@ -407,10 +507,25 @@ onBeforeUnmount(() => {
       <span v-if="caja.consulta" class="modo-consulta">Consultando precio…</span>
     </footer>
 
-    <CobroDialog :open="cobro" @close="cerrarVentana(() => (cobro = false))" @finalizado="onFinalizado" @cliente="desdeCobroACliente" />
+    <TecladoNumerico v-if="lineaTeclado >= 0" :valor="lineaTeclado >= 0 ? caja.lineas[lineaTeclado]?.cantidad ?? null : null"
+                     :titulo="lineaTeclado >= 0 ? `Cantidad · ${caja.detalle[lineaTeclado]?.producto.nombre || ''}` : ''"
+                     @cerrar="lineaTeclado = -1" @aceptar="aceptarTeclado" />
+    <CamaraDialog v-if="camara" :open="camara" @cerrar="camara = false" @codigo="codigoCamara" />
+    <CobroDialog :tablet="esTablet" :open="cobro" @close="cerrarVentana(() => (cobro = false))" @finalizado="onFinalizado" @cliente="desdeCobroACliente" />
     <ClienteDialog :open="clienteAbierto" :aviso="clienteAviso" @cerrar="cerrarCliente" @asignado="onClienteAsignado" />
     <FormulaDialog :open="Boolean(formula)" :inicial="formula?.inicial" :desde-cobro="Boolean(formula?.desdeCobro)"
                    @cerrar="cerrarVentana(() => (formula = null))" @guardada="onFormulaGuardada" />
+    <AppModal :open="verCola" title="Ventas hechas sin conexión" width="40rem" @close="cerrarVentana(() => (verCola = false))">
+      <p class="muted">Se envían solas, en orden, cuando vuelve el internet. Una venta con problema se revisa aquí.</p>
+      <ul class="lista-cola">
+        <li v-for="v in caja.cola" :key="v.id">
+          <span>{{ new Date(v.creado_en).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }) }} · {{ formatMoney(v.total) }}</span>
+          <span v-if="v.estado === 'error'" class="error-cola">{{ v.error }}</span>
+          <span v-else class="muted">Por sincronizar</span>
+          <button v-if="v.estado === 'error'" type="button" class="btn btn-secundario btn-sm" @click="caja.reintentarError(v)">Reintentar</button>
+        </li>
+      </ul>
+    </AppModal>
     <CierreTurnoDialog :open="cierre" @cerrar="cerrarVentana(() => (cierre = false))" @cerrado="caja.recargarContexto()" />
     <DevolucionDialog ref="devolucionRef" :open="devolucion" @cerrar="cerrarVentana(() => (devolucion = false))" @hecha="onDevolucionHecha" />
     <DescuentoDialog :indice="descuentoDe" @cerrar="cerrarVentana(() => (descuentoDe = -1))" />
@@ -503,6 +618,39 @@ onBeforeUnmount(() => {
   color: var(--ambar);
 }
 
+button.pildora {
+  border: 1px solid var(--borde-oscuro);
+  background: transparent;
+  color: var(--texto-sobre-oscuro);
+  font-family: var(--fuente);
+  cursor: pointer;
+}
+
+.conexion.alerta {
+  background: var(--rojo-fondo);
+  color: var(--rojo);
+}
+
+.lista-cola {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-cola li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divisor);
+}
+
+.error-cola {
+  flex: 1;
+  color: var(--rojo-texto);
+  font-size: 13px;
+}
+
 .conexion.caida i {
   background: #C77700;
 }
@@ -541,6 +689,98 @@ onBeforeUnmount(() => {
 
 .area > * {
   min-height: 0;
+}
+
+.zona-catalogo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zona-catalogo > :first-child {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- Tablet (09-caja §9.15, boceto 04) ---------- */
+.pantalla-caja.tablet {
+  grid-template-rows: 64px minmax(0, 1fr);
+}
+
+.pantalla-caja.tablet .area {
+  grid-template-columns: minmax(0, 1fr) 440px;
+}
+
+.boton-barra.grande {
+  min-height: 48px;
+  min-width: 48px;
+  font-size: 16px;
+}
+
+.mas {
+  position: relative;
+}
+
+.menu-mas {
+  position: absolute;
+  top: 54px;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--superficie);
+  box-shadow: 0 16px 40px rgba(15, 42, 36, 0.25);
+}
+
+.menu-mas button {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: 500 16px var(--fuente);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-mas button:disabled {
+  opacity: 0.45;
+}
+
+.velo-detalle {
+  position: absolute;
+  inset: -14px -16px -14px -16px;
+  z-index: 40;
+  background: rgba(15, 42, 36, 0.35);
+}
+
+.panel-detalle {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  bottom: -14px;
+  z-index: 41;
+  width: 384px;
+  background: var(--superficie);
+  border-radius: 0;
+  box-shadow: -12px 0 30px rgba(15, 42, 36, 0.2);
+  animation: entrar 0.18s ease-out;
+}
+
+@keyframes entrar {
+  from { transform: translateX(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* En tablet las ventanas suben desde abajo */
+.pantalla-caja.tablet :deep(dialog[open]) {
+  margin: auto auto 0;
+  max-height: 92dvh;
+  border-radius: 18px 18px 0 0;
 }
 
 .atajos {

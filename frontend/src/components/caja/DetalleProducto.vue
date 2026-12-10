@@ -3,13 +3,22 @@ import { computed } from 'vue'
 import { useCajaStore } from '@/stores/caja'
 import { formatMoney } from '@/utils/format'
 import { iniciales, colorGrupo, lotesDe, insignias } from '@/utils/cajaVista'
+import { formatoExistencia, totalVendible, factorMostrar } from '@/utils/existencias'
 
 // Columna 2 de la caja (09-caja §9.4): el producto seleccionado en el catálogo o la última línea agregada
-const props = defineProps({ producto: { type: Object, default: null }, puedeElegirLote: { type: Boolean, default: false } })
-const emit = defineEmits(['elegir-lote', 'equivalentes'])
+// En tablet (09-caja §9.15) es un panel deslizable sobre el catálogo con botones grandes de presentación y precio para agregar
+const props = defineProps({
+  producto: { type: Object, default: null }, puedeElegirLote: { type: Boolean, default: false }, tablet: { type: Boolean, default: false },
+})
+const emit = defineEmits(['elegir-lote', 'equivalentes', 'agregar', 'cerrar'])
 const caja = useCajaStore()
 
 const lotes = computed(() => (props.producto ? lotesDe(props.producto) : []))
+const existenciaTexto = computed(() => {
+  const p = props.producto
+  if (!p || p.tipo === 'servicio') return ''
+  return formatoExistencia(totalVendible(p), factorMostrar(p))
+})
 const ubicacion = computed(() => props.producto?.existencias[0]?.ubicacion || props.producto?.ubicacion_defecto || null)
 const forma = computed(() => {
   const f = props.producto?.forma
@@ -26,7 +35,7 @@ const ayuda = computed(() => {
 </script>
 
 <template>
-  <aside class="detalle" aria-label="Detalle del producto">
+  <aside class="detalle" :class="{ tablet }" aria-label="Detalle del producto">
     <template v-if="producto">
       <div class="foto" :style="producto.foto ? {} : colorGrupo(producto)">
         <img v-if="producto.foto" :src="producto.foto" :alt="producto.nombre">
@@ -36,13 +45,16 @@ const ayuda = computed(() => {
         </template>
       </div>
       <div class="cuerpo">
-        <div>
+        <div class="titulo">
+          <div>
           <h2 class="nombre">{{ producto.nombre }}</h2>
           <p class="muted sub">{{ [producto.principios.join(' + '), producto.forma].filter(Boolean).join(' · ') || producto.categoria }}</p>
           <p class="muted sub">{{ [producto.laboratorio, producto.invima].filter(Boolean).join(' · ') }}</p>
           <span v-if="insignias(producto).length" class="badges">
             <span v-for="b in insignias(producto)" :key="b.texto" class="badge" :class="b.clase">{{ b.texto }}</span>
           </span>
+          </div>
+          <button v-if="tablet" type="button" class="btn btn-secundario cerrar-panel" @click="emit('cerrar')">Cerrar</button>
         </div>
 
         <div v-if="producto.tipo !== 'servicio'" class="ubicacion">
@@ -50,7 +62,16 @@ const ayuda = computed(() => {
           <strong>{{ ubicacion || 'Sin ubicación asignada' }}</strong>
         </div>
 
-        <div>
+        <div v-if="tablet">
+          <p class="etiqueta-seccion">Agregar a la venta</p>
+          <div class="agregar">
+            <button v-for="pr in producto.presentaciones" :key="pr.id" type="button" class="boton-presentacion" @click="emit('agregar', pr)">
+              <span>{{ pr.nombre }}</span><strong>{{ formatMoney(caja.precioDe(pr)) }}</strong>
+            </button>
+          </div>
+          <p v-if="existenciaTexto" class="existencia-tablet">Existencia: <strong>{{ existenciaTexto }}</strong> · sale primero el lote que vence antes.</p>
+        </div>
+        <div v-else>
           <p class="etiqueta-seccion">Presentaciones</p>
           <ul class="lista">
             <li v-for="pr in producto.presentaciones" :key="pr.id"><span>{{ pr.nombre }}</span><strong>{{ formatMoney(caja.precioDe(pr)) }}</strong></li>
@@ -84,6 +105,64 @@ const ayuda = computed(() => {
 </template>
 
 <style scoped>
+.titulo {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cerrar-panel {
+  flex: none;
+  min-height: 44px;
+}
+
+.agregar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 10px;
+}
+
+.boton-presentacion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 8px;
+  border: 1px solid var(--borde-campo);
+  border-radius: 12px;
+  background: var(--superficie);
+  font: 500 14px var(--fuente);
+  cursor: pointer;
+}
+
+.boton-presentacion strong {
+  font-size: 16px;
+}
+
+.boton-presentacion:active {
+  background: var(--seleccion);
+}
+
+.existencia-tablet {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #F3F6F5;
+  font-size: 13px;
+}
+
+.detalle.tablet .ubicacion {
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--marca-oscuro);
+  color: #fff;
+}
+
+.detalle.tablet .ubicacion small {
+  color: #B9D2CB;
+}
+
 .detalle {
   display: flex;
   flex-direction: column;

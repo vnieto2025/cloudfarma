@@ -30,3 +30,11 @@ def caja_venta_perdida(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
     response = Caja(db, request.state.user).venta_perdida(data)
     return response
+
+
+@caja_router.post('/caja/reservar_numeracion', tags=["Caja"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["caja.vender"]))])
+@http_decorator
+def caja_reservar_numeracion(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Caja(db, request.state.user).reservar_numeracion(data)
+    return response
