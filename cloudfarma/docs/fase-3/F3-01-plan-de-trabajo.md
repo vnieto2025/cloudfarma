@@ -39,6 +39,8 @@ Documento: [11-04 Compras](../modulos/11-04-compras.md) · Boceto 14.
 
 Documento: [11-04](../modulos/11-04-compras.md), flujos 2 y 4.
 
+**Estado: listo (2026-12-10).** Decisiones en ADR-034; pruebas en `backend/tests/test_compras_xml.py` y el recorrido `e2e/compras_xml.py`. El pedido sugerido se exporta a Excel y se comparte por WhatsApp desde Compras; el PDF y el acceso desde el tablero pasan al bloque 7. Falta probar con XML reales de las distribuidoras [POR VERIFICAR].
+
 | # | Tarea |
 |---|---|
 | 2.1 | Lector de la **factura electrónica del proveedor**: `AttachedDocument` con la `Invoice` UBL 2.1 embebida, o la `Invoice` sola. Lee proveedor (NIT), número, CUFE, fecha, vencimiento, líneas (código, descripción, cantidad, valor) e impuestos. El XML se valida como dato no confiable (sin entidades externas) |
@@ -162,6 +164,7 @@ Documentos: [10 Tablero](../10-tablero.md), [13 Alertas](../13-alertas-y-auditor
 | 7.5 | **Inicio por rol** (§10.3): cajero directo a la caja, bodega con compras por recibir y lotes por ubicar, contador con exportes. El inicio del regente se completa en la fase 4 con controlados y temperatura |
 | 7.6 | La tarjeta *Farmacia y cumplimiento* muestra solo lo que ya existe (productos sin INVIMA, controlados dispensados) y deja el espacio de temperatura y SISMED para la fase 4 |
 | 7.7 | Versión celular del tablero: una columna con indicadores y alertas |
+| 7.8 | *Armar pedido sugerido* abre desde el tablero el mismo diálogo de Compras (bloque 2) y suma la exportación a **PDF** |
 | 7.8 | **Cierre de fase**: F3-02 con la evidencia de cada bloque, revisión de seguridad (las rutas nuevas entran en `test_seguridad.py`), carga (tablero con 6.000 productos y 90 días de ventas, meta de [19-requisitos](../19-requisitos-no-funcionales.md)) y pendientes |
 
 **Pruebas:**

@@ -1,6 +1,8 @@
+import copy
+import math
 import uuid
 from datetime import date, timedelta
-from sqlalchemy import or_
+from sqlalchemy import or_, func
 from Utils.tools import Tools, CustomException, clean_text, como_uuid, nuevo_id, now, fecha_local
 from Utils.parametros import parametro
 from Utils.inventario import ServicioInventario, formato
@@ -22,6 +24,14 @@ from Models.ubicacion_model import UbicacionModel
 from Models.existencia_model import ExistenciaModel
 from Models.usuario_model import UsuarioModel
 from Models.sede_model import SedeModel
+from Models.empresa_model import EmpresaModel
+from Models.codigo_barras_model import CodigoBarrasModel
+from Models.producto_proveedor_model import ProductoProveedorModel
+from Models.venta_perdida_model import VentaPerdidaModel
+from Utils import factura_xml
+from Utils import nit as nits
+from Utils.imagenes import decodificar
+from Utils.archivos import generar_xlsx, respuesta_archivo
 from Class.Ubicacion import Ubicacion
 
 CAMPOS_ENCABEZADO = ["proveedor_id", "factura_numero", "fecha_factura", "forma_pago", "plazo_dias", "retenciones", "observacion"]
@@ -53,6 +63,13 @@ def fecha(valor):
 def pct(valor: float) -> str:
     """ 4,6 (coma decimal, sin ceros de más) """
     return f"{valor:g}".replace(".", ",")
+
+
+def _cantidad_cero(texto) -> bool:
+    try:
+        return float(texto) <= 0
+    except (TypeError, ValueError):
+        return False
 
 
 def plural(n: int, singular: str, plural_: str = None) -> str:
@@ -141,7 +158,7 @@ class Compra:
             b = self.querys.get_own(CompraBorradorModel, data["borrador_id"], "borrador", lock=True)
             if b.estado != "abierto":
                 raise CustomException("Esa compra ya se confirmó o se descartó." if b.estado == "confirmado" else "Esa compra se descartó.", 409)
-            b.datos = self.completar(datos, b.sede_id)
+            b.datos = self.completar(self.conservar(datos, b.datos or {}), b.sede_id)
             b.actualizado_por = self.ctx["usuario_id"]
             b.actualizado_en = now()
         else:
@@ -154,6 +171,18 @@ class Compra:
         respuesta = self.armar(b)
         self.db.commit()
         return self.tools.output(200, "Compra guardada.", filtrar(self.ctx, respuesta))
+
+    @staticmethod
+    def conservar(datos: dict, anteriores: dict) -> dict:
+        """ Lo que solo pone el servidor (lo que vino del XML) no se pierde cuando la pantalla guarda lo digitado """
+        for k in ("cufe", "total_xml", "archivo", "sin_relacionar", "omitidas"):
+            if k in anteriores:
+                datos[k] = anteriores[k]
+        xml = {l["clave"]: l["xml"] for l in anteriores.get("lineas") or [] if l.get("xml")}
+        for l in datos["lineas"]:
+            if l["clave"] in xml:
+                l["xml"] = xml[l["clave"]]
+        return datos
 
     def limpiar(self, datos: dict) -> dict:
         limpio = {k: datos.get(k) for k in CAMPOS_ENCABEZADO if datos.get(k) not in (None, "")}
@@ -333,6 +362,10 @@ class Compra:
                                "texto": f"{producto.nombre}: verificar cadena de frío"})
             for p in problemas:
                 avisos.append({"nivel": "bloquea", "tipo": "ubicacion", "clave": l["clave"], "accion": "Corregir", "texto": p})
+            xml = l.get("xml") or {}
+            if xml and round(xml.get("iva_pct") or 0) != round(bp / 100):
+                avisos.append({"nivel": "aviso", "tipo": "iva", "clave": l["clave"], "accion": "Revisar",
+                               "texto": f"{producto.nombre}: la factura trae IVA {pct(xml.get('iva_pct') or 0)} % y el producto tiene {pct(bp / 100)} %"})
 
             lineas.append({
                 "clave": l["clave"], "producto_id": producto.id, "producto": producto.nombre, "laboratorio": laboratorios.get(producto.laboratorio_id),
@@ -349,6 +382,7 @@ class Compra:
                 "costo_referencia": referencia.get(producto.id),
                 "precio_actual": precio_actual, "precio_venta": precio, "precio_cambia": vendible and precio is not None and precio != precio_actual,
                 "margen": margen, "faltan": faltan, "problemas": problemas, "avisos": linea_avisos,
+                "en_factura": xml.get("descripcion"),
             })
         if sin_lote:
             avisos.insert(0, {"nivel": "bloquea", "tipo": "lote", "accion": "Completar",
@@ -376,8 +410,14 @@ class Compra:
         fecha_factura = fecha(datos.get("fecha_factura"))
         if fecha_factura and fecha_factura > hoy:
             avisos.insert(0, {"nivel": "bloquea", "tipo": "encabezado", "accion": "Corregir", "texto": "La fecha de la factura es futura"})
-        if not lineas:
+        sin_relacionar = datos.get("sin_relacionar") or []
+        if not lineas and not sin_relacionar:
             avisos.insert(0, {"nivel": "bloquea", "tipo": "lineas", "accion": "Agregar", "texto": "Agrega los productos de la factura"})
+        if sin_relacionar:
+            avisos.insert(0, {"nivel": "bloquea", "tipo": "relacionar", "accion": "Relacionar",
+                              "texto": f"{plural(len(sin_relacionar), 'producto')} de la factura sin relacionar con el catálogo"})
+        if datos.get("cufe") and self.querys.scoped(CompraModel).filter(CompraModel.cufe == datos["cufe"]).first():
+            avisos.insert(0, {"nivel": "bloquea", "tipo": "repetida", "accion": "Revisar", "texto": "Esa factura electrónica (CUFE) ya se registró"})
 
         forma_pago = datos.get("forma_pago") or "contado"
         plazo = datos.get("plazo_dias") if datos.get("plazo_dias") is not None else (proveedor.plazo_dias if proveedor else 0)
@@ -386,6 +426,11 @@ class Compra:
         total = subtotal + impuestos_total
         if retenciones > total:
             avisos.insert(0, {"nivel": "bloquea", "tipo": "valores", "accion": "Corregir", "texto": "Las retenciones superan el total de la factura"})
+        # Con el XML se compara el total calculado con el de la factura (tolerancia: un peso por línea, por redondeo)
+        total_xml = datos.get("total_xml")
+        if total_xml and not sin_relacionar and abs(total - total_xml) > max(len(lineas), 1):
+            avisos.append({"nivel": "aviso", "tipo": "total", "accion": "Revisar",
+                           "texto": f"El total calculado ({total:,} pesos) no coincide con el de la factura ({total_xml:,} pesos)".replace(",", ".")})
         usuario = self.db.get(UsuarioModel, b.usuario_id)
         return {
             "id": b.id, "estado": b.estado, "origen": b.origen, "sede": {"id": sede.id, "nombre": sede.nombre},
@@ -394,7 +439,10 @@ class Compra:
             if proveedor else None,
             "factura_numero": datos.get("factura_numero"), "fecha_factura": datos.get("fecha_factura"), "forma_pago": forma_pago,
             "plazo_dias": plazo, "vence_en": vence_en, "retenciones": retenciones, "observacion": datos.get("observacion"),
-            "lineas": lineas, "costo_con_iva": con_iva,
+            "lineas": lineas, "costo_con_iva": con_iva, "cufe": datos.get("cufe"), "archivo": datos.get("archivo"), "total_xml": total_xml,
+            "sin_relacionar": [{k: x.get(k) for k in ("clave", "descripcion", "codigo", "cantidad", "cantidad_texto", "costo", "valor", "iva_pct",
+                                                      "lote", "vence_en")} for x in sin_relacionar],
+            "omitidas": [{"descripcion": x.get("descripcion"), "valor": x.get("valor")} for x in datos.get("omitidas") or []],
             "totales": {"subtotal": subtotal, "impuestos": impuestos_total, "retenciones": retenciones, "total": total, "a_pagar": total - retenciones,
                         "unidades": sum(l["unidades"] or 0 for l in lineas)},
             "avisos": avisos, "puede_confirmar": not any(a["nivel"] == "bloquea" for a in avisos),
@@ -467,6 +515,10 @@ class Compra:
                 "costo_unitario_milesimas": costo_unitario, "costo_anterior_milesimas": anteriores.get(producto.id),
                 "precio_venta": precio_nuevo, "lote_id": lote.id, "ubicacion_id": ubicacion.id, "movimiento_id": movimiento.id}))
         self.db.flush()
+        # Lo que vino del XML queda recordado con la presentación con que se recibió (si se corrigió, se corrige la memoria)
+        for l in datos.get("lineas") or []:
+            if (l.get("xml") or {}).get("llave") and l.get("presentacion_id"):
+                self.recordar(proveedor.id, l["xml"]["llave"], l["xml"].get("descripcion"), como_uuid(l["presentacion_id"]))
         b.estado = "confirmado"
         b.compra_id = compra.id
         b.actualizado_por = self.ctx["usuario_id"]
@@ -479,6 +531,270 @@ class Compra:
                                          {"compra_id": compra.id})
         self.db.commit()
         return respuesta
+
+    # ---------- Factura electrónica (XML) ----------
+
+    def importar_xml(self, data: dict):
+        """ 11-04, flujo 2: la factura electrónica del proveedor llena el borrador. Lo que se reconoce (código de barras o lo que
+            ya se relacionó antes con ese proveedor) entra como línea; lo demás queda «sin relacionar» y bloquea hasta resolverlo """
+        sede = Ubicacion(self.db, self.ctx).sede(data)
+        factura = factura_xml.leer(decodificar(data.get("archivo"), "La factura"))
+        empresa = self.db.get(EmpresaModel, self.ctx["empresa_id"])
+        if factura["cliente_nit"] and factura["cliente_nit"] not in (nits.limpiar(empresa.nit), nits.limpiar(empresa.nit)[:-1]):
+            raise CustomException(f"Esa factura es para el NIT {factura['cliente_nit']}, no para esta empresa.", 409, {"codigo": "otro_cliente"})
+        if factura["cufe"]:
+            if self.querys.scoped(CompraModel).filter(CompraModel.cufe == factura["cufe"]).first():
+                raise CustomException("Esa factura electrónica ya se registró.", 409, {"codigo": "repetida"})
+            abierto = self.querys.scoped(CompraBorradorModel).filter(CompraBorradorModel.estado == "abierto",
+                                                                     CompraBorradorModel.datos["cufe"].astext == factura["cufe"]).first()
+            if abierto:
+                raise CustomException("Esa factura ya está en registro.", 409, {"codigo": "en_registro", "borrador_id": str(abierto.id)})
+
+        datos_proveedor = factura["proveedor"]
+        proveedor = self.querys.scoped(ProveedorModel).filter(ProveedorModel.nit == datos_proveedor["nit"]).first()
+        if not proveedor:
+            puede = bool(self.ctx["permisos"].get("proveedores.editar"))
+            if not (data.get("crear_proveedor") and puede):
+                raise CustomException(f"{datos_proveedor['nombre']} (NIT {datos_proveedor['nit']}) no está entre los proveedores.", 409,
+                                      {"codigo": "proveedor_nuevo", "puede_crear": puede,
+                                       "proveedor": {**datos_proveedor, "dv": nits.digito_verificacion(datos_proveedor["nit"])}})
+            plazo = (factura["vence"] - factura["fecha"]).days if factura["forma_pago"] == "credito" and factura["vence"] and factura["fecha"] else 0
+            proveedor = ProveedorModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "nit": datos_proveedor["nit"],
+                                        "dv": nits.digito_verificacion(datos_proveedor["nit"]), "nombre": clean_text(datos_proveedor["nombre"])[:120],
+                                        "plazo_dias": max(0, min(plazo, 365))})
+            self.db.add(proveedor)
+            self.db.flush()
+            self.querys.audit("compras.proveedor.crear", "proveedor", proveedor.id,
+                              despues={"nit": proveedor.nit, "nombre": proveedor.nombre, "desde": "xml"}, commit=False)
+        elif not proveedor.activo:
+            raise CustomException(f"El proveedor {proveedor.nombre} está inactivo: actívalo antes de importar su factura.", 409)
+        numero = clean_text(str(factura["numero"] or "")).upper()[:40]
+        if numero and self.querys.factura_repetida(proveedor.id, numero):
+            raise CustomException(f"La factura {numero} de {proveedor.nombre} ya se registró.", 409, {"codigo": "repetida"})
+
+        lineas, sin_relacionar, omitidas = self.relacionar_lineas(proveedor.id, factura["lineas"])
+        datos = {"proveedor_id": str(proveedor.id), "factura_numero": numero or None,
+                 "fecha_factura": str(factura["fecha"]) if factura["fecha"] else None, "forma_pago": factura["forma_pago"],
+                 "retenciones": factura["retenciones"], "cufe": factura["cufe"], "total_xml": factura["total"],
+                 "archivo": clean_text(str(data.get("nombre") or ""))[:120] or None,
+                 "lineas": lineas, "sin_relacionar": sin_relacionar, "omitidas": omitidas}
+        if factura["forma_pago"] == "credito":
+            datos["plazo_dias"] = (factura["vence"] - factura["fecha"]).days if factura["vence"] and factura["fecha"] else proveedor.plazo_dias
+        datos = {k: v for k, v in datos.items() if v is not None}
+        b = CompraBorradorModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "sede_id": sede.id, "usuario_id": self.ctx["usuario_id"],
+                                 "origen": "xml", "estado": "abierto", "datos": self.completar(datos, sede.id),
+                                 "actualizado_por": self.ctx["usuario_id"]})
+        self.db.add(b)
+        self.db.flush()
+        self.querys.audit("compras.xml.importar", "compra_borrador", b.id, despues={
+            "proveedor": proveedor.nombre, "factura": numero, "lineas": len(factura["lineas"]), "reconocidas": len(lineas),
+            "sin_relacionar": len(sin_relacionar)}, commit=False)
+        respuesta = self.armar(b)
+        self.db.commit()
+        mensaje = f"Factura importada: {plural(len(lineas), 'producto')} reconocido{'s' if len(lineas) != 1 else ''}"
+        if sin_relacionar:
+            mensaje += f", {len(sin_relacionar)} por relacionar"
+        return self.tools.output(201, mensaje + ".", filtrar(self.ctx, respuesta))
+
+    @staticmethod
+    def llave(linea: dict) -> str:
+        """ Cómo se recuerda el producto del proveedor: su código, o la descripción normalizada si la factura no trae código """
+        if linea.get("codigo_proveedor"):
+            return str(linea["codigo_proveedor"]).strip()[:80]
+        return "desc:" + factura_xml.normalizar(linea.get("descripcion"))[:200]
+
+    def relacionar_lineas(self, proveedor_id, lineas_xml: list):
+        llaves = {self.llave(l) for l in lineas_xml}
+        memoria = {m.codigo: m for m in self.querys.scoped(ProductoProveedorModel).filter(
+            ProductoProveedorModel.proveedor_id == proveedor_id, ProductoProveedorModel.codigo.in_(llaves or {None})).all()}
+        codigos = set()
+        for l in lineas_xml:
+            for _, codigo in l["codigos"]:
+                codigos.add(codigo)
+                if len(codigo) == 14 and codigo.startswith("0"):
+                    codigos.add(codigo[1:])  # GTIN-14 con cero adelante = el EAN-13 del empaque
+        barras = {c.codigo: c.presentacion_id for c in self.querys.scoped(CodigoBarrasModel).filter(
+            CodigoBarrasModel.codigo.in_(codigos or {None}), CodigoBarrasModel.activo.is_(True)).all()}
+        presentaciones = {p.id: p for p in self.querys.scoped(PresentacionModel).filter(
+            PresentacionModel.id.in_({m.presentacion_id for m in memoria.values()} | set(barras.values()) or {None}),
+            PresentacionModel.activo.is_(True)).all()}
+        lineas, sin_relacionar, omitidas = [], [], []
+        for l in lineas_xml:
+            if l["cantidad_texto"] and (l["cantidad"] is None and _cantidad_cero(l["cantidad_texto"])):
+                omitidas.append({"descripcion": l["descripcion"], "valor": l["valor"]})
+                continue
+            llave = self.llave(l)
+            info = {"llave": llave, "descripcion": l["descripcion"], "codigo": l["codigo_proveedor"] or next((c for _, c in l["codigos"]), None),
+                    "iva_pct": l["iva_pct"], "valor": l["valor"], "cantidad_texto": l["cantidad_texto"]}
+            presentacion = None
+            if llave in memoria:
+                presentacion = presentaciones.get(memoria[llave].presentacion_id)
+            if not presentacion:
+                for _, codigo in l["codigos"]:
+                    pid = barras.get(codigo) or (barras.get(codigo[1:]) if len(codigo) == 14 and codigo.startswith("0") else None)
+                    if pid and pid in presentaciones:
+                        presentacion = presentaciones[pid]
+                        break
+            clave = uuid.uuid4().hex
+            if presentacion:
+                linea = {"clave": clave, "producto_id": str(presentacion.producto_id), "presentacion_id": str(presentacion.id), "xml": info}
+                for k in ("cantidad", "costo", "vence_en"):
+                    if l.get(k) is not None:
+                        linea[k] = l[k]
+                if l.get("lote"):
+                    linea["lote"] = clean_text(l["lote"]).upper()[:40]
+                lineas.append(linea)
+            else:
+                sin_relacionar.append({"clave": clave, **info, "cantidad": l["cantidad"], "costo": l["costo"],
+                                       "lote": clean_text(l["lote"]).upper()[:40] if l.get("lote") else None, "vence_en": l.get("vence_en")})
+        return lineas, sin_relacionar, omitidas
+
+    def recordar(self, proveedor_id, llave: str, descripcion, presentacion_id):
+        presentacion = self.db.get(PresentacionModel, presentacion_id)
+        if not presentacion:
+            return
+        memoria = self.querys.scoped(ProductoProveedorModel).filter(ProductoProveedorModel.proveedor_id == proveedor_id,
+                                                                    ProductoProveedorModel.codigo == llave).first()
+        if memoria:
+            if memoria.presentacion_id != presentacion.id:
+                memoria.producto_id = presentacion.producto_id
+                memoria.presentacion_id = presentacion.id
+                memoria.usuario_id = self.ctx["usuario_id"]
+                memoria.actualizado_en = now()
+        else:
+            self.db.add(ProductoProveedorModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "proveedor_id": proveedor_id,
+                                                "codigo": llave, "descripcion": (descripcion or "")[:200] or None,
+                                                "producto_id": presentacion.producto_id, "presentacion_id": presentacion.id,
+                                                "usuario_id": self.ctx["usuario_id"]}))
+        self.db.flush()
+
+    def relacionar(self, data: dict):
+        """ Relaciona un producto de la factura con una presentación del catálogo (queda recordado para la próxima factura de ese
+            proveedor) o lo deja por fuera de la recepción """
+        b = self.querys.get_own(CompraBorradorModel, data["borrador_id"], "borrador", lock=True)
+        if b.estado != "abierto":
+            raise CustomException("Esa compra ya no está en registro.", 409)
+        datos = copy.deepcopy(b.datos or {})
+        pendientes = datos.get("sin_relacionar") or []
+        item = next((x for x in pendientes if x.get("clave") == data.get("clave")), None)
+        if not item:
+            raise CustomException("Ese producto de la factura ya se relacionó.", 404)
+        pendientes.remove(item)
+        if data.get("descartar"):
+            datos.setdefault("omitidas", []).append({"descripcion": item.get("descripcion"), "valor": item.get("valor")})
+            mensaje = "Producto dejado por fuera de la recepción."
+        else:
+            presentacion = self.querys.get_own(PresentacionModel, data.get("presentacion_id"), "presentación")
+            if not presentacion.activo:
+                raise CustomException("Esa presentación está inactiva.")
+            if not datos.get("proveedor_id"):
+                raise CustomException("Elige el proveedor antes de relacionar los productos.")
+            self.recordar(como_uuid(datos["proveedor_id"]), item["llave"], item.get("descripcion"), presentacion.id)
+            linea = {"clave": item["clave"], "producto_id": str(presentacion.producto_id), "presentacion_id": str(presentacion.id),
+                     "xml": {k: item.get(k) for k in ("llave", "descripcion", "codigo", "iva_pct", "valor", "cantidad_texto")}}
+            for k in ("cantidad", "costo", "lote", "vence_en"):
+                if item.get(k) is not None:
+                    linea[k] = item[k]
+            datos.setdefault("lineas", []).append(linea)
+            mensaje = "Producto relacionado: la próxima factura de este proveedor lo reconoce sola."
+        datos["sin_relacionar"] = pendientes
+        b.datos = self.completar(datos, b.sede_id)
+        b.actualizado_por = self.ctx["usuario_id"]
+        b.actualizado_en = now()
+        self.db.flush()
+        respuesta = self.armar(b)
+        self.db.commit()
+        return self.tools.output(200, mensaje, filtrar(self.ctx, respuesta))
+
+    # ---------- Pedido sugerido ----------
+
+    def dias_perdidas(self) -> int:
+        return int((parametro(self.db, self.ctx["empresa_id"], "sugerencia_ventas_perdidas_dias") or {}).get("valor", 30))
+
+    def calcular_sugerencia(self, data: dict) -> dict:
+        """ 11-04, flujo 3: lo que está en el mínimo o por debajo (existencia vendible, sin vencidos) y lo que se agotó y se dejó de
+            vender. Cantidad = hasta el máximo (o el mínimo) + lo que se dejó de vender, redondeada hacia arriba a la presentación
+            de compra. El proveedor habitual es el de la última compra del producto """
+        sede = Ubicacion(self.db, self.ctx).sede(data)
+        hoy = fecha_local()
+        dias = self.dias_perdidas()
+        existencias = dict(self.db.query(ExistenciaModel.producto_id, func.coalesce(func.sum(ExistenciaModel.unidades), 0)).join(
+            UbicacionModel, UbicacionModel.id == ExistenciaModel.ubicacion_id).join(LoteModel, LoteModel.id == ExistenciaModel.lote_id).filter(
+            ExistenciaModel.empresa_id == self.ctx["empresa_id"], ExistenciaModel.sede_id == sede.id, UbicacionModel.vendible.is_(True),
+            or_(LoteModel.vence_en.is_(None), LoteModel.vence_en >= hoy)).group_by(ExistenciaModel.producto_id).all())
+        perdidas = dict(self.querys.scoped(VentaPerdidaModel).with_entities(VentaPerdidaModel.producto_id, func.sum(VentaPerdidaModel.unidades)).filter(
+            VentaPerdidaModel.sede_id == sede.id, VentaPerdidaModel.resultado.in_(["nada", "parcial"]),
+            VentaPerdidaModel.creado_en >= now() - timedelta(days=dias)).group_by(VentaPerdidaModel.producto_id).all())
+        productos = self.querys.scoped(ProductoModel).filter(ProductoModel.activo.is_(True), ProductoModel.tipo != "servicio", or_(
+            ProductoModel.minimo_u.isnot(None), ProductoModel.id.in_(list(perdidas) or [None]))).all()
+        candidatos = []
+        for p in productos:
+            existencia = int(existencias.get(p.id, 0))
+            perdido = int(perdidas.get(p.id, 0))
+            bajo = p.minimo_u is not None and existencia <= p.minimo_u
+            if not (bajo or (existencia <= 0 and perdido)):
+                continue
+            objetivo = p.maximo_u or p.minimo_u or 0
+            necesidad = max(objetivo - existencia, 0) + perdido
+            if necesidad > 0:
+                candidatos.append((p, existencia, perdido, necesidad))
+        ids = [c[0].id for c in candidatos]
+        presentaciones = self.querys.presentaciones(ids)
+        laboratorios = {l.id: l.nombre for l in self.querys.scoped(LaboratorioModel).filter(
+            LaboratorioModel.id.in_({c[0].laboratorio_id for c in candidatos} or {None})).all()}
+        habitual = {}
+        if ids:
+            for producto_id, proveedor_id, costo in self.querys.scoped(CompraLineaModel).join(
+                    CompraModel, CompraModel.id == CompraLineaModel.compra_id).with_entities(
+                    CompraLineaModel.producto_id, CompraModel.proveedor_id, CompraLineaModel.costo_unitario_milesimas).filter(
+                    CompraLineaModel.producto_id.in_(ids)).order_by(CompraModel.creado_en.desc()).all():
+                habitual.setdefault(producto_id, (proveedor_id, costo))
+        proveedores = {p.id: p.nombre for p in self.querys.scoped(ProveedorModel).filter(
+            ProveedorModel.id.in_({h[0] for h in habitual.values()} or {None})).all()}
+        filtro = como_uuid(data.get("proveedor_id"))
+        items = []
+        for p, existencia, perdido, necesidad in candidatos:
+            proveedor_id, costo = habitual.get(p.id, (None, None))
+            if filtro and proveedor_id != filtro:
+                continue
+            presentacion = self.querys_presentacion_compra(presentaciones.get(p.id, []))
+            factor = presentacion.factor_unidades if presentacion else 1
+            cantidad = math.ceil(necesidad / factor)
+            items.append({
+                "producto_id": p.id, "producto": p.nombre, "laboratorio": laboratorios.get(p.laboratorio_id), "unidad_minima": p.unidad_minima,
+                "presentacion_id": presentacion.id if presentacion else None, "presentacion": presentacion.nombre if presentacion else p.unidad_minima,
+                "factor": factor, "existencia": existencia, "minimo": p.minimo_u, "maximo": p.maximo_u, "ventas_perdidas": perdido,
+                "necesidad": necesidad, "cantidad": cantidad, "unidades": cantidad * factor,
+                "proveedor_id": proveedor_id, "proveedor": proveedores.get(proveedor_id),
+                "costo": round(costo * factor / 1000) if costo else None,
+                "motivo": "agotado con ventas perdidas" if existencia <= 0 and perdido else ("agotado" if existencia <= 0 else "en el mínimo o por debajo"),
+            })
+        items.sort(key=lambda i: ((i["proveedor"] or "~").lower(), i["producto"].lower()))
+        return {"sede": {"id": sede.id, "nombre": sede.nombre}, "dias_ventas_perdidas": dias, "items": items,
+                "proveedores": sorted([{"id": k, "nombre": v} for k, v in proveedores.items()], key=lambda x: x["nombre"].lower())}
+
+    def sugerencia(self, data: dict):
+        return self.tools.output(200, "Pedido sugerido.", filtrar(self.ctx, self.calcular_sugerencia(data)))
+
+    def sugerencia_exportar(self, data: dict):
+        """ El pedido para mandarle al proveedor: sin costos. Si la pantalla cambió cantidades, se exportan las de la pantalla """
+        resultado = self.calcular_sugerencia(data)
+        cambios = {}
+        for x in data.get("items") or []:
+            if isinstance(x, dict) and como_uuid(x.get("producto_id")):
+                cambios[como_uuid(x["producto_id"])] = max(0, entero(x.get("cantidad")) or 0)
+        titulos = ["Producto", "Laboratorio", "Presentación", "Cantidad", "Unidades", "Existencia", "Mínimo", "Ventas perdidas", "Proveedor habitual"]
+        filas = []
+        for i in resultado["items"]:
+            cantidad = cambios.get(i["producto_id"], i["cantidad"]) if cambios else i["cantidad"]
+            if cambios and i["producto_id"] not in cambios:
+                continue
+            if not cantidad:
+                continue
+            filas.append([i["producto"], i["laboratorio"], i["presentacion"], cantidad, cantidad * i["factor"], i["existencia"], i["minimo"],
+                          i["ventas_perdidas"], i["proveedor"]])
+        self.querys.audit("compras.sugerencia.exportar", "sede", resultado["sede"]["id"], despues={"productos": len(filas)}, commit=True)
+        return respuesta_archivo(f"pedido-sugerido-{fecha_local().isoformat()}", "xlsx", generar_xlsx("Pedido", titulos, filas))
 
     # ---------- Compra confirmada ----------
 

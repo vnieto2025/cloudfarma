@@ -95,3 +95,35 @@ def compra_devolver(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
     response = Compra(db, request.state.user).devolver(data)
     return response
+
+
+@compra_router.post('/compra/importar_xml', tags=["Compras"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["compras.registrar"]))])
+@http_decorator
+def compra_importar_xml(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Compra(db, request.state.user).importar_xml(data)
+    return response
+
+
+@compra_router.post('/compra/relacionar', tags=["Compras"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["compras.registrar"]))])
+@http_decorator
+def compra_relacionar(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Compra(db, request.state.user).relacionar(data)
+    return response
+
+
+@compra_router.post('/compra/sugerencia', tags=["Compras"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["compras.ver"]))])
+@http_decorator
+def compra_sugerencia(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Compra(db, request.state.user).sugerencia(data)
+    return response
+
+
+@compra_router.post('/compra/sugerencia_exportar', tags=["Compras"], dependencies=[Depends(JWTBearer(permisos=["compras.ver"]))])
+@http_decorator
+def compra_sugerencia_exportar(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Compra(db, request.state.user).sugerencia_exportar(data)
+    return response

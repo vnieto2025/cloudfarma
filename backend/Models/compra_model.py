@@ -1,6 +1,6 @@
 from Config.db import BASE
 from Models.base import DeEmpresa
-from sqlalchemy import Column, Text, Integer, BigInteger, Boolean, Date, Uuid, ForeignKey, CheckConstraint, UniqueConstraint, Index
+from sqlalchemy import Column, Text, Integer, BigInteger, Boolean, Date, Uuid, ForeignKey, CheckConstraint, UniqueConstraint, Index, text
 
 FORMAS_PAGO_COMPRA = ["contado", "credito"]
 
@@ -16,6 +16,7 @@ class CompraModel(DeEmpresa, BASE):
         CheckConstraint("forma_pago = 'contado' OR vence_en IS NOT NULL", name="ck_compra_credito_vence"),
         CheckConstraint("subtotal >= 0 AND impuestos >= 0 AND retenciones >= 0 AND total >= 0", name="ck_compra_valores"),
         Index("compra_sede_fecha", "empresa_id", "sede_id", "creado_en"),
+        Index("compra_cufe", "empresa_id", "cufe", unique=True, postgresql_where=text("cufe IS NOT NULL")),
     )
 
     sede_id = Column(Uuid, ForeignKey("sede.id"), nullable=False)

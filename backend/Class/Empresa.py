@@ -26,6 +26,7 @@ NOMBRES_PARAMETRO = {
     "bloque_numeracion": "Números reservados por caja para vender sin conexión",
     "compra_variacion_costo_pct": "Variación de costo que pide revisar el precio",
     "compra_costo_con_iva": "El IVA de las compras se suma al costo",
+    "sugerencia_ventas_perdidas_dias": "Días de ventas perdidas que suma el pedido sugerido",
 }
 
 CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
@@ -92,6 +93,8 @@ def validar_parametro(clave: str, valor):
         return {"valor": entero((valor or {}).get("valor"), 1, 365, "El plazo de devolución")}
     if clave == "compra_variacion_costo_pct":
         return {"valor": entero((valor or {}).get("valor"), 1, 100, "La variación de costo")}
+    if clave == "sugerencia_ventas_perdidas_dias":
+        return {"valor": entero((valor or {}).get("valor"), 1, 180, "Los días de ventas perdidas")}
     if clave == "compra_costo_con_iva":
         if not isinstance((valor or {}).get("valor"), bool):
             raise CustomException("Indica si el IVA de las compras se suma al costo.")

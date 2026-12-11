@@ -123,6 +123,7 @@ PARAMETROS_EMPRESA = {
     # [POR VERIFICAR con el contador: depende de si la droguería descuenta el IVA]
     "compra_variacion_costo_pct": {"valor": 3},
     "compra_costo_con_iva": {"valor": False},
+    "sugerencia_ventas_perdidas_dias": {"valor": 30},
 }
 
 

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { postData } from '@/services/api'
+import { leerBase64, postData } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
 import { formatMoney, formatFechaHora, nuevaClave } from '@/utils/format'
@@ -10,6 +10,8 @@ import ProductoBuscador from '@/components/ProductoBuscador.vue'
 import EtiquetasImpresion from '@/components/EtiquetasImpresion.vue'
 import ProveedoresDialog from '@/components/compras/ProveedoresDialog.vue'
 import DevolucionProveedorDialog from '@/components/compras/DevolucionProveedorDialog.vue'
+import RelacionarFactura from '@/components/compras/RelacionarFactura.vue'
+import SugerenciaDialog from '@/components/compras/SugerenciaDialog.vue'
 
 // Compras (modulos/11-04, boceto 14). La factura se digita en una compra en registro que se guarda sola mientras se escribe
 // (se puede seguir después o terminarla otra persona); el servidor calcula valores, margen, variación de costo y avisos.
@@ -17,7 +19,7 @@ import DevolucionProveedorDialog from '@/components/compras/DevolucionProveedorD
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
-const { busy, attempt, quiet } = useAction()
+const { busy, run, attempt, quiet } = useAction()
 
 const sedeId = ref(auth.usuario?.sedes?.[0]?.id)
 const lista = ref(null)
@@ -32,6 +34,8 @@ const estadoGuardado = ref('')
 const dialogoProveedores = ref(null) // null | { elegir, nuevo }
 const devolviendo = ref(false)
 const etiquetas = ref([])
+const sugerencia = ref(false)
+const archivoXml = ref(null)
 let espera = null
 let claveConfirmar = nuevaClave()
 
@@ -108,6 +112,39 @@ async function abrirBorrador(id) {
 async function nuevaCompra() {
   const b = await attempt(() => postData('/compra/guardar', { sede_id: sedeId.value, datos: { fecha_factura: hoy(), forma_pago: 'contado', lineas: [] } }))
   if (b) router.push({ name: 'compras', query: { b: b.id } })
+}
+
+// ---------- Factura electrónica (XML) ----------
+
+async function importarXml(evento) {
+  const archivo = evento.target.files?.[0]
+  evento.target.value = ''
+  if (!archivo) return
+  if (archivo.size > 5 * 1024 * 1024) {
+    window.alert('El archivo pesa más de 5 MB.')
+    return
+  }
+  const cuerpo = { sede_id: sedeId.value, nombre: archivo.name, archivo: await leerBase64(archivo) }
+  let r
+  try {
+    r = await run(() => postData('/compra/importar_xml', cuerpo))
+  } catch (error) {
+    const d = error.data || {}
+    if (d.codigo === 'en_registro' && d.borrador_id) return router.push({ name: 'compras', query: { b: d.borrador_id } })
+    if (d.codigo !== 'proveedor_nuevo' || !d.puede_crear) return
+    const p = d.proveedor
+    if (!window.confirm(`${p.nombre} (NIT ${p.nit}-${p.dv}) no está entre los proveedores. ¿Crearlo con los datos de la factura e importarla?`)) return
+    r = await attempt(() => postData('/compra/importar_xml', { ...cuerpo, crear_proveedor: true }))
+  }
+  if (r) router.push({ name: 'compras', query: { b: r.id } })
+}
+
+async function relacionado(b) {
+  aplicando = true
+  borrador.value = b
+  form.value = desdeServidor(b)
+  await nextTick()
+  aplicando = false
 }
 
 function volverALista() {
@@ -277,6 +314,12 @@ onBeforeUnmount(() => {
           <option v-for="s in auth.usuario.sedes" :key="s.id" :value="s.id">{{ s.nombre }}</option>
         </select>
         <button class="btn btn-secundario" type="button" @click="dialogoProveedores = { elegir: false }">Proveedores</button>
+        <button class="btn btn-secundario" type="button" @click="sugerencia = true">Pedido sugerido</button>
+        <template v-if="puedeRegistrar">
+          <input ref="archivoXml" class="oculto" type="file" accept=".xml,.zip,text/xml,application/xml,application/zip" aria-label="Archivo XML de la factura"
+                 @change="importarXml">
+          <button class="btn btn-secundario" type="button" :disabled="busy" @click="archivoXml.click()">Importar XML de factura</button>
+        </template>
         <button v-if="puedeRegistrar" class="btn" type="button" :disabled="busy" @click="nuevaCompra">+ Nueva compra</button>
       </template>
       <button v-else class="btn btn-secundario" type="button" @click="volverALista">Volver a compras</button>
@@ -285,8 +328,12 @@ onBeforeUnmount(() => {
     <!-- ===== Compra en registro (boceto 14) ===== -->
     <template v-if="enRegistro">
       <div v-if="borrador?.origen === 'xml'" class="banner">
-        <strong>Factura importada desde el XML del proveedor.</strong> Productos, cantidades y costos se llenaron solos. Completa lote, vencimiento y ubicación donde falte.
+        <strong>Factura importada desde el XML del proveedor<template v-if="borrador.archivo"> ({{ borrador.archivo }})</template>.</strong>
+        Productos, cantidades y costos se llenaron solos. Completa lote, vencimiento y ubicación donde falte.
+        <template v-if="borrador.total_xml"> Total de la factura: {{ formatMoney(borrador.total_xml) }}.</template>
+        <template v-if="borrador.omitidas?.length"> No se reciben: {{ borrador.omitidas.map((o) => o.descripcion).join(', ') }}.</template>
       </div>
+      <RelacionarFactura v-if="borrador?.sin_relacionar?.length" :borrador="borrador" :puede-editar="puedeRegistrar" @actualizado="relacionado" />
       <div v-if="borrador && form" class="registro">
         <section class="tarjeta tarjeta-tabla" aria-label="Compra en registro">
           <div class="cabeza">
@@ -304,6 +351,7 @@ onBeforeUnmount(() => {
                   <td class="producto">
                     <strong>{{ info(l.clave)?.producto || '…' }}</strong>
                     <small v-if="info(l.clave)?.laboratorio" class="sub">{{ info(l.clave).laboratorio }}</small>
+                    <small v-if="info(l.clave)?.en_factura" class="sub" :title="info(l.clave).en_factura">En la factura: {{ info(l.clave).en_factura }}</small>
                     <span v-if="info(l.clave)?.tipo_venta === 'formula'" class="badge xs azul">Rx</span>
                     <span v-if="info(l.clave)?.tipo_venta === 'controlado'" class="badge xs morado">Controlado</span>
                     <span v-if="info(l.clave)?.refrigerado" class="badge xs celeste">Refrigerado</span>
@@ -506,12 +554,17 @@ onBeforeUnmount(() => {
 
     <ProveedoresDialog v-if="dialogoProveedores" :elegir="dialogoProveedores.elegir" :nuevo="dialogoProveedores.nuevo"
                        @cerrar="dialogoProveedores = null" @elegido="proveedorElegido" @cambio="cargarAuxiliares" />
+    <SugerenciaDialog v-if="sugerencia" :sede-id="sedeId" @cerrar="sugerencia = false" />
     <DevolucionProveedorDialog v-if="devolviendo && elegida" :compra="elegida" @cerrar="devolviendo = false" @hecho="devuelta" />
     <EtiquetasImpresion :etiquetas="etiquetas" @impreso="etiquetas = []" />
   </div>
 </template>
 
 <style scoped>
+.oculto {
+  display: none;
+}
+
 .banner {
   margin-bottom: 16px;
   padding: 14px 18px;

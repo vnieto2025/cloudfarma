@@ -42,4 +42,13 @@ RULES = {
     "/compra/get": lambda p: [campo("uuid", "compra", p["compra_id"])],
     "/compra/etiquetas": lambda p: [campo("uuid", "compra", p["compra_id"])],
     "/compra/devolver": val_devolver,
+    "/compra/importar_xml": lambda p: [campo("uuid", "sede", p.get("sede_id"), False), campo("string", "archivo", p["archivo"], limite={"min": 20, "max": 7_000_000}),
+                                       campo("string", "nombre del archivo", p.get("nombre"), False, limite={"min": 1, "max": 200}),
+                                       campo("bool", "crear proveedor", p.get("crear_proveedor"), False)],
+    "/compra/relacionar": lambda p: [campo("uuid", "borrador", p["borrador_id"]), campo("string", "producto de la factura", p["clave"], limite={"min": 1, "max": 40}),
+                                     campo("uuid", "presentación", p.get("presentacion_id"), not p.get("descartar")),
+                                     campo("bool", "descartar", p.get("descartar"), False)],
+    "/compra/sugerencia": lambda p: [campo("uuid", "sede", p.get("sede_id"), False), campo("uuid", "proveedor", p.get("proveedor_id"), False)],
+    "/compra/sugerencia_exportar": lambda p: [campo("uuid", "sede", p.get("sede_id"), False), campo("uuid", "proveedor", p.get("proveedor_id"), False),
+                                              campo("list", "productos", p.get("items"), False)],
 }
