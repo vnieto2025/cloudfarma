@@ -66,3 +66,8 @@ from Models.formula_linea_model import FormulaLineaModel  # noqa: F401
 from Models.devolucion_model import DevolucionModel  # noqa: F401
 from Models.devolucion_linea_model import DevolucionLineaModel  # noqa: F401
 from Models.reserva_numeracion_model import ReservaNumeracionModel  # noqa: F401
+from Models.proveedor_model import ProveedorModel  # noqa: F401
+from Models.compra_borrador_model import CompraBorradorModel  # noqa: F401
+from Models.compra_model import CompraModel  # noqa: F401
+from Models.compra_linea_model import CompraLineaModel  # noqa: F401
+from Models.devolucion_proveedor_model import DevolucionProveedorModel, DevolucionProveedorLineaModel  # noqa: F401

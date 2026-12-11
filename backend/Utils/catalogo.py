@@ -31,6 +31,10 @@ PERMISOS = {
     "inventario.cerrar_conteo": ("inventario", "accion", True, "Cerrar conteo y aplicar diferencias"),
     "inventario.carga_inicial": ("inventario", "accion", False, "Carga inicial de inventario"),
     "ubicaciones.editar": ("inventario", "accion", False, "Crear y editar ubicaciones"),
+    "compras.ver": ("compras", "modulo", False, "Ver compras y proveedores"),
+    "compras.registrar": ("compras", "accion", False, "Registrar y confirmar compras"),
+    "compras.devolver": ("compras", "accion", True, "Devolver mercancía al proveedor"),
+    "proveedores.editar": ("compras", "accion", False, "Crear y editar proveedores"),
     "ver.costos": ("visibilidad", "visibilidad", False, "Ver costos y márgenes"),
     "ver.utilidad": ("visibilidad", "visibilidad", False, "Ver utilidad en tablero y reportes"),
     "ver.otras_sedes": ("visibilidad", "visibilidad", False, "Ver existencias de otras sedes"),
@@ -75,10 +79,11 @@ PLANTILLAS = {
     "bodega": {"nombre": "Bodega", "permisos": {
         "catalogo.ver": D, "catalogo.editar": D, "inventario.ver": D, **_todos(INVENTARIO_SUPERVISABLE, S),
         **_todos(INVENTARIO_OPERAR), "ubicaciones.editar": D, "ver.otras_sedes": D,
+        "compras.ver": D, "compras.registrar": D, "proveedores.editar": D, "compras.devolver": S,
     }},
     "contador": {"nombre": "Contador", "permisos": {
         "catalogo.ver": D, "inventario.ver": D, "ver.costos": D, "ver.utilidad": D, "ver.otras_sedes": D,
-        "reportes.ver": D, "reportes.exportar": D,
+        "reportes.ver": D, "reportes.exportar": D, "compras.ver": D,
     }},
 }
 
@@ -114,6 +119,10 @@ PARAMETROS_EMPRESA = {
     "devolucion_plazo_dias": {"valor": 30},
     # Números que cada caja reserva para vender sin conexión (F2-00 §8)
     "bloque_numeracion": {"valor": 50},
+    # Compras (11-04): variación de costo que pide revisar el precio (RN-COM-04) y si el IVA de la compra va al costo
+    # [POR VERIFICAR con el contador: depende de si la droguería descuenta el IVA]
+    "compra_variacion_costo_pct": {"valor": 3},
+    "compra_costo_con_iva": {"valor": False},
 }
 
 

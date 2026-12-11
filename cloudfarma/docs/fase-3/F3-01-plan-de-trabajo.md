@@ -10,6 +10,8 @@ A diferencia de la fase 2, no hay documentos de flujos detallados (F2-00, F2-01)
 
 ## Bloque 1 · Proveedores y compras (factura directa)
 
+**Estado: listo (2026-12-10).** Decisiones en ADR-033; pruebas en `backend/tests/test_compras.py` y el recorrido `e2e/compras.py`.
+
 Documento: [11-04 Compras](../modulos/11-04-compras.md) · Boceto 14.
 
 | # | Tarea |

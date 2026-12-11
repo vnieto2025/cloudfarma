@@ -37,6 +37,7 @@ const router = createRouter({
         },
         { path: 'productos', name: 'productos', component: () => import('@/views/ProductosView.vue'), meta: { permisos: ['catalogo.ver'] } },
         { path: 'turnos', name: 'turnos', component: () => import('@/views/TurnosView.vue'), meta: { permisos: ['caja.vender', 'caja.turnos', 'reportes.ver'] } },
+        { path: 'compras', name: 'compras', component: () => import('@/views/ComprasView.vue'), meta: { permisos: ['compras.ver'] } },
         { path: 'lotes', name: 'lotes', component: () => import('@/views/LotesView.vue'), meta: { permisos: ['inventario.ver'] } },
         { path: 'ubicaciones', name: 'ubicaciones', component: () => import('@/views/UbicacionesView.vue'), meta: { permisos: ['inventario.ver'] } },
         { path: 'conteos/:id', name: 'conteo', component: () => import('@/views/ConteoView.vue'), meta: { permisos: ['inventario.contar', 'inventario.cerrar_conteo'] } },

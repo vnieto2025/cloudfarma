@@ -14,7 +14,7 @@ export const MENU = [
     grupo: 'INVENTARIO',
     items: [
       { nombre: 'Productos', ruta: 'productos', permisos: ['catalogo.ver'] },
-      { nombre: 'Compras', ruta: 'compras', permisos: ['inventario.ver'] },
+      { nombre: 'Compras', ruta: 'compras', permisos: ['compras.ver'] },
       { nombre: 'Lotes y vencimientos', ruta: 'lotes', permisos: ['inventario.ver'] },
       { nombre: 'Ubicaciones', ruta: 'ubicaciones', permisos: ['inventario.ver'] },
     ],

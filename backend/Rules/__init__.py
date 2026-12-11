@@ -1,8 +1,8 @@
 from Utils.validator import Validator
-from Rules import auth, registro, plataforma, catalogo, inventario, caja, cliente, formula, devolucion, facturacion
+from Rules import auth, registro, plataforma, catalogo, inventario, caja, cliente, formula, devolucion, facturacion, compras
 
 # Cada módulo declara sus reglas en Rules/<modulo>.py como RULES = {path: función}
-MODULES = [auth, registro, plataforma, catalogo, inventario, caja, cliente, formula, devolucion, facturacion]
+MODULES = [auth, registro, plataforma, catalogo, inventario, caja, cliente, formula, devolucion, facturacion, compras]
 
 PATHS = {}
 for module in MODULES:

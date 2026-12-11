@@ -22,6 +22,7 @@ TABLAS = {
     "documento_id": "documento_producto", "sesion_id": "sesion", "categoria_id": "categoria", "laboratorio_id": "laboratorio",
     "impuesto_id": "impuesto", "lista_id": "lista_precios", "entidad_id": "producto", "despues_de": "producto",
     "venta_id": "venta", "turno_id": "turno", "metodo_pago_id": "metodo_pago", "lista_precios_id": "lista_precios", "cliente_id": "usuario",
+    "proveedor_id": "proveedor", "compra_id": "compra", "borrador_id": "compra_borrador",
 }
 
 
@@ -54,7 +55,8 @@ def marcas_de_a():
                 ids[tabla] = str(fila[0])
         for (valor,) in c.execute(text("SELECT id::text FROM producto WHERE empresa_id = :e UNION ALL SELECT id::text FROM lote WHERE empresa_id = :e "
                                        "UNION ALL SELECT id::text FROM usuario WHERE empresa_id = :e UNION ALL SELECT correo::text FROM usuario WHERE empresa_id = :e "
-                                       "AND correo NOT LIKE 'contador@%' UNION ALL SELECT id::text FROM ubicacion WHERE empresa_id = :e"), {"e": empresa_a}).all():
+                                       "AND correo NOT LIKE 'contador@%' UNION ALL SELECT id::text FROM ubicacion WHERE empresa_id = :e "
+                                       "UNION ALL SELECT id::text FROM compra WHERE empresa_id = :e UNION ALL SELECT nombre FROM proveedor WHERE empresa_id = :e"), {"e": empresa_a}).all():
             marcas.add(valor)
     marcas.add("Droguería La Salud")
     return ids, marcas

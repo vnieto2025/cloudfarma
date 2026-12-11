@@ -18,12 +18,13 @@ const editar = ref(null)
 
 const PLANTILLAS = { administrador: 'Administrador', regente: 'Regente', cajero: 'Cajero', bodega: 'Bodega', contador: 'Contador' }
 const CANALES = { impreso: 'Impreso', qr: 'QR en pantalla', whatsapp: 'WhatsApp', correo: 'Correo', ninguno: 'Ninguno' }
-const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion']
+const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion', 'compra_variacion_costo_pct']
 const FOTO_FORMULA = { nunca: 'Nunca', controlados: 'Solo en controlados', siempre: 'Siempre' }
 const ETIQUETAS_NUMERO = {
   alerta_vencimiento_dias: 'Días antes del vencimiento', descuento_manual_umbral_pct: 'Porcentaje',
   arqueo_umbral_diferencia: 'Pesos de diferencia (sobrante o faltante)', ventas_espera_max: 'Máximo por caja',
   formula_antiguedad_dias: 'Días desde la expedición (0 = sin límite)', devolucion_plazo_dias: 'Días desde la venta', bloque_numeracion: 'Números por caja',
+  compra_variacion_costo_pct: 'Porcentaje frente a la última compra',
 }
 
 async function load() {
@@ -53,6 +54,8 @@ function texto(p) {
     case 'bloque_numeracion': return `${v.valor} números`
     case 'formula_foto': return FOTO_FORMULA[v.valor] || v.valor
     case 'formula_rx_obligatoria': return v.valor ? 'Sí' : 'No (solo los controlados)'
+    case 'compra_variacion_costo_pct': return `${v.valor} % o más`
+    case 'compra_costo_con_iva': return v.valor ? 'Sí' : 'No (el IVA se descuenta)'
     default: return JSON.stringify(v)
   }
 }
@@ -187,6 +190,9 @@ onMounted(load)
           </div>
           <label v-else-if="editar.clave === 'formula_rx_obligatoria'" class="check">
             <input v-model="editar.valor.valor" type="checkbox"> Pedir la fórmula para vender productos Rx (los controlados siempre la piden)
+          </label>
+          <label v-else-if="editar.clave === 'compra_costo_con_iva'" class="check">
+            <input v-model="editar.valor.valor" type="checkbox"> Sumar el IVA de las compras al costo del inventario (pregúntale a tu contador)
           </label>
           <label v-else-if="editar.clave === 'ubicaciones_activas'" class="check">
             <input v-model="editar.valor.valor" type="checkbox"> Usar ubicaciones (estantes, vitrinas, neveras)

@@ -266,6 +266,16 @@ def clientes_demo(db, empresa_id, usuario_id):
                                    "otorgada": True, "canal": "modulo", "usuario_id": usuario_id}))
 
 
+def proveedores_demo(db, empresa_id):
+    """ Dos distribuidoras de ejemplo para registrar compras (solo --demo) """
+    from Models.proveedor_model import ProveedorModel
+    from Utils.nit import digito_verificacion
+    for nit, nombre, plazo in (("830512778", "Distribuidora Andina S.A.S.", 30), ("900114562", "Droguería Mayorista del Valle Ltda.", 0)):
+        db.add(ProveedorModel({"id": nuevo_id(), "empresa_id": empresa_id, "nit": nit, "dv": digito_verificacion(nit), "nombre": nombre,
+                               "plazo_dias": plazo, "telefono": "6024418800"}))
+    db.flush()
+
+
 def demo():
     """ Dos droguerías de ejemplo. Se crean con el rol de la aplicación: prueba de punta a punta que RLS deja crear """
     db = SessionLocal()
@@ -291,6 +301,7 @@ def demo():
                 productos_demo(db, creada["empresa_id"], admin_id)
                 inventario_demo(db, creada["empresa_id"], admin_id)
                 clientes_demo(db, creada["empresa_id"], admin_id)
+                proveedores_demo(db, creada["empresa_id"])
             db.commit()
             print("creada", empresa["nombre_comercial"], "- clave de los usuarios:", DEMO_CLAVE)
     finally:

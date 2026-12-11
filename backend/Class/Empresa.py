@@ -24,6 +24,8 @@ NOMBRES_PARAMETRO = {
     "formula_rx_obligatoria": "Fórmula obligatoria para productos Rx",
     "devolucion_plazo_dias": "Plazo para devoluciones (días)",
     "bloque_numeracion": "Números reservados por caja para vender sin conexión",
+    "compra_variacion_costo_pct": "Variación de costo que pide revisar el precio",
+    "compra_costo_con_iva": "El IVA de las compras se suma al costo",
 }
 
 CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
@@ -88,6 +90,12 @@ def validar_parametro(clave: str, valor):
         return {"valor": entero((valor or {}).get("valor"), 10, 500, "El bloque de numeración")}
     if clave == "devolucion_plazo_dias":
         return {"valor": entero((valor or {}).get("valor"), 1, 365, "El plazo de devolución")}
+    if clave == "compra_variacion_costo_pct":
+        return {"valor": entero((valor or {}).get("valor"), 1, 100, "La variación de costo")}
+    if clave == "compra_costo_con_iva":
+        if not isinstance((valor or {}).get("valor"), bool):
+            raise CustomException("Indica si el IVA de las compras se suma al costo.")
+        return {"valor": valor["valor"]}
     raise CustomException("Ese parámetro no existe.")
 
 
