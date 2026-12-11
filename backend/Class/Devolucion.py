@@ -25,6 +25,9 @@ from Models.caja_model import CajaModel
 from Models.usuario_model import UsuarioModel
 from Models.empresa_model import EmpresaModel
 from Models.sede_model import SedeModel
+from Models.metodo_pago_model import SIN_DINERO
+from Models.credito_model import CreditoModel
+from Utils.creditos import ServicioCreditos
 
 # Documento de la devolución según el documento de la venta (F2-00 §7)
 DOCUMENTO_DEVOLUCION = {"comprobante_interno": "devolucion_interna", "tiquete_pos": "nota_ajuste_pos", "factura": "nota_credito"}
@@ -135,7 +138,16 @@ class Devolucion:
                     and to_local(venta.finalizada_en).date() == hoy)
         tipo_doc = DOCUMENTO_DEVOLUCION.get(documento.tipo) if documento else "devolucion_interna"
         previas = self.querys.scoped(DevolucionModel).filter(DevolucionModel.venta_id == venta.id).order_by(DevolucionModel.creado_en).all()
+        # Para reembolsar a saldo a favor o como abono (3.6) y para saber si la venta a crédito aún se debe
+        creditos, credito_venta = [], None
+        if venta.cliente_id:
+            for c, e in ServicioCreditos(self.db, self.ctx).creditos_de(venta.cliente_id):
+                if c.venta_id == venta.id:
+                    credito_venta = {"id": c.id, "saldo": e["saldo"], "total": c.total}
+                if e["saldo"] > 0:
+                    creditos.append({"id": c.id, "saldo": e["saldo"], "fecha": c.creado_en, "estado": e["estado_nombre"]})
         return {
+            "cliente_id": venta.cliente_id, "creditos_cliente": creditos, "credito_venta": credito_venta,
             "id": venta.id, "estado": venta.estado, "fecha": venta.finalizada_en, "total": venta.total, "caja": caja.nombre if caja else None,
             "cajero": cajero.nombre if cajero else None, "cliente": cliente,
             "documento": {"tipo": documento.tipo, "nombre": NOMBRES.get(documento.tipo), "numero": numero_visible(documento)} if documento else None,
@@ -176,13 +188,21 @@ class Devolucion:
 
     # ---------- Reembolso ----------
 
-    def reembolsos(self, venta_id, total: int, medio: str) -> list:
-        """ Mismos medios: proporcional a lo que queda por devolver de cada pago (el resto del redondeo al mayor). Efectivo: todo en efectivo """
+    def reembolsos(self, venta_id, total: int, medio: str, credito_id=None) -> list:
+        """ Mismos medios: proporcional a lo que queda por devolver de cada pago (el resto del redondeo al mayor). Efectivo: todo en
+            efectivo. Saldo a favor: todo al saldo del cliente. Abono a crédito: todo como abono a un crédito del cliente (3.6) """
         if total <= 0:
             return []
         if medio == "efectivo":
             efectivo = self.querys.efectivo()
             return [{"metodo_pago_id": str(efectivo.id), "nombre": efectivo.nombre, "tipo": "efectivo", "valor": total}]
+        if medio in ("saldo_favor", "abono_credito"):
+            metodo = ServicioCreditos(self.db, self.ctx).metodo("saldo_favor" if medio == "saldo_favor" else "credito")
+            fila = {"metodo_pago_id": str(metodo.id), "nombre": "Saldo a favor" if medio == "saldo_favor" else "Abono a crédito",
+                    "tipo": metodo.tipo, "valor": total}
+            if credito_id:
+                fila["credito_id"] = str(credito_id)
+            return [fila]
         pagos = [(m, v - d) for m, v, d in self.pagos_de(venta_id) if v - d > 0]
         disponible = sum(v for _, v in pagos)
         if total > disponible:
@@ -193,6 +213,31 @@ class Devolucion:
             i = max(range(len(pagos)), key=lambda k: pagos[k][1] - partes[k][1])
             partes[i] = (partes[i][0], partes[i][1] + resto)
         return [{"metodo_pago_id": str(m.id), "nombre": m.nombre, "tipo": m.tipo, "valor": v} for m, v in partes if v > 0]
+
+    def validar_medio(self, venta, medio: str, credito_id, total: int):
+        """ A saldo a favor o como abono hace falta el cliente de la venta. Una venta a crédito con saldo pendiente no se
+            devuelve en efectivo ni a saldo: primero baja lo que debe. Devuelve el crédito destino del abono, si lo hay """
+        servicio = ServicioCreditos(self.db, self.ctx)
+        propio = self.querys.scoped(CreditoModel).filter(CreditoModel.venta_id == venta.id).first()
+        if propio and medio in ("efectivo", "saldo_favor"):
+            pendiente = dict((c.id, e["saldo"]) for c, e in servicio.creditos_de(propio.cliente_id)).get(propio.id, 0)
+            if pendiente > 0:
+                raise CustomException("Esa venta se hizo a crédito y aún se debe: la devolución baja el saldo del crédito (mismos medios).", 409)
+        if medio not in ("saldo_favor", "abono_credito"):
+            return None
+        if not venta.cliente_id:
+            raise CustomException("La venta no tiene cliente: devuelva por los mismos medios o en efectivo.", 409)
+        if medio == "saldo_favor":
+            return None
+        pendientes = servicio.creditos_de(venta.cliente_id, solo_con_saldo=True)
+        if credito_id:
+            pendientes = [(c, e) for c, e in pendientes if c.id == como_uuid(credito_id)]
+        if not pendientes:
+            raise CustomException("El cliente no tiene créditos con saldo pendiente.", 409)
+        credito, e = pendientes[0]
+        if total > e["saldo"]:
+            raise CustomException(f"El crédito debe ${e['saldo']:,}".replace(",", ".") + ": la devolución supera el saldo. Use saldo a favor.", 409)
+        return credito
 
     # ---------- Confirmar ----------
 
@@ -250,7 +295,8 @@ class Devolucion:
             raise CustomException("Elija al menos un producto y su cantidad para devolver.")
         total = sum(v for _, _, _, v in pedidas)
         medio = data.get("medio") or "mismos_medios"
-        reembolsos = self.reembolsos(venta.id, total, medio)
+        credito_destino = self.validar_medio(venta, medio, data.get("credito_id"), total)
+        reembolsos = self.reembolsos(venta.id, total, medio, credito_destino.id if credito_destino else None)
 
         # Supervisor (F2-01 §10): según el rol (el cajero siempre lo pide). Fuera de plazo y el efectivo quedan en la auditoría
         permiso = "caja.anular_venta" if tipo == "anulacion" else "caja.devolucion"
@@ -277,7 +323,20 @@ class Devolucion:
         for linea, unidades, apto, valor in pedidas:
             self.devolver_linea(inventario, devolucion, linea, unidades, apto, valor, texto_motivo)
 
+        servicio = ServicioCreditos(self.db, self.ctx)
         for r in reembolsos:
+            if r["tipo"] == "credito":
+                # Lo pagado a crédito baja el saldo de ese crédito (o del elegido); si ya estaba pagado, queda a favor
+                credito = credito_destino or self.querys.scoped(CreditoModel).filter(CreditoModel.venta_id == venta.id).first()
+                if not credito:
+                    raise CustomException("No se encontró el crédito de la venta.", 409)
+                r["credito_id"] = str(credito.id)
+                r["al_credito"] = servicio.devolver_a_credito(credito, r["valor"], devolucion.id)
+                continue
+            if r["tipo"] == "saldo_favor":
+                servicio.mover_saldo(venta.cliente_id, r["valor"], "devolucion" if medio == "saldo_favor" else "devolucion_venta",
+                                     venta_id=venta.id, devolucion_id=devolucion.id)
+                continue
             self.db.add(MovimientoCajaModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "turno_id": turno.id,
                                              "metodo_pago_id": como_uuid(r["metodo_pago_id"]), "tipo": "devolucion", "valor": -r["valor"],
                                              "venta_id": venta.id, "usuario_id": self.ctx["usuario_id"]}))

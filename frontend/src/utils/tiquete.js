@@ -163,3 +163,28 @@ export function htmlDevolucion(d) {
 export function imprimirDevolucion(datos, alTerminar = null) {
   imprimirHtml(htmlDevolucion(datos), alTerminar)
 }
+
+// Comprobante de abono a un crédito (F3 bloque 3): lo que se le entrega al cliente al abonar
+export function htmlAbono(d) {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Comprobante de abono</title><style>${ESTILO}</style></head><body>
+    <div class="c b g">${esc(d.empresa)}</div>
+    <div class="c">NIT ${esc(d.nit)}</div>
+    ${d.sede ? `<div class="c">${esc(d.sede)}</div>` : ''}
+    <div class="sep"></div>
+    <div class="c b">COMPROBANTE DE ABONO${d.anulado ? ' · ANULADO' : ''}</div>
+    <div class="c">${fecha(d.fecha)}</div>
+    <div>Cliente: ${esc(d.cliente)}</div>
+    ${d.venta ? `<div>Venta: ${esc(d.venta)}</div>` : ''}
+    <div class="sep"></div>
+    <div class="fila b g"><span>ABONO</span><span>${formatMoney(d.valor)}</span></div>
+    <div class="fila"><span>${esc(d.metodo || '')}</span><span></span></div>
+    <div class="fila"><span>Total del crédito</span><span>${formatMoney(d.total_credito)}</span></div>
+    <div class="fila b"><span>Saldo pendiente</span><span>${formatMoney(d.saldo)}</span></div>
+    <div class="sep"></div>
+    ${d.enlace ? `<div class="c">Consúltalo en ${esc(d.enlace)}</div>` : ''}
+  </body></html>`
+}
+
+export function imprimirAbono(datos, alTerminar = null) {
+  imprimirHtml(htmlAbono(datos), alTerminar)
+}

@@ -24,6 +24,7 @@ const pedido = ref({}) // venta_linea_id → { unidades, apto, enUnidades }
 const motivo = ref('')
 const observacion = ref('')
 const medio = ref('mismos_medios')
+const creditoId = ref('')
 const error = ref('')
 const ocupado = ref(false)
 let clave = null
@@ -49,6 +50,8 @@ const elegidas = computed(() => (venta.value?.lineas || []).filter((l) => (pedid
 const reembolsos = computed(() => {
   if (!venta.value || !total.value) return []
   if (medio.value === 'efectivo') return [{ nombre: 'Efectivo', valor: total.value }]
+  if (medio.value === 'saldo_favor') return [{ nombre: 'Saldo a favor del cliente', valor: total.value }]
+  if (medio.value === 'abono_credito') return [{ nombre: 'Abono al crédito', valor: total.value }]
   const pagos = venta.value.pagos.map((p) => ({ nombre: p.nombre, libre: p.valor - p.devuelto })).filter((p) => p.libre > 0)
   const disponible = pagos.reduce((s, p) => s + p.libre, 0)
   if (!disponible) return []
@@ -57,6 +60,28 @@ const reembolsos = computed(() => {
   if (resto) partes.reduce((a, b) => (b.libre - b.valor > a.libre - a.valor ? b : a)).valor += resto
   return partes.filter((p) => p.valor > 0)
 })
+
+// Saldo a favor y abono a crédito (F3 tarea 3.6): necesitan el cliente de la venta. Una venta a crédito que aún se debe
+// solo se devuelve por los mismos medios (baja el saldo de ese crédito)
+const debeVenta = computed(() => (venta.value?.credito_venta?.saldo || 0) > 0)
+const creditosCliente = computed(() => venta.value?.creditos_cliente || [])
+const creditoDestino = computed(() => creditosCliente.value.find((c) => c.id === creditoId.value))
+function bloqueoMedio(m) {
+  if (!venta.value) return ''
+  if ((m === 'efectivo' || m === 'saldo_favor') && debeVenta.value) return 'La venta se hizo a crédito y aún se debe: la devolución baja ese saldo.'
+  if ((m === 'saldo_favor' || m === 'abono_credito') && !venta.value.cliente_id) return 'La venta no tiene cliente.'
+  if (m === 'abono_credito' && !creditosCliente.value.length) return 'El cliente no tiene créditos con saldo.'
+  return ''
+}
+function elegirMedio(m) {
+  if (bloqueoMedio(m)) return
+  medio.value = m
+  if (m === 'abono_credito' && !creditoDestino.value) creditoId.value = creditosCliente.value[0]?.id || ''
+}
+
+function dia(valor) {
+  return valor ? new Date(valor).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' }) : ''
+}
 
 function cantidadTexto(l, u) {
   if (!u) return '0'
@@ -87,6 +112,7 @@ watch(() => props.open, async (abierto) => {
     motivo.value = ''
     observacion.value = ''
     medio.value = 'mismos_medios'
+    creditoId.value = ''
     clave = null
     if (!dialogo.value.open) dialogo.value.showModal()
     await nextTick()
@@ -99,6 +125,8 @@ watch(() => props.open, async (abierto) => {
 
 function preparar(v) {
   venta.value = v
+  medio.value = 'mismos_medios'
+  creditoId.value = ''
   pedido.value = Object.fromEntries(v.lineas.map((l) => [l.id, { unidades: 0, apto: !restringida(l), enUnidades: false }]))
   error.value = v.estado === 'anulada' ? 'Esta venta está anulada.' : ''
 }
@@ -132,8 +160,12 @@ async function confirmar() {
   if (!elegidas.value.length) return (error.value = 'Elija cuánto se devuelve de al menos un producto.')
   if (!motivo.value) return (error.value = 'Elija el motivo de la devolución.')
   if (motivo.value === 'otro' && !observacion.value.trim()) return (error.value = 'Escriba el motivo en la observación.')
+  if (medio.value === 'abono_credito' && creditoDestino.value && total.value > creditoDestino.value.saldo) {
+    return (error.value = `El crédito debe ${formatMoney(creditoDestino.value.saldo)}: la devolución lo supera. Use saldo a favor.`)
+  }
   await ejecutar('/devolucion/confirmar', {
     venta_id: venta.value.id, motivo: motivo.value, observacion: observacion.value.trim() || null, medio: medio.value,
+    ...(medio.value === 'abono_credito' && creditoId.value ? { credito_id: creditoId.value } : {}),
     lineas: elegidas.value.map((l) => ({ venta_linea_id: l.id, unidades: pedido.value[l.id].unidades, apto: pedido.value[l.id].apto })),
   })
 }
@@ -269,11 +301,18 @@ function lotesTexto(l) {
           <section class="caja-blanca">
             <p class="etiqueta-seccion">Reembolso</p>
             <div class="medios" role="radiogroup" aria-label="Medio de reembolso">
-              <button type="button" role="radio" :aria-checked="medio === 'mismos_medios'" :class="{ activo: medio === 'mismos_medios' }" @click="medio = 'mismos_medios'">Mismos medios</button>
-              <button type="button" role="radio" :aria-checked="medio === 'efectivo'" :class="{ activo: medio === 'efectivo' }" @click="medio = 'efectivo'">Efectivo</button>
-              <button type="button" disabled title="Llega con Cartera y pagos">Saldo a favor</button>
-              <button type="button" disabled title="Llega con Créditos">Abono a crédito</button>
+              <button type="button" role="radio" :aria-checked="medio === 'mismos_medios'" :class="{ activo: medio === 'mismos_medios' }" @click="elegirMedio('mismos_medios')">Mismos medios</button>
+              <button v-for="[m, nombre] in [['efectivo', 'Efectivo'], ['saldo_favor', 'Saldo a favor'], ['abono_credito', 'Abono a crédito']]" :key="m"
+                      type="button" role="radio" :aria-checked="medio === m" :class="{ activo: medio === m }" :disabled="Boolean(bloqueoMedio(m))"
+                      :title="bloqueoMedio(m) || undefined" @click="elegirMedio(m)">{{ nombre }}</button>
             </div>
+            <div v-if="medio === 'abono_credito' && creditosCliente.length > 1" class="credito-destino">
+              <label for="devolucion-credito" class="etiqueta">Crédito al que se abona</label>
+              <select id="devolucion-credito" v-model="creditoId" class="input ancho">
+                <option v-for="c in creditosCliente" :key="c.id" :value="c.id">{{ dia(c.fecha) }} · debe {{ formatMoney(c.saldo) }}</option>
+              </select>
+            </div>
+            <p v-if="debeVenta" class="nota-credito muted">Venta a crédito: lo devuelto baja el saldo pendiente ({{ formatMoney(venta.credito_venta.saldo) }}).</p>
             <div v-for="r in reembolsos" :key="r.nombre" class="fila"><span>{{ r.nombre }}{{ medio === 'mismos_medios' && reembolsos.length > 1 ? ' (proporcional)' : '' }}</span><strong>{{ formatMoney(r.valor) }}</strong></div>
             <div class="fila total"><span>Total a devolver</span><strong data-prueba="total-devolucion">{{ formatMoney(total) }}</strong></div>
           </section>
@@ -624,5 +663,14 @@ function lotesTexto(l) {
   min-height: 48px;
   padding: 0 24px;
   font-size: 16px;
+}
+
+.credito-destino {
+  margin: 8px 0;
+}
+
+.nota-credito {
+  margin: 6px 0;
+  font-size: 13px;
 }
 </style>

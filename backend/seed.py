@@ -66,6 +66,8 @@ def rol_aplicacion(engine, usuario, clave):
         conn.execute(text(f'REVOKE UPDATE, DELETE ON movimiento_caja, arqueo, venta_linea, venta_linea_lote, pago, envio_documento, '
                           f'historial_modo_facturacion, declaracion_regimen FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION venta_por_token(text) TO "{usuario}"'))
+        conn.execute(text(f'REVOKE UPDATE, DELETE ON credito, cuota, abono, abono_anulacion, saldo_favor FROM "{usuario}"'))
+        conn.execute(text(f'GRANT EXECUTE ON FUNCTION abono_por_token(text) TO "{usuario}"'))
         conn.execute(text(f'REVOKE ALL ON alembic_version FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION ingreso_empresas(citext) TO "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION nit_registrado(text) TO "{usuario}"'))
@@ -105,6 +107,19 @@ def catalogo(engine):
             for orden, (nombre, tipo, referencia, manual) in enumerate(METODOS_INICIALES, start=1):
                 db.add(MetodoPagoModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre, "tipo": tipo,
                                         "requiere_referencia": referencia, "conteo_manual": manual, "orden": orden * 10}))
+        # Fase 3 (bloque 3): métodos de crédito y saldo a favor, y los tipos de cliente, en las empresas que no los tengan
+        from Utils.catalogo import TIPOS_CLIENTE
+        for empresa_id, in db.execute(text("SELECT id FROM empresa")).all():
+            for nombre, tipo, referencia, manual in METODOS_INICIALES:
+                if tipo in ("credito", "saldo_favor") and not db.execute(text("SELECT 1 FROM metodo_pago WHERE empresa_id = :e AND tipo = :t"),
+                                                                         {"e": empresa_id, "t": tipo}).first():
+                    db.add(MetodoPagoModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre, "tipo": tipo,
+                                            "requiere_referencia": False, "conteo_manual": False, "orden": 90 if tipo == "credito" else 95}))
+            for nombre in TIPOS_CLIENTE:
+                if not db.execute(text("SELECT 1 FROM lista_precios WHERE empresa_id = :e AND lower(nombre) = lower(:n)"),
+                                  {"e": empresa_id, "n": nombre}).first():
+                    db.execute(text("INSERT INTO lista_precios (id, empresa_id, nombre) VALUES (:i, :e, :n)"),
+                               {"i": nuevo_id(), "e": empresa_id, "n": nombre})
         for empresa_id, sede_id in db.execute(text("SELECT empresa_id, id FROM sede s WHERE NOT EXISTS (SELECT 1 FROM numeracion n "
                                                    "WHERE n.sede_id = s.id AND n.tipo = 'comprobante_interno') ORDER BY empresa_id, creado_en")).all():
             crear_numeracion_interna(db, empresa_id, sede_id)
@@ -246,9 +261,9 @@ def clientes_demo(db, empresa_id, usuario_id):
     from Models.cliente_model import ClienteModel
     from Models.autorizacion_datos_model import AutorizacionDatosModel
     from Utils.nit import digito_verificacion
-    lista = ListaPreciosModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": "Adulto mayor", "defecto": False})
-    db.add(lista)
-    db.flush()
+    # Los tipos de cliente nacen con la empresa (Utils/empresa_nueva): aquí solo se ponen precios a "Adulto mayor"
+    lista = db.query(ListaPreciosModel).filter(ListaPreciosModel.empresa_id == empresa_id, ListaPreciosModel.nombre == "Adulto mayor").one()
+    convenio = db.query(ListaPreciosModel).filter(ListaPreciosModel.empresa_id == empresa_id, ListaPreciosModel.nombre == "Convenio empresa").one()
     precios = {("Ibuprofeno 400 mg", "Caja x50"): 11500, ("Ibuprofeno 400 mg", "Blíster x10"): 2600, ("Ibuprofeno 400 mg", "Unidad"): 280,
                ("Loratadina 10 mg", "Caja x10"): 6300}
     for (producto, presentacion), precio in precios.items():
@@ -256,10 +271,12 @@ def clientes_demo(db, empresa_id, usuario_id):
             ProductoModel.empresa_id == empresa_id, ProductoModel.nombre == producto, PresentacionModel.nombre == presentacion).first()
         db.add(PrecioListaModel({"empresa_id": empresa_id, "lista_precios_id": lista.id, "presentacion_id": pres.id, "precio": precio}))
     maria = ClienteModel({"id": nuevo_id(), "empresa_id": empresa_id, "tipo_persona": "natural", "tipo_documento": "CC", "documento": "52381904",
-                          "nombre": "María Rodríguez Pérez", "telefono": "3104821190", "lista_precios_id": lista.id, "comprobante_preferido": "whatsapp"})
+                          "nombre": "María Rodríguez Pérez", "telefono": "3104821190", "lista_precios_id": lista.id, "comprobante_preferido": "whatsapp",
+                          "cupo_credito": 300000})
     hogar = ClienteModel({"id": nuevo_id(), "empresa_id": empresa_id, "tipo_persona": "juridica", "tipo_documento": "NIT", "documento": "900482117",
                           "dv": digito_verificacion("900482117"), "nombre": "Hogar Geriátrico Los Almendros S.A.S.", "telefono": "6044482210",
-                          "direccion": "Cra 43 # 12-50", "responsabilidad_fiscal": "R-99-PN"})
+                          "direccion": "Cra 43 # 12-50", "responsabilidad_fiscal": "R-99-PN",
+                          "lista_precios_id": convenio.id, "cupo_credito": 2000000})
     db.add_all([maria, hogar])
     db.flush()
     db.add(AutorizacionDatosModel({"id": nuevo_id(), "empresa_id": empresa_id, "cliente_id": maria.id, "finalidad": "comprobante",

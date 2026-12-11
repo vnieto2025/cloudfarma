@@ -17,6 +17,9 @@ METODOS_INICIALES = [
     ("Daviplata", "transferencia", False, False),
     ("Transferencia Bancolombia", "transferencia", False, False),
     ("Tarjeta débito o crédito", "tarjeta", False, False),
+    # No son dinero de la caja: el crédito al cliente (11-02) y su saldo a favor. No entran al arqueo
+    ("Crédito a cliente", "credito", False, False),
+    ("Saldo a favor", "saldo_favor", False, False),
 ]
 
 

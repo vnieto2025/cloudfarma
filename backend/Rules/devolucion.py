@@ -21,7 +21,8 @@ RULES = {
                                      campo("uuid", "venta", p.get("venta_id"), False)],
     "/devolucion/recientes": lambda p: [],
     "/devolucion/confirmar": lambda p: val_comun(p) + val_lineas(p) + [
-        campo("opcion", "medio de reembolso", p.get("medio"), False, opciones=["mismos_medios", "efectivo"])],
+        campo("opcion", "medio de reembolso", p.get("medio"), False, opciones=["mismos_medios", "efectivo", "saldo_favor", "abono_credito"]),
+        campo("uuid", "crédito", p.get("credito_id"), False)],
     "/devolucion/anular": val_comun,
     "/devolucion/comprobante": lambda p: [campo("uuid", "devolución", p["devolucion_id"])],
 }

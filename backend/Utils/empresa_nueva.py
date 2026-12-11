@@ -11,7 +11,7 @@ from Models.rol_model import RolModel
 from Models.rol_permiso_model import RolPermisoModel
 from Models.parametro_model import ParametroModel
 from Models.auditoria_model import AuditoriaModel
-from Utils.catalogo import PLANTILLAS, PARAMETROS_EMPRESA, CATEGORIAS_INICIALES, IMPUESTOS_INICIALES, LISTA_INICIAL
+from Utils.catalogo import PLANTILLAS, PARAMETROS_EMPRESA, CATEGORIAS_INICIALES, IMPUESTOS_INICIALES, LISTA_INICIAL, TIPOS_CLIENTE
 from Models.categoria_model import CategoriaModel
 from Models.impuesto_model import ImpuestoModel
 from Models.lista_precios_model import ListaPreciosModel
@@ -68,6 +68,8 @@ def crear_empresa(db, datos: dict, sede_nombre: str) -> dict:
         db.add(ImpuestoModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre, "tipo": tipo, "porcentaje_bp": bp,
                               "valor_fijo": fijo, "activo": activo}))
     db.add(ListaPreciosModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": LISTA_INICIAL, "defecto": True}))
+    for nombre in TIPOS_CLIENTE:
+        db.add(ListaPreciosModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre}))
 
     db.add(AuditoriaModel({"id": nuevo_id(), "empresa_id": empresa_id, "accion": "plataforma.empresa.crear",
                            "entidad": "empresa", "entidad_id": empresa_id}))

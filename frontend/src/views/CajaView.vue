@@ -28,6 +28,7 @@ import { postData } from '@/services/api'
 import AppModal from '@/components/AppModal.vue'
 import TecladoNumerico from '@/components/caja/TecladoNumerico.vue'
 import CamaraDialog from '@/components/caja/CamaraDialog.vue'
+import AbonoDialog from '@/components/creditos/AbonoDialog.vue'
 import { NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Pantalla de caja de escritorio (09-caja §9.1, bocetos 01 a 03 y 05). Todo se puede hacer sin mouse (§9.6).
@@ -227,6 +228,29 @@ function onFormulaGuardada() {
   toast.success('Fórmula registrada. Se guarda con la venta al cobrar.')
   if (seguir) setTimeout(onCobrar, 0)
   else enfocar()
+}
+
+// Abono a crédito desde la caja (F3 tarea 3.5): el dinero entra al turno abierto y cuadra en el arqueo
+const abono = ref(null)
+const puedeAbonar = computed(() => Boolean(caja.auth.permisos['creditos.abonar']))
+
+async function abrirAbono() {
+  if (!caja.turnoListo) return resultado({ ok: false, mensaje: 'Abra el turno para recibir abonos.' })
+  if (!caja.enLinea) return resultado({ ok: false, mensaje: 'Sin conexión no se reciben abonos.' })
+  if (!caja.cliente) return resultado({ ok: false, mensaje: 'Identifique al cliente (F4) para recibir su abono.' })
+  try {
+    const r = await postData('/credito/de_cliente', { cliente_id: caja.cliente.id })
+    if (!r.creditos.length) return resultado({ ok: false, mensaje: `${r.nombre} no tiene créditos con saldo.` })
+    abono.value = { cliente: `${r.nombre} · debe ${formatMoney(r.usado)}`, creditos: r.creditos }
+  } catch (e) {
+    resultado({ ok: false, mensaje: e.message })
+  }
+}
+
+function onAbonoHecho(r) {
+  pitidoOk()
+  toast.success(`Abono de ${formatMoney(r.valor)} registrado. Saldo: ${formatMoney(r.saldo)}.`)
+  caja.recargarContexto().catch(() => {})
 }
 
 function abrirDevolucion() {
@@ -459,6 +483,7 @@ onBeforeUnmount(() => {
             <button type="button" role="menuitem" @click="opcion(abrirCliente)">Cliente</button>
             <button type="button" role="menuitem" @click="opcion(() => { caja.consulta = true; toast.info('Consultar precio: toque o escanee el producto.') })">Consultar precio</button>
             <button type="button" role="menuitem" :disabled="!caja.turnoListo" @click="opcion(abrirDevolucion)">Devolución</button>
+            <button v-if="puedeAbonar" type="button" role="menuitem" :disabled="!caja.turnoListo" @click="opcion(abrirAbono)">Abono a crédito</button>
             <button type="button" role="menuitem" @click="opcion(reimprimir)">Reimprimir último</button>
             <button type="button" role="menuitem" :disabled="!caja.turnoListo" @click="opcion(() => (turno = 'movimiento'))">Ingreso / retiro</button>
             <button type="button" role="menuitem" :disabled="!caja.turnoListo || caja.cola.length > 0" @click="opcion(() => (cierre = true))">Cerrar turno</button>
@@ -470,6 +495,7 @@ onBeforeUnmount(() => {
       <button type="button" class="boton-barra" :disabled="!ctx?.caja" @click="espera = 'lista'">{{ ctx?.en_espera || 0 }} en espera (F6)</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="turno = 'movimiento'">Ingreso / retiro</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="turno = 'cajon'">Abrir cajón</button>
+      <button v-if="puedeAbonar" type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="abrirAbono">Abono a crédito</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo || caja.cola.length > 0" @click="cierre = true"
               :title="caja.cola.length ? 'Primero se sincronizan las ventas hechas sin conexión' : undefined">Cerrar turno</button>
       <button type="button" class="boton-barra" @click="salir">Salir (Esc)</button>
@@ -535,6 +561,8 @@ onBeforeUnmount(() => {
     <LoteDialog :indice="loteDe" @cerrar="cerrarVentana(() => (loteDe = -1))" />
     <QrDialog :venta="qr" @cerrar="cerrarVentana(() => (qr = null))" />
     <EquivalentesDialog :producto="equivalentesDe" @cerrar="cerrarVentana(() => (equivalentesDe = null))" @agregar="agregarEquivalente" />
+    <AbonoDialog v-if="abono" :creditos="abono.creditos" :cliente="abono.cliente" desde-caja
+                 @cerrar="cerrarVentana(() => (abono = null))" @hecho="onAbonoHecho" />
   </div>
 </template>
 

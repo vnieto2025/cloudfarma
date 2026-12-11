@@ -57,6 +57,7 @@ function texto(p) {
     case 'compra_variacion_costo_pct': return `${v.valor} % o más`
     case 'sugerencia_ventas_perdidas_dias': return `Últimos ${v.valor} días`
     case 'compra_costo_con_iva': return v.valor ? 'Sí' : 'No (el IVA se descuenta)'
+    case 'credito_interes': return v.activo ? 'Sí, la tasa se escribe en cada crédito' : 'No'
     default: return JSON.stringify(v)
   }
 }
@@ -194,6 +195,9 @@ onMounted(load)
           </label>
           <label v-else-if="editar.clave === 'compra_costo_con_iva'" class="check">
             <input v-model="editar.valor.valor" type="checkbox"> Sumar el IVA de las compras al costo del inventario (pregúntale a tu contador)
+          </label>
+          <label v-else-if="editar.clave === 'credito_interes'" class="check">
+            <input v-model="editar.valor.activo" type="checkbox"> Permitir cobrar interés en los créditos (la tasa no se valida contra la de usura: confírmala con tu contador)
           </label>
           <label v-else-if="editar.clave === 'ubicaciones_activas'" class="check">
             <input v-model="editar.valor.valor" type="checkbox"> Usar ubicaciones (estantes, vitrinas, neveras)

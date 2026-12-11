@@ -63,6 +63,8 @@ Documento: [11-04](../modulos/11-04-compras.md), flujos 2 y 4.
 
 Documentos: [11-01 Clientes](../modulos/11-01-clientes.md), [11-02 Créditos](../modulos/11-02-creditos.md) · Bocetos 11 y 12.
 
+**Estado: listo (2026-12-11).** Decisiones en ADR-035; pruebas en `backend/tests/test_creditos.py` y `backend/tests/test_tres_modos_credito.py`, y los recorridos `e2e/clientes.py` y `e2e/creditos.py`. El interés de los créditos queda apagado y configurable hasta verificar el tope de usura [POR VERIFICAR].
+
 | # | Tarea |
 |---|---|
 | 3.1 | Pantalla **Clientes** (boceto 11): filtros, indicadores, tabla con documento y teléfono enmascarados, panel con autorizaciones con fecha, últimas compras y el aviso de historial de fórmulas restringido (RN-CLI-03, auditado). *Importar* desde Excel con reporte de errores, como productos |

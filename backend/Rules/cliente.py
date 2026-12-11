@@ -20,7 +20,13 @@ def val_save(p):
         campo("opcion", "comprobante preferido", p.get("comprobante_preferido"), False, opciones=CANALES_COMPROBANTE),
         campo("bool", "autoriza enviar comprobantes", p.get("autoriza_comprobante"), False),
         campo("bool", "autoriza promociones", p.get("autoriza_promociones"), False),
+        campo("int", "cupo de crédito", p.get("cupo_credito"), False),
     ]
+
+
+def val_archivo(p):
+    return [campo("string", "archivo", p["archivo"], limite={"min": 20, "max": 8_000_000}),
+            campo("string", "nombre del archivo", p["nombre"], limite={"min": 4, "max": 200})]
 
 
 RULES = {
@@ -30,4 +36,12 @@ RULES = {
                                   campo("string", "texto", p.get("texto"), False, limite={"min": 1, "max": 60})],
     "/cliente/get": lambda p: [campo("uuid", "cliente", p["cliente_id"])],
     "/cliente/save": val_save,
+    "/cliente/list": lambda p: [campo("string", "texto", p.get("q"), False, limite={"min": 1, "max": 60}),
+                                campo("opcion", "filtro", p.get("filtro"), False, opciones=["todos", "con_credito", "convenio", "promociones", "incompletos"]),
+                                campo("bool", "inactivos", p.get("inactivos"), False)],
+    "/cliente/detalle": lambda p: [campo("uuid", "cliente", p["cliente_id"])],
+    "/cliente/formulas": lambda p: [campo("uuid", "cliente", p["cliente_id"])],
+    "/cliente/plantilla": lambda p: [],
+    "/cliente/importar_revisar": val_archivo,
+    "/cliente/importar": val_archivo,
 }

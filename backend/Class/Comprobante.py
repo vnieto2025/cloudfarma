@@ -13,6 +13,20 @@ class Comprobante:
         self.db = db
         self.tools = Tools()
 
+    def abono(self, data: dict):
+        """ Comprobante público de un abono (/a/{token}) """
+        from Models.credito_model import AbonoModel
+        from Class.Credito import Credito
+        token = (data.get("token") or "").strip()
+        fila = self.db.execute(text("SELECT empresa_id, abono_id FROM abono_por_token(:t)"), {"t": token}).first() if 16 <= len(token) <= 64 else None
+        self.db.rollback()
+        if not fila:
+            raise CustomException("El comprobante no existe.", 404)
+        fijar_empresa(self.db, fila.empresa_id)
+        abono = self.db.query(AbonoModel).filter(AbonoModel.id == fila.abono_id).first()
+        datos = Credito(self.db, {"empresa_id": fila.empresa_id, "usuario_id": None, "permisos": {}}).comprobante_de(abono)
+        return self.tools.output(200, "Comprobante del abono.", datos)
+
     def ver(self, data: dict):
         token = (data.get("token") or "").strip()
         fila = self.db.execute(text("SELECT empresa_id, venta_id FROM venta_por_token(:t)"), {"t": token}).first() if 16 <= len(token) <= 64 else None

@@ -14,7 +14,7 @@ class DevolucionModel(DeEmpresa, BASE):
     __table_args__ = (
         CheckConstraint("tipo IN ('devolucion','anulacion')", name="ck_devolucion_tipo"),
         CheckConstraint("motivo IN ('desistio','equivocado','defectuoso','error_precio','vencido','otro')", name="ck_devolucion_motivo"),
-        CheckConstraint("medio IN ('mismos_medios','efectivo')", name="ck_devolucion_medio"),
+        CheckConstraint("medio IN ('mismos_medios','efectivo','saldo_favor','abono_credito')", name="ck_devolucion_medio"),
         CheckConstraint("total >= 0", name="ck_devolucion_total"),
         Index("devolucion_venta", "venta_id"),
     )

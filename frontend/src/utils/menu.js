@@ -6,8 +6,8 @@ export const MENU = [
     grupo: 'VENDER',
     items: [
       { nombre: 'Caja', ruta: 'caja', permisos: ['caja.vender'] },
-      { nombre: 'Clientes', ruta: 'clientes', permisos: ['caja.vender'] },
-      { nombre: 'Créditos', ruta: 'creditos', permisos: ['caja.vender'] },
+      { nombre: 'Clientes', ruta: 'clientes', permisos: ['clientes.ver'] },
+      { nombre: 'Créditos', ruta: 'creditos', permisos: ['creditos.ver'] },
     ],
   },
   {

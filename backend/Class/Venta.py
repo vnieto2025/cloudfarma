@@ -17,6 +17,9 @@ from Models.venta_linea_model import VentaLineaModel
 from Models.venta_linea_lote_model import VentaLineaLoteModel
 from Models.pago_model import PagoModel
 from Models.movimiento_caja_model import MovimientoCajaModel
+from Models.metodo_pago_model import SIN_DINERO
+from Utils.creditos import ServicioCreditos, texto_plan
+from Utils.tools import fecha_local
 
 CANALES = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
 
@@ -157,8 +160,6 @@ class Venta:
             valor = int(p.get("valor") or 0)
             if valor <= 0:
                 raise CustomException(f"El pago con {metodo.nombre} debe ser mayor que cero.")
-            if metodo.tipo == "credito":
-                raise CustomException("La venta a crédito llega con el módulo de Créditos.", 409)
             referencia = clean_text(p.get("referencia"))
             if metodo.requiere_referencia and not referencia:
                 raise CustomException(f"Escribe la referencia del pago con {metodo.nombre}.")
@@ -176,6 +177,35 @@ class Venta:
         if efectivo:
             aplicados.append((efectivo[0][0], falta, None))
         return aplicados, (recibido if efectivo else None), (recibido - falta if efectivo else None)
+
+    def validar_credito(self, data: dict, aplicados: list, cliente, sin_conexion: bool, venta_id):
+        """ Venta a crédito (11-02) y pago con saldo a favor: cliente identificado, sin conexión no (el cupo y el saldo se
+            validan en el servidor, F3-01 3.8) y, si se pasa del cupo, supervisor (RN-CRE-04). El cliente queda bloqueado
+            hasta el final de la transacción para que dos cajas no usen el mismo cupo o saldo """
+        credito_valor = sum(v for m, v, _ in aplicados if m.tipo == "credito")
+        saldo_valor = sum(v for m, v, _ in aplicados if m.tipo == "saldo_favor")
+        if not credito_valor and not saldo_valor:
+            return None, None, 0
+        que = "a crédito" if credito_valor else "con saldo a favor"
+        if sin_conexion:
+            raise CustomException(f"La venta {que} no se puede hacer sin conexión.", 409)
+        if not cliente:
+            raise CustomException(f"Para vender {que} identifica al cliente (F4).", 409, {"codigo": "falta_cliente"})
+        servicio = ServicioCreditos(self.db, self.ctx)
+        servicio.bloquear_cliente(cliente.id)
+        if saldo_valor and servicio.saldo_favor(cliente.id) < saldo_valor:
+            raise CustomException(f"{cliente.nombre} no tiene ese saldo a favor.", 409, {"codigo": "saldo_insuficiente",
+                                                                                         "saldo": servicio.saldo_favor(cliente.id)})
+        if not credito_valor:
+            return None, None, saldo_valor
+        if self.ctx["permisos"].get("creditos.vender") != "directo":
+            raise prohibido("sin_permiso", "No tienes permiso para vender a crédito.")
+        plan = servicio.plan(data.get("credito"), credito_valor, fecha_local())
+        usado = servicio.usado(cliente.id)
+        autorizacion = None
+        if usado + plan["total"] > (cliente.cupo_credito or 0):
+            autorizacion = (self.autorizar(["creditos.exceder_cupo"], venta_id) or [None])[0]
+        return {**plan, "valor": credito_valor}, autorizacion, saldo_valor
 
     @staticmethod
     def hora_sin_conexion(valor):
@@ -311,6 +341,7 @@ class Venta:
         tp = topes(self.db, self.ctx["empresa_id"])
         tipo = elegir_tipo_documento(modo, t["total"], tp["uvt"], tp["tope_pos_uvt"], data.get("pide_factura") is True).value
         cliente = self.cliente_para(data.get("cliente_id"), tipo, modo)
+        credito_plan, credito_autorizacion, saldo_usado = self.validar_credito(data, aplicados, cliente, sin_conexion, venta_id)
         # Fórmula y controlados: se valida antes de mover nada (F2-01 §4.3); se guarda con la venta (§4.4)
         formulas = validar_formulas(data.get("formulas") or [], cotizacion["lineas"], formulas_parametros(self.db, self.ctx["empresa_id"]))
         canal = data.get("comprobante", {}).get("canal") or (parametro(self.db, self.ctx["empresa_id"], "comprobante_defecto") or {}).get("canal", "impreso")
@@ -372,12 +403,21 @@ class Venta:
         if formulas:
             self.registrar_formulas(venta, formulas, filas)
 
+        credito = None
         for metodo, valor, referencia in aplicados:
             self.db.add(PagoModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "venta_id": venta.id, "metodo_pago_id": metodo.id,
                                    "valor": valor, "referencia": referencia}))
+            if metodo.tipo in SIN_DINERO:
+                # El crédito y el saldo a favor no son dinero de la caja: no entran al arqueo
+                continue
             self.db.add(MovimientoCajaModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "turno_id": turno.id,
                                              "metodo_pago_id": metodo.id, "tipo": "venta", "valor": valor, "venta_id": venta.id,
                                              "usuario_id": self.ctx["usuario_id"]}))
+
+        if credito_plan:
+            credito = ServicioCreditos(self.db, self.ctx).crear(venta, cliente, credito_plan["valor"], credito_plan, credito_autorizacion)
+        if saldo_usado:
+            ServicioCreditos(self.db, self.ctx).mover_saldo(cliente.id, -saldo_usado, "venta", venta_id=venta.id)
 
         reservado = bloques.usar(self.db, self.ctx["empresa_id"], caja.id, tipo, data.get("numero_reservado")) if sin_conexion else None
         documento = crear_documento(self.db, self.ctx["empresa_id"], caja.sede_id, venta.id, tipo, modo, caja.id, reservado=reservado)
@@ -389,12 +429,15 @@ class Venta:
         self.db.flush()
         self.querys.audit("caja.venta.finalizar", "venta", venta.id, despues={
             "total": t["total"], "documento": NOMBRES[tipo], "numero": numero_visible(documento), "pagos": [
-                {"metodo": m.nombre, "valor": v} for m, v, _ in aplicados]},
-            autorizacion_id=autorizaciones[0] if autorizaciones else None, commit=False)
+                {"metodo": m.nombre, "valor": v} for m, v, _ in aplicados],
+            **({"credito": {"total": credito.total, "plan": texto_plan(credito), "vence_en": str(credito.vence_en)}} if credito else {})},
+            autorizacion_id=autorizaciones[0] if autorizaciones else (credito_autorizacion if credito else None), commit=False)
         respuesta = {
             "venta_id": venta.id, "total": t["total"], "recibido_efectivo": recibido, "cambio": cambio, "token": venta.token_publico,
             "enlace": enlace(venta.token_publico), "qr": qr_svg(enlace(venta.token_publico)), "abrir_cajon": recibido is not None,
             "documento": {"tipo": tipo, "nombre": NOMBRES[tipo], "numero": numero_visible(documento), "estado": documento.estado, "modo": modo},
+            "credito": {"id": credito.id, "total": credito.total, "plan": texto_plan(credito), "vence_en": credito.vence_en,
+                        "cuotas": credito_plan["cuotas"]} if credito else None,
         }
         resultado = idempotencia.guardar(self.db, self.ctx, 201, "Venta registrada.", respuesta)
         documento_id, documento_estado = documento.id, documento.estado

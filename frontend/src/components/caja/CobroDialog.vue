@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { useCajaStore } from '@/stores/caja'
+import { postData } from '@/services/api'
 import { formatMoney } from '@/utils/format'
 import { documentoVisible } from '@/utils/clientes'
 
@@ -23,6 +24,10 @@ const destino = ref('')
 const autorizaEnvio = ref(true)
 const error = ref('')
 const enviando = ref(false)
+// Crédito del cliente (F3 bloque 3): cupo, usado, disponible y saldo a favor, del servidor al abrir el cobro
+const cuenta = ref(null)
+const plan = ref({ plan: 'cuotas', cuotas: '2', periodicidad: 'quincenal', vence_en: '', interes_pct: '' })
+const PERIODICIDADES = [['semanal', 'Semanal'], ['quincenal', 'Quincenal'], ['mensual', 'Mensual']]
 
 const BILLETES = [10000, 20000, 50000, 100000]
 const CANALES = [['impreso', 'Impreso'], ['qr', 'QR en pantalla'], ['whatsapp', 'WhatsApp'], ['correo', 'Correo'], ['ninguno', 'Ninguno']]
@@ -40,6 +45,45 @@ const listo = computed(() => falta.value === 0 && total.value > 0)
 const modo = computed(() => caja.contexto?.facturacion.modo)
 const productos = computed(() => caja.totales.productos)
 const pideDestino = computed(() => canal.value === 'whatsapp' || canal.value === 'correo')
+const sinDinero = computed(() => metodo.value && ['credito', 'saldo_favor'].includes(metodo.value.tipo))
+const conCredito = computed(() => pagos.value.some((p) => p.tipo === 'credito'))
+const saldoFavor = computed(() => cuenta.value?.saldo_favor || 0)
+const saldoUsado = computed(() => pagos.value.filter((p) => p.tipo === 'saldo_favor').reduce((s, p) => s + p.valor, 0))
+// El saldo a favor solo aparece cuando el cliente tiene saldo
+const metodosVisibles = computed(() => metodos.value.filter((m) => m.tipo !== 'saldo_favor' || saldoFavor.value > 0))
+const superaCupo = computed(() => metodo.value?.tipo === 'credito' && cuenta.value && numero(valor.value) > cuenta.value.disponible)
+
+function bloqueo(m) {
+  if (m.tipo !== 'credito' && m.tipo !== 'saldo_favor') return ''
+  if (!caja.enLinea) return 'Sin conexión no se vende a crédito ni con saldo a favor.'
+  if (!caja.cliente) return 'Identifique al cliente (F4) para venderle a crédito.'
+  if (m.tipo === 'credito' && !caja.auth.permisos['creditos.vender']) return 'Su usuario no vende a crédito.'
+  if (m.tipo === 'credito' && conCredito.value) return 'Ya hay un pago a crédito en esta venta.'
+  if (m.tipo === 'saldo_favor' && saldoUsado.value >= saldoFavor.value) return 'Ya se usó todo el saldo a favor.'
+  return ''
+}
+
+async function cargarCuenta() {
+  cuenta.value = null
+  if (!caja.cliente || !caja.enLinea) return
+  try {
+    cuenta.value = await postData('/credito/de_cliente', { cliente_id: caja.cliente.id })
+  } catch { /* sin datos de crédito el cobro sigue con los demás medios */ }
+}
+
+function sumarDias(dias) {
+  const d = new Date()
+  d.setDate(d.getDate() + dias)
+  return d.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+}
+
+function planCuerpo() {
+  const p = plan.value
+  const interes = caja.contexto?.parametros.credito_interes && p.interes_pct !== '' ? { interes_pct: String(p.interes_pct) } : {}
+  return p.plan === 'libre'
+    ? { plan: 'libre', ...(p.vence_en ? { vence_en: p.vence_en } : {}), ...interes }
+    : { plan: 'cuotas', cuotas: Number(p.cuotas) || 1, periodicidad: p.periodicidad, ...interes }
+}
 
 function numero(texto) {
   return Number(String(texto ?? '').replace(/\D/g, '')) || 0
@@ -65,6 +109,8 @@ watch(() => props.open, async (abierto) => {
     canal.value = c?.comprobante_preferido || (props.tablet && porDefecto === 'impreso' ? 'qr' : porDefecto)
     destino.value = canal.value === 'whatsapp' ? (c?.telefono || '') : canal.value === 'correo' ? (c?.correo || '') : ''
     autorizaEnvio.value = c ? c.autoriza_comprobante !== false : true
+    plan.value = { plan: 'cuotas', cuotas: '2', periodicidad: 'quincenal', vence_en: sumarDias(30), interes_pct: '' }
+    cargarCuenta()
     if (!dialogo.value.open) dialogo.value.showModal()
     await nextTick()
     recibidoInput.value?.focus()
@@ -73,15 +119,27 @@ watch(() => props.open, async (abierto) => {
   }
 })
 
+// Si cambian el cliente con el cobro abierto, los pagos a crédito o con saldo del cliente anterior se quitan
+watch(() => caja.cliente?.id, () => {
+  if (!props.open) return
+  pagos.value = pagos.value.filter((p) => p.tipo !== 'credito' && p.tipo !== 'saldo_favor')
+  if (sinDinero.value) metodoId.value = efectivo.value?.id || null
+  cargarCuenta()
+})
+
 async function elegir(m) {
   error.value = ''
-  if (m.tipo === 'credito') return
+  const razon = bloqueo(m)
+  if (razon) {
+    error.value = razon
+    return
+  }
   metodoId.value = m.id
   await nextTick()
   if (m.tipo === 'efectivo') {
     recibidoInput.value?.focus()
   } else {
-    valor.value = miles(faltaElectronico.value)
+    valor.value = miles(m.tipo === 'saldo_favor' ? Math.min(faltaElectronico.value, saldoFavor.value - saldoUsado.value) : faltaElectronico.value)
     valorInput.value?.focus()
     valorInput.value?.select()
   }
@@ -98,11 +156,20 @@ function agregarPago() {
     error.value = 'Ese valor supera lo que falta. Solo el efectivo puede dar cambio.'
     return
   }
-  if (metodo.value.requiere_referencia && !referencia.value.trim()) {
+  if (metodo.value.tipo === 'saldo_favor' && v > saldoFavor.value - saldoUsado.value) {
+    error.value = `El cliente tiene ${formatMoney(saldoFavor.value - saldoUsado.value)} de saldo a favor.`
+    return
+  }
+  if (metodo.value.tipo === 'credito' && plan.value.plan === 'cuotas' && !(Number(plan.value.cuotas) >= 1 && Number(plan.value.cuotas) <= 48)) {
+    error.value = 'El número de cuotas debe estar entre 1 y 48.'
+    return
+  }
+  if (!sinDinero.value && metodo.value.requiere_referencia && !referencia.value.trim()) {
     error.value = `Escriba la referencia del pago con ${metodo.value.nombre}.`
     return
   }
-  pagos.value.push({ metodo_pago_id: metodo.value.id, nombre: metodo.value.nombre, valor: v, referencia: referencia.value.trim() || null })
+  pagos.value.push({ metodo_pago_id: metodo.value.id, nombre: metodo.value.nombre, valor: v, tipo: metodo.value.tipo,
+                     referencia: sinDinero.value ? null : referencia.value.trim() || null })
   valor.value = ''
   referencia.value = ''
   elegir(efectivo.value)
@@ -151,7 +218,7 @@ async function finalizar() {
   if (faltaElectronico.value > 0 && recibidoN.value > 0) lista.push({ metodo_pago_id: efectivo.value.id, valor: recibidoN.value })
   enviando.value = true
   try {
-    const data = await caja.finalizar({ pagos: lista, canal: canal.value, destino: pideDestino.value ? dest : null })
+    const data = await caja.finalizar({ pagos: lista, canal: canal.value, destino: pideDestino.value ? dest : null, credito: conCredito.value ? planCuerpo() : null })
     emit('finalizado', { venta: data, canal: canal.value, destino: dest })
   } catch (e) {
     error.value = e.message
@@ -238,10 +305,12 @@ function onKeydown(e) {
           <section class="caja-blanca">
             <p class="etiqueta-seccion">Medio de pago</p>
             <div class="metodos">
-              <button v-for="m in metodos" :key="m.id" type="button" class="metodo" :class="{ activo: m.id === metodoId }"
-                      :disabled="m.tipo === 'credito'" :title="m.tipo === 'credito' ? 'La venta a crédito llega con el módulo de Créditos' : undefined"
-                      @click="elegir(m)">{{ m.nombre }}</button>
+              <button v-for="m in metodosVisibles" :key="m.id" type="button" class="metodo" :class="{ activo: m.id === metodoId, bloqueado: bloqueo(m) }"
+                      :aria-disabled="Boolean(bloqueo(m))" :title="bloqueo(m) || undefined" @click="elegir(m)">
+                {{ m.nombre }}<small v-if="m.tipo === 'saldo_favor'" class="muted"> · {{ formatMoney(saldoFavor - saldoUsado) }}</small></button>
             </div>
+            <p v-if="cuenta && cuenta.cupo" class="nota muted">Crédito: cupo {{ formatMoney(cuenta.cupo) }} · disponible {{ formatMoney(cuenta.disponible) }}
+              <template v-if="cuenta.en_mora"> · <strong class="rojo">tiene cuotas en mora</strong></template></p>
           </section>
 
           <section class="caja-blanca">
@@ -262,16 +331,45 @@ function onKeydown(e) {
 
           <section v-if="metodo && metodo.tipo !== 'efectivo'" class="caja-blanca">
             <p class="etiqueta-seccion">{{ metodo.nombre }}</p>
-            <div class="form-electronico">
+            <div class="form-electronico" :class="{ credito: metodo.tipo === 'credito' }">
               <div class="field">
                 <label for="cobro-valor">Valor</label>
                 <input id="cobro-valor" ref="valorInput" v-model="valor" class="input grande" inputmode="numeric" autocomplete="off"
                        @blur="valor = miles(numero(valor))">
               </div>
-              <div class="field">
+              <div v-if="!sinDinero" class="field">
                 <label for="cobro-referencia">Referencia {{ metodo.requiere_referencia ? '' : '(opcional)' }}</label>
                 <input id="cobro-referencia" v-model="referencia" data-referencia class="input grande" maxlength="60" autocomplete="off">
               </div>
+              <template v-if="metodo.tipo === 'credito'">
+                <div class="opciones plan" role="radiogroup" aria-label="Plan del crédito">
+                  <button type="button" role="radio" class="opcion" :class="{ activo: plan.plan === 'cuotas' }" :aria-checked="plan.plan === 'cuotas'"
+                          @click="plan.plan = 'cuotas'">En cuotas</button>
+                  <button type="button" role="radio" class="opcion" :class="{ activo: plan.plan === 'libre' }" :aria-checked="plan.plan === 'libre'"
+                          @click="plan.plan = 'libre'">Abonos libres</button>
+                </div>
+                <div v-if="plan.plan === 'cuotas'" class="dos">
+                  <div class="field">
+                    <label for="cobro-cuotas">Cuotas</label>
+                    <input id="cobro-cuotas" v-model="plan.cuotas" class="input" type="number" min="1" max="48" inputmode="numeric">
+                  </div>
+                  <div class="field">
+                    <label for="cobro-periodicidad">Cada</label>
+                    <select id="cobro-periodicidad" v-model="plan.periodicidad" class="input">
+                      <option v-for="[v, n] in PERIODICIDADES" :key="v" :value="v">{{ n }}</option>
+                    </select>
+                  </div>
+                </div>
+                <div v-else class="field">
+                  <label for="cobro-vence">Fecha límite</label>
+                  <input id="cobro-vence" v-model="plan.vence_en" class="input" type="date" :min="sumarDias(1)" :max="sumarDias(365)">
+                </div>
+                <div v-if="caja.contexto?.parametros.credito_interes" class="field">
+                  <label for="cobro-interes">Interés % (opcional)</label>
+                  <input id="cobro-interes" v-model="plan.interes_pct" class="input" type="number" min="0" max="10" step="0.1">
+                </div>
+                <p v-if="superaCupo" class="nota aviso-cupo" role="status">Supera el cupo disponible ({{ formatMoney(cuenta.disponible) }}): al finalizar se pide un supervisor.</p>
+              </template>
               <button type="button" class="btn" @click="agregarPago">Agregar pago</button>
             </div>
           </section>
@@ -482,9 +580,31 @@ function onKeydown(e) {
   color: var(--verde);
 }
 
-.metodo:disabled {
+.metodo:disabled,
+.metodo.bloqueado {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.form-electronico.credito {
+  grid-template-columns: 1fr;
+  align-items: stretch;
+}
+
+.form-electronico .dos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.aviso-cupo {
+  margin: 0;
+  color: var(--ambar);
+  font-weight: 600;
+}
+
+.rojo {
+  color: var(--rojo-texto);
 }
 
 .pagos {

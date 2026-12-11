@@ -17,7 +17,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 VENTANA = 300  # 5 minutos
 LIMITADAS = ("/auth/ingresar", "/auth/2fa", "/auth/recuperar", "/auth/definir_clave", "/auth/enlace", "/registro/",
-             "/autorizacion/crear", "/terminal/emparejar", "/comprobante/ver")
+             "/autorizacion/crear", "/terminal/emparejar", "/comprobante/ver", "/comprobante/abono")
 
 ENCABEZADOS = {
     "X-Content-Type-Options": "nosniff",

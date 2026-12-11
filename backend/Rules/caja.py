@@ -35,6 +35,15 @@ def val_finalizar(params):
         reglas += [uuid(f"método del pago {i}", p.get("metodo_pago_id") if isinstance(p, dict) else "x"),
                    dinero(f"valor del pago {i}", p.get("valor") if isinstance(p, dict) else None),
                    campo("string", f"referencia del pago {i}", p.get("referencia") if isinstance(p, dict) else None, False, limite={"min": 1, "max": 60})]
+    credito = params.get("credito")
+    if credito is not None:
+        credito = credito if isinstance(credito, dict) else {"plan": "x"}
+        reglas += [campo("opcion", "plan del crédito", credito.get("plan"), False, opciones=["cuotas", "libre"]),
+                   campo("int", "número de cuotas", credito.get("cuotas"), False),
+                   campo("opcion", "periodicidad", credito.get("periodicidad"), False, opciones=["semanal", "quincenal", "mensual"]),
+                   campo("date", "primera cuota", credito.get("primera_cuota"), False), campo("date", "fecha límite", credito.get("vence_en"), False),
+                   campo("string", "interés", str(credito["interes_pct"]) if credito.get("interes_pct") not in (None, "") else None, False,
+                         limite={"min": 1, "max": 6})]
     reglas += [campo("bool", "sin conexión", params.get("sin_conexion"), False),
                campo("string", "hora de la venta", params.get("vendida_en"), False, limite={"min": 10, "max": 40}),
                campo("string", "enlace del comprobante", params.get("token_publico"), False, limite={"min": 24, "max": 64})]

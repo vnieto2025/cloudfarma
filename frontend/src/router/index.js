@@ -13,6 +13,7 @@ const router = createRouter({
     // La caja ocupa toda la pantalla (09-caja §9.1): sin menú lateral
     { path: '/caja', name: 'caja', component: () => import('@/views/CajaView.vue'), meta: { permisos: ['caja.vender'] } },
     { path: '/c/:token', name: 'comprobante', component: () => import('@/views/ComprobanteView.vue'), meta: { publica: true, abierta: true } },
+    { path: '/a/:token', name: 'comprobante-abono', component: () => import('@/views/ComprobanteAbonoView.vue'), meta: { publica: true, abierta: true } },
     { path: '/registro/verificar', name: 'registro-verificar', component: () => import('@/views/RegistroView.vue'), meta: { publica: true, abierta: true } },
     {
       path: '/',
@@ -37,6 +38,8 @@ const router = createRouter({
         },
         { path: 'productos', name: 'productos', component: () => import('@/views/ProductosView.vue'), meta: { permisos: ['catalogo.ver'] } },
         { path: 'turnos', name: 'turnos', component: () => import('@/views/TurnosView.vue'), meta: { permisos: ['caja.vender', 'caja.turnos', 'reportes.ver'] } },
+        { path: 'clientes', name: 'clientes', component: () => import('@/views/ClientesView.vue'), meta: { permisos: ['clientes.ver'] } },
+        { path: 'creditos', name: 'creditos', component: () => import('@/views/CreditosView.vue'), meta: { permisos: ['creditos.ver'] } },
         { path: 'compras', name: 'compras', component: () => import('@/views/ComprasView.vue'), meta: { permisos: ['compras.ver'] } },
         { path: 'lotes', name: 'lotes', component: () => import('@/views/LotesView.vue'), meta: { permisos: ['inventario.ver'] } },
         { path: 'ubicaciones', name: 'ubicaciones', component: () => import('@/views/UbicacionesView.vue'), meta: { permisos: ['inventario.ver'] } },

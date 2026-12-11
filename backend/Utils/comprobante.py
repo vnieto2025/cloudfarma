@@ -34,6 +34,11 @@ def enlace(token: str) -> str:
     return f"{(os.getenv('PUBLIC_URL') or '').rstrip('/')}/c/{token}"
 
 
+def enlace_abono(token: str) -> str:
+    """ Comprobante público de un abono a crédito (11-02) """
+    return f"{(os.getenv('PUBLIC_URL') or '').rstrip('/')}/a/{token}"
+
+
 def qr_svg(texto: str) -> str:
     """ QR del enlace del comprobante (09-caja §9.12: el QR solo lleva el enlace, nunca los datos) """
     return segno.make(texto, error="m").svg_inline(scale=4, border=2, omitsize=True) if texto else None

@@ -19,6 +19,13 @@ PERMISOS = {
     "caja.turnos": ("caja", "modulo", False, "Turnos y arqueos de todas las cajas"),
     "clientes.ver": ("clientes", "modulo", False, "Ver clientes"),
     "clientes.editar": ("clientes", "accion", False, "Crear y editar clientes"),
+    "clientes.cupo": ("clientes", "accion", False, "Asignar el cupo de crédito de un cliente"),
+    "clientes.importar": ("clientes", "accion", False, "Importar clientes desde Excel"),
+    "creditos.ver": ("creditos", "modulo", False, "Ver créditos, abonos y saldos a favor"),
+    "creditos.vender": ("creditos", "accion", False, "Vender a crédito"),
+    "creditos.exceder_cupo": ("creditos", "accion", True, "Vender a crédito por encima del cupo"),
+    "creditos.abonar": ("creditos", "accion", False, "Registrar abonos"),
+    "creditos.anular_abono": ("creditos", "accion", True, "Anular un abono"),
     "catalogo.ver": ("catalogo", "modulo", False, "Ver productos"),
     "catalogo.editar": ("catalogo", "accion", False, "Crear y editar productos, presentaciones, códigos"),
     "catalogo.precios": ("catalogo", "accion", False, "Cambiar precios"),
@@ -74,6 +81,7 @@ PLANTILLAS = {
         [p for p in PERMISOS if not p.startswith("config.") and p not in SOLO_ADMINISTRADOR])},
     "cajero": {"nombre": "Cajero", "permisos": {
         "caja.vender": D, **_todos(CAJA_SUPERVISABLE, S), "clientes.ver": D, "clientes.editar": D,
+        "creditos.ver": D, "creditos.vender": D, "creditos.exceder_cupo": S, "creditos.abonar": D, "creditos.anular_abono": S,
         "catalogo.ver": D, "inventario.ver": D, "ver.otras_sedes": D,
     }},
     "bodega": {"nombre": "Bodega", "permisos": {
@@ -83,7 +91,7 @@ PLANTILLAS = {
     }},
     "contador": {"nombre": "Contador", "permisos": {
         "catalogo.ver": D, "inventario.ver": D, "ver.costos": D, "ver.utilidad": D, "ver.otras_sedes": D,
-        "reportes.ver": D, "reportes.exportar": D, "compras.ver": D,
+        "reportes.ver": D, "reportes.exportar": D, "compras.ver": D, "creditos.ver": D, "clientes.ver": D,
     }},
 }
 
@@ -124,6 +132,9 @@ PARAMETROS_EMPRESA = {
     "compra_variacion_costo_pct": {"valor": 3},
     "compra_costo_con_iva": {"valor": False},
     "sugerencia_ventas_perdidas_dias": {"valor": 30},
+    # Créditos (11-02): interés apagado; si se activa, la tasa se escribe en cada crédito y no se valida contra la usura
+    # [POR VERIFICAR con el contador o el abogado]
+    "credito_interes": {"activo": False},
 }
 
 
@@ -135,3 +146,5 @@ CATEGORIAS_INICIALES = [("Éticos", "etico"), ("Populares", "popular"), ("Cuidad
 IMPUESTOS_INICIALES = [("Excluido", "iva", 0, None, True), ("Exento", "iva", 0, None, True), ("IVA 19 %", "iva", 1900, None, True),
                        ("IVA 5 %", "iva", 500, None, True), ("Impuesto a bolsas", "bolsa", None, 0, False)]
 LISTA_INICIAL = "Público general"
+# Tipos de cliente (RN-CLI-04): cada uno es una lista de precios; sin precio propio, la lista usa el precio base
+TIPOS_CLIENTE = ["Adulto mayor", "Convenio empresa", "Mayorista"]

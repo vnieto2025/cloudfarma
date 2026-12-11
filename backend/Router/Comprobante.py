@@ -14,3 +14,11 @@ def comprobante_ver(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
     response = Comprobante(db).ver(data)
     return response
+
+
+@comprobante_router.post('/comprobante/abono', tags=["Comprobante"], response_model=dict)
+@http_decorator
+def comprobante_abono(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Comprobante(db).abono(data)
+    return response

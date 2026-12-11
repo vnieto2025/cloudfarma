@@ -12,6 +12,7 @@ from Models.sede_model import SedeModel
 from Models.turno_model import TurnoModel
 from Models.arqueo_model import ArqueoModel
 from Models.movimiento_caja_model import MovimientoCajaModel
+from Models.metodo_pago_model import SIN_DINERO
 from Models.usuario_model import UsuarioModel
 from Models.venta_model import VentaModel
 
@@ -72,7 +73,8 @@ class Turno:
         arqueos = {a.metodo_pago_id: a for a in self.querys.scoped(ArqueoModel).filter(ArqueoModel.turno_id == turno.id).all()}
         administra = self.ctx["permisos"].get("caja.turnos") == "directo"
         filas = []
-        for metodo_id in sorted({*dinero.keys(), *arqueos.keys(), *[m.id for m in metodos.values() if m.activo]} - {None},
+        # El crédito al cliente y el saldo a favor no son dinero de la caja: no se cuentan
+        for metodo_id in sorted({*dinero.keys(), *arqueos.keys(), *[m.id for m in metodos.values() if m.activo and m.tipo not in SIN_DINERO]} - {None},
                                 key=lambda i: (metodos[i].orden, metodos[i].nombre)):
             metodo, tipos = metodos[metodo_id], dinero.get(metodo_id, {})
             esperado = sum(t["valor"] for t in tipos.values())
@@ -87,6 +89,7 @@ class Turno:
                 "ingresos": None if ocultar else tipos.get("ingreso", {}).get("valor", 0),
                 "retiros": None if ocultar else -tipos.get("retiro", {}).get("valor", 0),
                 "devoluciones": None if ocultar else -tipos.get("devolucion", {}).get("valor", 0),
+                "abonos": None if ocultar else tipos.get("abono", {}).get("valor", 0),
                 "contado": arqueo.contado if arqueo else None, "diferencia": arqueo.diferencia if arqueo else None,
                 "billetes": arqueo.billetes if arqueo else None,
             })
@@ -200,7 +203,7 @@ class Turno:
             raise CustomException("Hay un método de pago que no existe en el conteo.")
         umbral = int((parametro(self.db, self.ctx["empresa_id"], "arqueo_umbral_diferencia") or {}).get("valor", 0))
         filas, sobre_umbral = [], False
-        for metodo_id in {*{k for k in dinero if k}, *contados, *[m.id for m in metodos.values() if m.activo]}:
+        for metodo_id in {*{k for k in dinero if k}, *contados, *[m.id for m in metodos.values() if m.activo and m.tipo not in SIN_DINERO]}:
             metodo = metodos[metodo_id]
             esperado = sum(t["valor"] for t in dinero.get(metodo_id, {}).values())
             conteo = contados.get(metodo_id)

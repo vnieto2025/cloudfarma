@@ -8,7 +8,7 @@ from Config.db import get_db
 metodo_pago_router = APIRouter()
 
 
-@metodo_pago_router.post('/metodo_pago/list', tags=["MetodoPago"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["caja.vender", "config.empresa"]))])
+@metodo_pago_router.post('/metodo_pago/list', tags=["MetodoPago"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["caja.vender", "config.empresa", "creditos.abonar"]))])
 @http_decorator
 def metodo_pago_list(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})

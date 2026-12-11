@@ -31,7 +31,7 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="¿A qué droguería entras?")).to_be_visible()
     shot(page, "03-elegir")
     page.get_by_role("button", name="Droguería San Jorge").click()
-    expect(page.get_by_role("heading", name="Productos", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Clientes", exact=True)).to_be_visible()
 
     cel = contexto(b, 390, 844)
     ingresar(cel, "regente@lasalud.demo")

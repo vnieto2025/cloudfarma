@@ -17,6 +17,8 @@ const DESCRIPCIONES = {
   'inventario.ajustar': 'Ajuste de inventario',
   'inventario.merma': 'Registrar una merma',
   'inventario.cerrar_conteo': 'Cerrar un conteo y aplicar diferencias',
+  'creditos.exceder_cupo': 'Vender a crédito por encima del cupo',
+  'creditos.anular_abono': 'Anular un abono',
 }
 
 const pedido = ref(null)

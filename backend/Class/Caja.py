@@ -85,6 +85,7 @@ class Caja:
                 "comprobante_canal": (parametro(self.db, empresa_id, "comprobante_defecto") or {}).get("canal", "impreso"),
                 "ventas_espera_max": int((parametro(self.db, empresa_id, "ventas_espera_max") or {}).get("valor", 10)),
                 "formula": parametros_formula(self.db, empresa_id),
+                "credito_interes": bool((parametro(self.db, empresa_id, "credito_interes") or {}).get("activo")),
             },
             "denominaciones": parametro(self.db, empresa_id, "denominaciones", defecto=[]),
             "listas": [{"id": l.id, "nombre": l.nombre, "defecto": l.defecto} for l in self.querys.scoped(ListaPreciosModel).filter(

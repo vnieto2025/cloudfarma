@@ -34,6 +34,7 @@ from Router.Venta import venta_router
 from Router.MetodoPago import metodo_pago_router
 from Router.Facturacion import facturacion_router
 from Router.Comprobante import comprobante_router
+from Router.Credito import credito_router
 from Router.Caja import caja_router
 from Router.Cliente import cliente_router
 from Router.Formula import formula_router
@@ -106,6 +107,7 @@ app.include_router(cliente_router)
 app.include_router(formula_router)
 app.include_router(devolucion_router)
 app.include_router(compra_router)
+app.include_router(credito_router)
 
 
 class Archivos(StaticFiles):

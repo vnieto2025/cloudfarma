@@ -23,7 +23,7 @@ const motivo = ref(null)
 const enlace = ref(null)
 
 const ESTADOS = { activo: ['Activo', 'verde'], pendiente: ['Sin clave aún', 'ambar'], bloqueado: ['Bloqueado', 'rojo'], inactivo: ['Inactivo', ''] }
-const MODULOS = { caja: 'Caja', clientes: 'Clientes', catalogo: 'Productos', inventario: 'Inventario', compras: 'Compras', reportes: 'Reportes', auditoria: 'Auditoría',
+const MODULOS = { caja: 'Caja', clientes: 'Clientes', creditos: 'Créditos', catalogo: 'Productos', inventario: 'Inventario', compras: 'Compras', reportes: 'Reportes', auditoria: 'Auditoría',
                   configuracion: 'Configuración', tablero: 'Tablero', visibilidad: 'Visibilidad' }
 
 const activos = computed(() => usuarios.value.filter((u) => u.estado !== 'inactivo' && !u.solo_lectura).length)

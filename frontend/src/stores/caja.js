@@ -482,7 +482,7 @@ export const useCajaStore = defineStore('caja', () => {
     })).filter((f) => f.lineas.length)
   }
 
-  async function finalizar({ pagos, canal, destino }) {
+  async function finalizar({ pagos, canal, destino, credito = null }) {
     const precios = new Map(detalle.value.map((l) => [l.key, l.calculo?.precio_unitario]))
     const cuerpo = {
       venta_id: ventaId.value,
@@ -494,6 +494,12 @@ export const useCajaStore = defineStore('caja', () => {
       lista_precios_id: listaId.value, total_esperado: totales.value.total, pagos, pide_factura: pideFactura.value, cliente_id: cliente.value?.id || null,
       formulas: formulasParaCobrar(),
       vendedor_id: vendedorId.value, comprobante: { canal, ...(destino ? { destino } : {}) },
+      ...(credito ? { credito } : {}),
+    }
+    // Crédito y saldo a favor necesitan el cupo y el saldo reales del servidor: sin conexión no se venden así (F3 tarea 3.8)
+    const sinDinero = credito || pagos.some((p) => ['credito', 'saldo_favor'].includes(contexto.value?.metodos.find((m) => m.id === p.metodo_pago_id)?.tipo))
+    if (sinDinero && !enLinea.value) {
+      throw new ApiError('Sin conexión no se vende a crédito ni con saldo a favor: cobre con otro medio o espere a que vuelva el internet.', 409)
     }
     // Misma venta reintentada (doble clic, red caída) = misma llave: el servidor no la registra dos veces
     const firma = JSON.stringify(cuerpo)
@@ -514,6 +520,7 @@ export const useCajaStore = defineStore('caja', () => {
         // Se cayó la red al cobrar: la venta sigue sin conexión con la misma llave (el servidor nunca la duplica)
         if (error instanceof ApiError && error.status === 0) {
           enLinea.value = false
+          if (sinDinero) throw new ApiError('Se perdió la conexión: sin internet no se vende a crédito ni con saldo a favor. Cobre con otro medio.', 409)
           return await finalizarSinConexion(cuerpo)
         }
         throw error
