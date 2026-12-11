@@ -59,6 +59,10 @@
 | [fase-2/README.md](fase-2/README.md) | Alcance de la fase 2 y estado de sus documentos |
 | [fase-2/F2-01-flujos-caja.md](fase-2/F2-01-flujos-caja.md) | Flujos de la caja paso a paso, validaciones y pruebas E2E (bocetos 05 a 08 en bocetos/) |
 | [fase-2/F2-00-facturacion.md](fase-2/F2-00-facturacion.md) | 3 modos de operación, conector de proveedores, contingencia, devoluciones, numeraciones, cambio de modo |
+| [fase-2/F2-02-plan-de-trabajo.md](fase-2/F2-02-plan-de-trabajo.md) | Plan por bloques de la fase 2 |
+| [fase-2/F2-03-cierre-de-fase.md](fase-2/F2-03-cierre-de-fase.md) | Cierre de la fase 2: evidencia, seguridad, rendimiento y pendientes |
+| [fase-3/README.md](fase-3/README.md) | Alcance de la fase 3 (operación) |
+| [fase-3/F3-01-plan-de-trabajo.md](fase-3/F3-01-plan-de-trabajo.md) | Plan por bloques de la fase 3: compras, XML, clientes y créditos, cartera, gastos, promociones, tablero |
 
 ## Nota sobre referencias
 
