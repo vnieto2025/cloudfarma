@@ -24,7 +24,7 @@ export const MENU = [
     items: [
       { nombre: 'Turnos y arqueos', ruta: 'turnos', permisos: ['caja.vender', 'caja.turnos', 'reportes.ver'] },
       { nombre: 'Gastos', ruta: 'gastos', permisos: ['reportes.ver'] },
-      { nombre: 'Cartera y pagos', ruta: 'cartera', permisos: ['reportes.ver'] },
+      { nombre: 'Cartera y pagos', ruta: 'cartera', permisos: ['cartera.ver'] },
     ],
   },
   {

@@ -90,6 +90,8 @@ Documentos: [11-01 Clientes](../modulos/11-01-clientes.md), [11-02 Créditos](..
 
 Documento: [11-09 Cartera y pagos](../modulos/11-09-cartera-y-pagos.md) · Boceto 19.
 
+**Estado: listo (2026-12-11).** Decisiones en ADR-036; pruebas en `backend/tests/test_cartera.py` y el recorrido `e2e/cartera.py`. La conciliación bancaria sigue en [F2].
+
 | # | Tarea |
 |---|---|
 | 4.1 | `cuenta_por_pagar` creada al confirmar una compra a crédito (RN-CAR-01), con vencimiento y estado (pendiente, abono parcial, vence en X días, en mora, pagada) |

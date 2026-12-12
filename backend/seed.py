@@ -68,6 +68,8 @@ def rol_aplicacion(engine, usuario, clave):
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION venta_por_token(text) TO "{usuario}"'))
         conn.execute(text(f'REVOKE UPDATE, DELETE ON credito, cuota, abono, abono_anulacion, saldo_favor FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION abono_por_token(text) TO "{usuario}"'))
+        conn.execute(text(f'REVOKE UPDATE, DELETE ON movimiento_bancario, cuenta_por_pagar, pago_proveedor, pago_proveedor_anulacion FROM "{usuario}"'))
+        conn.execute(text(f'REVOKE DELETE ON cuenta_bancaria FROM "{usuario}"'))
         conn.execute(text(f'REVOKE ALL ON alembic_version FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION ingreso_empresas(citext) TO "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION nit_registrado(text) TO "{usuario}"'))
@@ -293,6 +295,20 @@ def proveedores_demo(db, empresa_id):
     db.flush()
 
 
+def bancos_demo(db, empresa_id, usuario_id):
+    """ Dos cuentas con su saldo inicial para la pestaña Bancos de Cartera y pagos (solo --demo) """
+    from Models.cartera_model import CuentaBancariaModel, MovimientoBancarioModel
+    from Utils.tools import fecha_local
+    for nombre, banco, tipo, final, saldo in (("Bancolombia · cuenta empresa", "Bancolombia", "corriente", "4421", 4_900_000),
+                                              ("Nequi negocio", "Nequi", "billetera", "1190", 1_520_000)):
+        cuenta = CuentaBancariaModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre, "banco": banco, "tipo": tipo, "numero_final": final})
+        db.add(cuenta)
+        db.flush()
+        db.add(MovimientoBancarioModel({"id": nuevo_id(), "empresa_id": empresa_id, "cuenta_bancaria_id": cuenta.id, "tipo": "saldo_inicial",
+                                        "valor": saldo, "fecha": fecha_local(), "motivo": "Saldo del extracto (datos de ejemplo)", "usuario_id": usuario_id}))
+    db.flush()
+
+
 def demo():
     """ Dos droguerías de ejemplo. Se crean con el rol de la aplicación: prueba de punta a punta que RLS deja crear """
     db = SessionLocal()
@@ -319,6 +335,7 @@ def demo():
                 inventario_demo(db, creada["empresa_id"], admin_id)
                 clientes_demo(db, creada["empresa_id"], admin_id)
                 proveedores_demo(db, creada["empresa_id"])
+                bancos_demo(db, creada["empresa_id"], admin_id)
             db.commit()
             print("creada", empresa["nombre_comercial"], "- clave de los usuarios:", DEMO_CLAVE)
     finally:

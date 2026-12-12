@@ -42,6 +42,10 @@ PERMISOS = {
     "compras.registrar": ("compras", "accion", False, "Registrar y confirmar compras"),
     "compras.devolver": ("compras", "accion", True, "Devolver mercancía al proveedor"),
     "proveedores.editar": ("compras", "accion", False, "Crear y editar proveedores"),
+    "cartera.ver": ("cartera", "modulo", False, "Ver cartera por pagar y por cobrar, pagos y bancos"),
+    "cartera.pagar": ("cartera", "accion", False, "Registrar pagos a proveedores"),
+    "cartera.anular_pago": ("cartera", "accion", True, "Anular un pago a proveedor"),
+    "bancos.editar": ("cartera", "accion", False, "Crear cuentas bancarias y registrar sus movimientos"),
     "ver.costos": ("visibilidad", "visibilidad", False, "Ver costos y márgenes"),
     "ver.utilidad": ("visibilidad", "visibilidad", False, "Ver utilidad en tablero y reportes"),
     "ver.otras_sedes": ("visibilidad", "visibilidad", False, "Ver existencias de otras sedes"),
@@ -92,6 +96,7 @@ PLANTILLAS = {
     "contador": {"nombre": "Contador", "permisos": {
         "catalogo.ver": D, "inventario.ver": D, "ver.costos": D, "ver.utilidad": D, "ver.otras_sedes": D,
         "reportes.ver": D, "reportes.exportar": D, "compras.ver": D, "creditos.ver": D, "clientes.ver": D,
+        "cartera.ver": D,
     }},
 }
 

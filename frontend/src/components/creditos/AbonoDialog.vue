@@ -20,7 +20,9 @@ const { busy, attempt, quiet } = useAction()
 const metodos = ref([])
 const elegido = ref(props.creditoId || props.creditos[0]?.id || '')
 const metodoId = ref('')
-const valor = ref('')
+// Sugerencia: la próxima cuota (o el saldo si es menor). Se pone al abrir, no después de cargar: nunca pisa lo que se escribió
+const inicial = props.creditos.find((c) => c.id === (props.creditoId || props.creditos[0]?.id))
+const valor = ref(inicial?.proxima?.valor ? String(Math.min(inicial.proxima.valor, inicial.saldo)) : '')
 const referencia = ref('')
 const hecho = ref(null)
 const clave = nuevaClave()
@@ -40,7 +42,6 @@ onMounted(async () => {
   const lista = await quiet(() => postData('/metodo_pago/list'))
   metodos.value = (lista || []).filter((m) => !['credito', 'saldo_favor'].includes(m.tipo))
   metodoId.value = metodos.value.find((m) => m.tipo === 'efectivo')?.id || metodos.value[0]?.id || ''
-  if (credito.value?.proxima?.valor) valor.value = String(Math.min(credito.value.proxima.valor, credito.value.saldo))
 })
 
 async function guardar() {

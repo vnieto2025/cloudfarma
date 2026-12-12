@@ -519,6 +519,9 @@ class Compra:
         for l in datos.get("lineas") or []:
             if (l.get("xml") or {}).get("llave") and l.get("presentacion_id"):
                 self.recordar(proveedor.id, l["xml"]["llave"], l["xml"].get("descripcion"), como_uuid(l["presentacion_id"]))
+        # RN-CAR-01: la compra a crédito queda en la cartera por pagar
+        from Utils.cartera import ServicioCartera
+        ServicioCartera(self.db, self.ctx).crear_cuenta(compra, proveedor)
         b.estado = "confirmado"
         b.compra_id = compra.id
         b.actualizado_por = self.ctx["usuario_id"]
