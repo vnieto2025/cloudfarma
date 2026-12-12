@@ -6038,6 +6038,60 @@
 "impuesto_valor": 4299,
 "total": 26928
 }
+},
+{
+"entrada": {
+"cantidad": 1,
+"factor": 1,
+"precio": 38500,
+"opciones": [
+[
+1,
+38500
+]
+],
+"modo": "optimizar",
+"porcentaje_bp": 1900,
+"incluido": true,
+"adicional": 3851
+},
+"esperado": {
+"unidades": 1,
+"precio_unitario": 38500,
+"bruto": 38500,
+"descuento": 3851,
+"impuesto_valor": 5532,
+"total": 34649
+}
+},
+{
+"entrada": {
+"cantidad": 2,
+"factor": 1,
+"precio": 10000,
+"opciones": [
+[
+1,
+10000
+]
+],
+"modo": "unidad",
+"descuento": {
+"tipo": "porcentaje",
+"valor": 5
+},
+"porcentaje_bp": 1900,
+"incluido": false,
+"adicional": 1001
+},
+"esperado": {
+"unidades": 2,
+"precio_unitario": 10000,
+"bruto": 20000,
+"descuento": 2001,
+"impuesto_valor": 3420,
+"total": 21419
+}
 }
 ],
 "documentos": [
@@ -6640,6 +6694,189 @@
 "pide_factura": false
 },
 "esperado": "tiquete_pos"
+}
+],
+"repartos": [
+{
+"entrada": {
+"valor": 1000,
+"pesos": [
+3,
+3,
+3
+]
+},
+"esperado": [
+334,
+333,
+333
+]
+},
+{
+"entrada": {
+"valor": 1,
+"pesos": [
+5,
+5
+]
+},
+"esperado": [
+1,
+0
+]
+},
+{
+"entrada": {
+"valor": 10,
+"pesos": [
+1,
+2,
+3,
+4
+]
+},
+"esperado": [
+1,
+2,
+3,
+4
+]
+},
+{
+"entrada": {
+"valor": 5000,
+"pesos": [
+38500,
+12000,
+700
+]
+},
+"esperado": [
+3760,
+1172,
+68
+]
+},
+{
+"entrada": {
+"valor": 7,
+"pesos": [
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1
+]
+},
+"esperado": [
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+0,
+0
+]
+},
+{
+"entrada": {
+"valor": 0,
+"pesos": [
+100,
+200
+]
+},
+"esperado": [
+0,
+0
+]
+},
+{
+"entrada": {
+"valor": 999,
+"pesos": [
+0,
+500,
+500
+]
+},
+"esperado": [
+0,
+500,
+499
+]
+},
+{
+"entrada": {
+"valor": 12345,
+"pesos": [
+10001,
+20002,
+30003,
+7
+]
+},
+"esperado": [
+2057,
+4115,
+6172,
+1
+]
+}
+],
+"descuentos_total": [
+{
+"entrada": {
+"neto": 50500,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": 5050
+},
+{
+"entrada": {
+"neto": 15,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": 8
+},
+{
+"entrada": {
+"neto": 25,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": 2
+},
+{
+"entrada": {
+"neto": 8000,
+"descuento": {
+"tipo": "valor",
+"valor": 3000
+}
+},
+"esperado": 3000
+},
+{
+"entrada": {
+"neto": 100,
+"descuento": null
+},
+"esperado": 0
 }
 ]
 }

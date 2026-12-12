@@ -24,6 +24,7 @@ TABLAS = {
     "venta_id": "venta", "turno_id": "turno", "metodo_pago_id": "metodo_pago", "lista_precios_id": "lista_precios", "cliente_id": "cliente",
     "proveedor_id": "proveedor", "compra_id": "compra", "borrador_id": "compra_borrador", "credito_id": "credito", "abono_id": "abono",
     "cuenta_id": "cuenta_por_pagar", "cuenta_bancaria_id": "cuenta_bancaria", "pago_id": "pago_proveedor",
+    "gasto_id": "gasto",
 }
 
 
@@ -59,7 +60,8 @@ def marcas_de_a():
                                        "AND correo NOT LIKE 'contador@%' UNION ALL SELECT id::text FROM ubicacion WHERE empresa_id = :e "
                                        "UNION ALL SELECT id::text FROM compra WHERE empresa_id = :e UNION ALL SELECT nombre FROM proveedor WHERE empresa_id = :e "
                                        "UNION ALL SELECT nombre FROM cliente WHERE empresa_id = :e UNION ALL SELECT id::text FROM credito WHERE empresa_id = :e "
-                                       "UNION ALL SELECT nombre FROM cuenta_bancaria WHERE empresa_id = :e"), {"e": empresa_a}).all():
+                                       "UNION ALL SELECT nombre FROM cuenta_bancaria WHERE empresa_id = :e UNION ALL SELECT id::text FROM gasto WHERE empresa_id = :e"),
+                                       {"e": empresa_a}).all():
             marcas.add(valor)
     marcas.add("Droguería La Salud")
     return ids, marcas

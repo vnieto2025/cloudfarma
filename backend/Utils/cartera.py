@@ -109,10 +109,11 @@ class ServicioCartera:
             raise CustomException("La cuenta bancaria no existe.", 404)
         return cuenta
 
-    def mover(self, cuenta: CuentaBancariaModel, tipo: str, valor: int, motivo: str, fecha: date = None, pago_id=None):
+    def mover(self, cuenta: CuentaBancariaModel, tipo: str, valor: int, motivo: str, fecha: date = None, pago_id=None, gasto_id=None):
         movimiento = MovimientoBancarioModel({
             "id": nuevo_id(), "empresa_id": self.empresa_id, "cuenta_bancaria_id": cuenta.id, "tipo": tipo, "valor": valor,
-            "fecha": fecha or fecha_local(), "motivo": motivo, "pago_proveedor_id": pago_id, "usuario_id": self.ctx["usuario_id"]})
+            "fecha": fecha or fecha_local(), "motivo": motivo, "pago_proveedor_id": pago_id, "gasto_id": gasto_id,
+            "usuario_id": self.ctx["usuario_id"]})
         self.db.add(movimiento)
         return movimiento
 

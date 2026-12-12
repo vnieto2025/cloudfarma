@@ -74,3 +74,4 @@ from Models.devolucion_proveedor_model import DevolucionProveedorModel, Devoluci
 from Models.producto_proveedor_model import ProductoProveedorModel  # noqa: F401
 from Models.credito_model import CreditoModel, CuotaModel, AbonoModel, AbonoAnulacionModel, SaldoFavorModel  # noqa: F401
 from Models.cartera_model import CuentaBancariaModel, MovimientoBancarioModel, CuentaPorPagarModel, PagoProveedorModel, PagoProveedorAnulacionModel  # noqa: F401
+from Models.gasto_model import CategoriaGastoModel, CajaMenorModel, GastoModel, GastoAnulacionModel, MovimientoCajaMenorModel, CierreAnulacionModel  # noqa: F401

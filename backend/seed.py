@@ -70,6 +70,8 @@ def rol_aplicacion(engine, usuario, clave):
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION abono_por_token(text) TO "{usuario}"'))
         conn.execute(text(f'REVOKE UPDATE, DELETE ON movimiento_bancario, cuenta_por_pagar, pago_proveedor, pago_proveedor_anulacion FROM "{usuario}"'))
         conn.execute(text(f'REVOKE DELETE ON cuenta_bancaria FROM "{usuario}"'))
+        conn.execute(text(f'REVOKE UPDATE, DELETE ON gasto, gasto_anulacion, movimiento_caja_menor, cierre_anulacion FROM "{usuario}"'))
+        conn.execute(text(f'REVOKE DELETE ON categoria_gasto, caja_menor FROM "{usuario}"'))
         conn.execute(text(f'REVOKE ALL ON alembic_version FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION ingreso_empresas(citext) TO "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION nit_registrado(text) TO "{usuario}"'))
@@ -122,6 +124,13 @@ def catalogo(engine):
                                   {"e": empresa_id, "n": nombre}).first():
                     db.execute(text("INSERT INTO lista_precios (id, empresa_id, nombre) VALUES (:i, :e, :n)"),
                                {"i": nuevo_id(), "e": empresa_id, "n": nombre})
+        # Fase 3 (bloque 5): categorías de gasto en las empresas que aún no tienen ninguna
+        from Models.gasto_model import CATEGORIAS_INICIALES as CATEGORIAS_GASTO
+        for (empresa_id,) in db.execute(text("SELECT id FROM empresa e WHERE NOT EXISTS (SELECT 1 FROM categoria_gasto c "
+                                             "WHERE c.empresa_id = e.id)")).all():
+            for nombre in CATEGORIAS_GASTO:
+                db.execute(text("INSERT INTO categoria_gasto (id, empresa_id, nombre) VALUES (:i, :e, :n)"),
+                           {"i": nuevo_id(), "e": empresa_id, "n": nombre})
         for empresa_id, sede_id in db.execute(text("SELECT empresa_id, id FROM sede s WHERE NOT EXISTS (SELECT 1 FROM numeracion n "
                                                    "WHERE n.sede_id = s.id AND n.tipo = 'comprobante_interno') ORDER BY empresa_id, creado_en")).all():
             crear_numeracion_interna(db, empresa_id, sede_id)
@@ -309,6 +318,17 @@ def bancos_demo(db, empresa_id, usuario_id):
     db.flush()
 
 
+def caja_menor_demo(db, empresa_id, sede_id, usuario_id):
+    """ Caja menor de la sede principal con su fondo, para el panel de Gastos (solo --demo) """
+    from Models.gasto_model import CajaMenorModel, MovimientoCajaMenorModel
+    menor = CajaMenorModel({"id": nuevo_id(), "empresa_id": empresa_id, "sede_id": sede_id, "fondo": 300_000})
+    db.add(menor)
+    db.flush()
+    db.add(MovimientoCajaMenorModel({"id": nuevo_id(), "empresa_id": empresa_id, "caja_menor_id": menor.id, "tipo": "fondo", "valor": 300_000,
+                                     "motivo": "Fondo asignado (datos de ejemplo)", "usuario_id": usuario_id}))
+    db.flush()
+
+
 def demo():
     """ Dos droguerías de ejemplo. Se crean con el rol de la aplicación: prueba de punta a punta que RLS deja crear """
     db = SessionLocal()
@@ -336,6 +356,7 @@ def demo():
                 clientes_demo(db, creada["empresa_id"], admin_id)
                 proveedores_demo(db, creada["empresa_id"])
                 bancos_demo(db, creada["empresa_id"], admin_id)
+                caja_menor_demo(db, creada["empresa_id"], creada["sede_id"], admin_id)
             db.commit()
             print("creada", empresa["nombre_comercial"], "- clave de los usuarios:", DEMO_CLAVE)
     finally:

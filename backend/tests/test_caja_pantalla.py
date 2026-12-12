@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 import pytest
 from conftest import post, token_de
-from Utils.precios import calcular_linea
+from Utils.precios import calcular_linea, repartir, descuento_total_de
 from Utils.facturacion import elegir_tipo_documento
 from test_caja import caja, datos, post_idem, venta  # noqa: F401 (fixture compartida)
 
@@ -22,8 +22,14 @@ def test_casos_compartidos_en_python():
     for caso in casos["lineas"]:
         e = caso["entrada"]
         r = calcular_linea(e["cantidad"], e["factor"], e["precio"], [tuple(o) for o in e["opciones"]], e["modo"], e.get("descuento"),
-                           e.get("porcentaje_bp", 0), e.get("incluido", True), e.get("valor_fijo"))
+                           e.get("porcentaje_bp", 0), e.get("incluido", True), e.get("valor_fijo"), e.get("adicional", 0))
         assert r == caso["esperado"], e
+    # Descuento al total (F3-01 tarea 5.7): se reparte sin perder pesos
+    for caso in casos["repartos"]:
+        e = caso["entrada"]
+        assert repartir(e["valor"], e["pesos"]) == caso["esperado"] and sum(caso["esperado"]) == e["valor"]
+    for caso in casos["descuentos_total"]:
+        assert descuento_total_de(caso["entrada"]["neto"], caso["entrada"]["descuento"]) == caso["esperado"]
     for caso in casos["documentos"]:
         e = caso["entrada"]
         assert elegir_tipo_documento(e["modo"], e["total"], e["uvt"], e["tope_pos_uvt"], e["pide_factura"]).value == caso["esperado"]

@@ -51,3 +51,18 @@ def verificar(secreto: str, valor: str, ultimo_paso: int = None, momento: float 
         if hmac.compare_digest(codigo(secreto, paso), valor):
             return paso
     return None
+
+
+def exigir_codigo(db, usuario_id, codigo, para: str):
+    """ Verificación en dos pasos en el momento de una acción delicada (F2-00 §9, RN-TUR-06): el usuario debe tener el
+        doble factor activo y el código no puede reutilizarse. `para` completa el mensaje: "Active … para {para}." """
+    from Models.usuario_model import UsuarioModel
+    from Utils.cifrado import descifrar
+    from Utils.tools import CustomException
+    usuario = db.query(UsuarioModel).filter(UsuarioModel.id == usuario_id).with_for_update().one()
+    if not usuario.mfa_activo:
+        raise CustomException(f"Active la verificación en dos pasos en Mi cuenta para {para}.", 409, {"codigo": "sin_2fa"})
+    paso = verificar(descifrar(usuario.mfa_totp_secreto), codigo, usuario.mfa_ultimo_paso)
+    if paso is None:
+        raise CustomException("El código de verificación no es correcto o ya se usó. Espere el siguiente.", 401, {"codigo": "codigo_2fa"})
+    usuario.mfa_ultimo_paso = paso

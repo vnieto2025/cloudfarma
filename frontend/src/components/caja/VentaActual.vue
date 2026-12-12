@@ -8,7 +8,7 @@ import { documentoVisible, NOMBRES_CAMPO } from '@/utils/clientes'
 // Columna 3 de la caja (09-caja §9.5): cabecera, líneas con presentación y lote, pie con total, tope POS y cobrar
 // En tablet (09-caja §9.15): controles de 48 px, deslizar a la izquierda para quitar y teclado numérico para la cantidad
 const props = defineProps({ tablet: { type: Boolean, default: false } })
-const emit = defineEmits(['resultado', 'ver', 'cobrar', 'espera', 'abrir-turno', 'enfocar', 'cliente', 'descuento', 'formula', 'teclado'])
+const emit = defineEmits(['resultado', 'ver', 'cobrar', 'espera', 'abrir-turno', 'enfocar', 'cliente', 'descuento', 'descuento-total', 'formula', 'teclado'])
 const deslizada = ref(null)
 let inicioToque = null
 
@@ -61,7 +61,9 @@ const tope = computed(() => {
 })
 
 // Con fórmula o controlado pendiente, Cobrar (F8) abre primero la ventana de la fórmula (F2-01 §4.1); el cobro no se abre sin ella
-const puedeCobrar = computed(() => caja.puedeVender && caja.detalle.length > 0 && !caja.detalle.some((l) => l.error || l.faltan > 0))
+const puedeCobrar = computed(() => caja.puedeVender && caja.detalle.length > 0 && !caja.detalle.some((l) => l.error || l.faltan > 0) && !caja.errorDescuentoTotal)
+// Descuento propio de cada línea (sin su parte del descuento al total)
+const descuentoLineas = computed(() => caja.totales.descuentos - caja.totales.descuento_total)
 
 function seleccionar(i) {
   caja.seleccion = i
@@ -166,7 +168,10 @@ watch(() => caja.seleccion, async (i) => {
         </p>
         <p v-if="i === caja.seleccion && l.quedanTexto" class="det">Quedan: {{ l.quedanTexto === 'Agotado' ? '0' : l.quedanTexto }}</p>
         <p v-if="l.calculo?.descuento" class="det descuento">
-          Descuento {{ l.descuento?.tipo === 'porcentaje' ? `${l.descuento.valor} %` : '' }} −{{ formatMoney(l.calculo.descuento) }}
+          <template v-if="l.calculo.descuento > l.descuentoTotal">
+            Descuento {{ l.descuento?.tipo === 'porcentaje' ? `${l.descuento.valor} %` : '' }} −{{ formatMoney(l.calculo.descuento - l.descuentoTotal) }}
+          </template>
+          <template v-if="l.descuentoTotal"> Al total −{{ formatMoney(l.descuentoTotal) }}</template>
           <span class="tachado">{{ formatMoney(l.calculo.bruto) }}</span>
         </p>
 
@@ -194,7 +199,14 @@ watch(() => caja.seleccion, async (i) => {
 
     <div class="pie">
       <div class="fila"><span>Subtotal · {{ caja.totales.productos }} producto{{ caja.totales.productos !== 1 ? 's' : '' }}</span><span>{{ formatMoney(caja.totales.subtotal) }}</span></div>
-      <div v-if="caja.totales.descuentos" class="fila rojo"><span>Descuentos</span><span>−{{ formatMoney(caja.totales.descuentos) }}</span></div>
+      <div v-if="descuentoLineas" class="fila rojo"><span>Descuentos</span><span>−{{ formatMoney(descuentoLineas) }}</span></div>
+      <div v-if="caja.totales.descuento_total" class="fila rojo">
+        <span>Descuento al total<template v-if="caja.descuentoTotal?.tipo === 'porcentaje'"> {{ caja.descuentoTotal.valor }} %</template></span>
+        <span>−{{ formatMoney(caja.totales.descuento_total) }}</span>
+      </div>
+      <p v-if="caja.errorDescuentoTotal" class="nota error">{{ caja.errorDescuentoTotal }}</p>
+      <button v-if="caja.detalle.length" type="button" class="enlace descuento-total" @click="emit('descuento-total')">
+        {{ caja.descuentoTotal ? 'Cambiar descuento al total' : 'Descuento al total' }}</button>
       <div class="fila total-fila"><span>Total</span><strong class="total-grande" data-prueba="total">{{ formatMoney(caja.totales.total) }}</strong></div>
       <div v-if="tope" class="tope" :class="{ pasado: tope.pasado }">
         <div class="barra" role="progressbar" aria-label="Tope del tiquete POS" :aria-valuenow="tope.pct" aria-valuemin="0" aria-valuemax="100">
@@ -548,6 +560,11 @@ watch(() => caja.seleccion, async (i) => {
   display: flex;
   justify-content: space-between;
   font-size: 14px;
+}
+
+.descuento-total {
+  align-self: flex-start;
+  font-size: 13px;
 }
 
 .fila.rojo {

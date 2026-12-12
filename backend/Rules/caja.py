@@ -24,6 +24,11 @@ def val_lineas(params):
         if d:
             reglas += [campo("opcion", f"tipo de descuento de la línea {i}", d.get("tipo") if isinstance(d, dict) else "x", opciones=["porcentaje", "valor"]),
                        dinero(f"descuento de la línea {i}", d.get("valor") if isinstance(d, dict) else None, False)]
+    d = params.get("descuento_total")
+    if d:
+        reglas += [campo("opcion", "tipo del descuento al total", d.get("tipo") if isinstance(d, dict) else "x", opciones=["porcentaje", "valor"]),
+                   dinero("descuento al total", d.get("valor") if isinstance(d, dict) else None, False),
+                   campo("string", "motivo del descuento", d.get("motivo") if isinstance(d, dict) else None, False, limite={"min": 1, "max": 200})]
     return reglas
 
 
@@ -100,7 +105,7 @@ def val_turno_cerrar(params):
 
 def val_filtro_turnos(p):
     return [uuid("sede", p.get("sede_id"), False), uuid("caja", p.get("caja_id"), False),
-            campo("opcion", "estado", p.get("estado"), False, opciones=["abierto", "cerrado"]),
+            campo("opcion", "estado", p.get("estado"), False, opciones=["abierto", "por_cerrar", "cerrado"]),
             campo("date", "desde", p.get("desde"), False), campo("date", "hasta", p.get("hasta"), False),
             campo("bool", "solo con diferencia", p.get("solo_diferencia"), False), campo("int", "límite", p.get("limite"), False)]
 
@@ -120,6 +125,8 @@ RULES = {
     "/turno/list": lambda p: val_filtro_turnos(p),
     "/turno/indicadores": lambda p: [uuid("sede", p.get("sede_id"), False)],
     "/turno/ventas": lambda p: [uuid("turno", p["turno_id"])],
+    "/turno/anular_cierre": lambda p: [uuid("turno", p["turno_id"]), campo("string", "motivo", p["motivo"], limite={"min": 5, "max": 300}),
+                                       campo("string", "código", p["codigo"], limite={"min": 6, "max": 8})],
     "/turno/exportar": lambda p: val_filtro_turnos(p),
     "/venta/cotizar": lambda p: val_lineas(p) + [campo("bool", "pide factura", p.get("pide_factura"), False)],
     "/venta/abiertas": lambda p: [campo("opcion", "estado", p.get("estado"), False, opciones=["borrador", "en_espera"])],

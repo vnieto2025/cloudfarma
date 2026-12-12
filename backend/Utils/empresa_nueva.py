@@ -70,6 +70,9 @@ def crear_empresa(db, datos: dict, sede_nombre: str) -> dict:
     db.add(ListaPreciosModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": LISTA_INICIAL, "defecto": True}))
     for nombre in TIPOS_CLIENTE:
         db.add(ListaPreciosModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre}))
+    from Models.gasto_model import CategoriaGastoModel, CATEGORIAS_INICIALES as CATEGORIAS_GASTO
+    for nombre in CATEGORIAS_GASTO:
+        db.add(CategoriaGastoModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre}))
 
     db.add(AuditoriaModel({"id": nuevo_id(), "empresa_id": empresa_id, "accion": "plataforma.empresa.crear",
                            "entidad": "empresa", "entidad_id": empresa_id}))

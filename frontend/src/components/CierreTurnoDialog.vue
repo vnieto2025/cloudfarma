@@ -8,7 +8,8 @@ import AppModal from '@/components/AppModal.vue'
 // Cerrar mi turno (F2-01 §1 cierre, 11-07): conteo por método de pago, contador de billetes para el efectivo y nota.
 // En arqueo ciego el cajero no ve lo esperado. Si la diferencia pasa el umbral, el servidor pide nota y supervisor
 // (la ventana del supervisor la abre el cliente HTTP).
-const props = defineProps({ open: { type: Boolean, default: false } })
+// Con turnoId se vuelve a cerrar un turno cuyo cierre anuló el administrador (RN-TUR-06)
+const props = defineProps({ open: { type: Boolean, default: false }, turnoId: { type: String, default: null } })
 const emit = defineEmits(['cerrar', 'cerrado'])
 
 const turno = ref(null)
@@ -54,9 +55,9 @@ watch(() => props.open, async (abierto) => {
   conteos.value = {}
   try {
     const r = await postData('/turno/actual')
-    turno.value = r.turno
+    turno.value = props.turnoId ? await postData('/turno/resumen', { turno_id: props.turnoId }) : r.turno
     denominaciones.value = r.denominaciones || []
-    if (!r.turno) error.value = 'No tiene un turno abierto.'
+    if (!turno.value) error.value = 'No tiene un turno abierto.'
   } catch (e) {
     error.value = e.message
   }
@@ -85,7 +86,8 @@ async function cerrar() {
   }
   enviando.value = true
   try {
-    cerrado.value = await postData('/turno/cerrar', { conteos: lista, nota: nota.value.trim() || null }, { entidad: 'turno', entidadId: turno.value.id })
+    cerrado.value = await postData('/turno/cerrar', { ...(props.turnoId ? { turno_id: props.turnoId } : {}), conteos: lista, nota: nota.value.trim() || null },
+                                   { entidad: 'turno', entidadId: turno.value.id })
     emit('cerrado', cerrado.value)
   } catch (e) {
     error.value = e.message
@@ -97,7 +99,7 @@ async function cerrar() {
 </script>
 
 <template>
-  <AppModal :open="open" :title="cerrado ? 'Turno cerrado' : 'Cerrar mi turno'" width="44rem" @close="emit('cerrar')">
+  <AppModal :open="open" :title="cerrado ? 'Turno cerrado' : turnoId ? 'Volver a cerrar el turno' : 'Cerrar mi turno'" width="44rem" @close="emit('cerrar')">
     <div v-if="cerrado" class="cierre-hecho">
       <p>Turno de <strong>{{ cerrado.caja }}</strong> cerrado. Ventas: <strong>{{ formatMoney(cerrado.total_ventas) }}</strong> ({{ cerrado.numero_ventas }}).</p>
       <ul class="metodos">

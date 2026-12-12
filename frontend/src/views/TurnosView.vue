@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { postData, descargar } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
-import { formatMoney } from '@/utils/format'
+import { formatMoney, formatFechaHora } from '@/utils/format'
 import { imprimirCierre } from '@/utils/tiquete'
 import PageHeader from '@/components/PageHeader.vue'
 import KpiCard from '@/components/KpiCard.vue'
@@ -23,6 +23,9 @@ const detalle = ref(null)
 const ventas = ref(null)
 const cerrando = ref(false)
 const soloDiferencia = ref(false)
+const anulando = ref(null) // { motivo, codigo }
+const recerrando = ref(null) // id del turno por cerrar
+const puedeAnularCierre = computed(() => auth.can('caja.anular_cierre'))
 
 const turnos = computed(() => (datos.value?.turnos || []).filter((t) => !soloDiferencia.value || t.diferencia))
 const miTurnoAbierto = computed(() => (datos.value?.turnos || []).some((t) => t.estado === 'abierto' && t.cajero === auth.usuario?.nombre))
@@ -70,6 +73,17 @@ async function exportar() {
 }
 
 async function alCerrar() {
+  await cargar()
+}
+
+// RN-TUR-06: el cierre no se edita; el administrador lo anula con motivo y su código de verificación en dos pasos
+async function anularCierre() {
+  const a = anulando.value
+  const r = await attempt(() => postData('/turno/anular_cierre', { turno_id: detalle.value.id, motivo: a.motivo.trim(), codigo: a.codigo.trim() }),
+                          { success: 'Cierre anulado: el turno quedó por cerrar.' })
+  if (!r) return
+  anulando.value = null
+  detalle.value = r
   await cargar()
 }
 
@@ -127,6 +141,7 @@ onMounted(cargar)
               <td class="der">{{ t.efectivo_contado == null ? '—' : formatMoney(t.efectivo_contado) }}</td>
               <td>
                 <span v-if="t.estado === 'abierto'" class="badge azul">Abierto</span>
+                <span v-else-if="t.estado === 'por_cerrar'" class="badge ambar">Por cerrar</span>
                 <span v-else class="badge" :class="tono(t.diferencia)">{{ diferenciaTexto(t.diferencia) }}</span>
               </td>
             </tr>
@@ -136,7 +151,7 @@ onMounted(cargar)
       </section>
 
       <aside v-if="detalle" class="tarjeta panel" aria-label="Detalle del cierre">
-        <h2>{{ detalle.estado === 'abierto' ? 'Turno abierto' : 'Cierre' }} · {{ detalle.caja }} · {{ fecha(detalle.abierto_en) }} {{ elegido?.franja?.toLowerCase() }}</h2>
+        <h2>{{ detalle.estado === 'abierto' ? 'Turno abierto' : detalle.estado === 'por_cerrar' ? 'Por cerrar' : 'Cierre' }} · {{ detalle.caja }} · {{ fecha(detalle.abierto_en) }} {{ elegido?.franja?.toLowerCase() }}</h2>
         <p class="muted">{{ detalle.cajero }} · {{ hora(detalle.abierto_en) }}<template v-if="detalle.cerrado_en"> a {{ hora(detalle.cerrado_en) }}</template></p>
         <p class="etiqueta-seccion">Por método de pago</p>
         <ul class="metodos">
@@ -162,8 +177,21 @@ onMounted(cargar)
           <template v-if="detalle.metodos.some((m) => m.ciego && m.contado != null)">Arqueo ciego: el cajero contó sin ver el valor esperado. </template>
           <template v-if="detalle.nota">Nota del cajero: «{{ detalle.nota }}».</template>
         </p>
+        <template v-if="detalle.anulaciones?.length">
+          <p class="etiqueta-seccion">Cierres anulados</p>
+          <ul class="anulaciones">
+            <li v-for="a in detalle.anulaciones" :key="a.id">
+              <span>Cierre del {{ formatFechaHora(a.cerrado_en) }} anulado por {{ a.por }} el {{ formatFechaHora(a.anulado_en) }}</span>
+              <small class="muted">«{{ a.motivo }}» · {{ a.arqueo.map((x) => `${x.metodo} contado ${formatMoney(x.contado)}`).join(' · ') }}</small>
+            </li>
+          </ul>
+        </template>
+        <p v-if="detalle.estado === 'por_cerrar'" class="nota">El cierre se anuló: este turno ya no vende. Vuelve a contar y ciérralo.</p>
         <div class="acciones">
           <button v-if="detalle.estado === 'cerrado'" type="button" class="btn btn-secundario" @click="imprimirCierre(detalle)">Imprimir</button>
+          <button v-if="detalle.estado === 'cerrado' && puedeAnularCierre" type="button" class="btn btn-secundario"
+                  @click="anulando = { motivo: '', codigo: '' }">Anular cierre</button>
+          <button v-if="detalle.estado === 'por_cerrar'" type="button" class="btn" @click="recerrando = detalle.id">Volver a cerrar</button>
           <button type="button" class="btn" @click="verVentas">Ver ventas del turno</button>
         </div>
       </aside>
@@ -183,10 +211,57 @@ onMounted(cargar)
     </AppModal>
 
     <CierreTurnoDialog :open="cerrando" @cerrar="cerrando = false" @cerrado="alCerrar" />
+    <CierreTurnoDialog :open="Boolean(recerrando)" :turno-id="recerrando" @cerrar="recerrando = null" @cerrado="alCerrar" />
+
+    <AppModal :open="Boolean(anulando)" title="Anular cierre del turno" width="30rem" @close="anulando = null">
+      <form v-if="anulando" class="form-anular" @submit.prevent="anularCierre">
+        <p>El cierre no se borra: queda en el historial con tu motivo y el turno vuelve a <strong>por cerrar</strong> para contarlo de nuevo.</p>
+        <div class="field">
+          <label for="anular-cierre-motivo">Motivo</label>
+          <textarea id="anular-cierre-motivo" v-model="anulando.motivo" class="input" rows="3" maxlength="300" />
+        </div>
+        <div class="field">
+          <label for="anular-cierre-codigo">Código de verificación en dos pasos</label>
+          <input id="anular-cierre-codigo" v-model="anulando.codigo" class="input" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-secundario" type="button" @click="anulando = null">Cancelar</button>
+          <button class="btn" type="submit" :disabled="anulando.motivo.trim().length < 5 || anulando.codigo.trim().length < 6">Anular cierre</button>
+        </div>
+      </form>
+    </AppModal>
   </div>
 </template>
 
 <style scoped>
+.form-anular {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form-anular p {
+  margin: 0;
+}
+
+.form-anular .input {
+  width: 100%;
+}
+
+.anulaciones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.anulaciones small {
+  display: block;
+}
+
 .kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

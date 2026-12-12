@@ -112,6 +112,8 @@ Documento: [11-09 Cartera y pagos](../modulos/11-09-cartera-y-pagos.md) · Bocet
 
 Documentos: [11-08 Gastos](../modulos/11-08-gastos.md), [11-07 Turnos](../modulos/11-07-turnos-y-arqueos.md) · Boceto 18.
 
+**Estado: listo (2026-12-12).** Decisiones en ADR-037; pruebas en `backend/tests/test_gastos.py` (y los casos compartidos del reparto en `backend/tests/casos_precios.json`) y el recorrido `e2e/gastos.py`. El valor desde el que el soporte es obligatorio ($100.000 por defecto) es configurable [POR VERIFICAR con el contador].
+
 | # | Tarea |
 |---|---|
 | 5.1 | **Categorías de gasto** por empresa, con unas iniciales (arriendo, servicios, nómina, transporte, aseo, otros) que se pueden inactivar |

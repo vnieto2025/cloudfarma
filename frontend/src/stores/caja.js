@@ -2,7 +2,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { defineStore } from 'pinia'
 import { post, postData, ApiError } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
-import { calcularLinea, totales as sumarTotales, elegirTipoDocumento, NOMBRES_DOCUMENTO } from '@/utils/precios'
+import { calcularLinea, totales as sumarTotales, elegirTipoDocumento, NOMBRES_DOCUMENTO, descuentoTotalDe, repartir } from '@/utils/precios'
 import { crearIndice, buscar as buscarEnIndice, leerPrefijo, presentacionDePrefijo, presentacionPorDefecto } from '@/utils/busqueda'
 import { simularCarrito, totalVendible, formatoExistencia, factorMostrar } from '@/utils/existencias'
 import { pareceGs1, analizarGs1 } from '@/utils/gs1'
@@ -23,6 +23,8 @@ export const useCajaStore = defineStore('caja', () => {
 
   const ventaId = ref(crypto.randomUUID())
   const lineas = ref([]) // { key, producto_id, presentacion_id, cantidad, lote_id, elegido, descuento }
+  // Descuento al total de la venta (F3-01 tarea 5.7): { tipo, valor, motivo }. Se reparte entre las líneas como en el servidor
+  const descuentoTotal = ref(null)
   const seleccion = ref(-1)
   const listaId = ref(null)
   const vendedorId = ref(null)
@@ -143,7 +145,7 @@ export const useCajaStore = defineStore('caja', () => {
     return presentacion.precio
   }
 
-  const detalle = computed(() => {
+  const detalleBase = computed(() => {
     const modo = contexto.value?.parametros.precio_cantidades_mixtas || 'optimizar'
     const base = []
     for (const l of lineas.value) {
@@ -157,31 +159,64 @@ export const useCajaStore = defineStore('caja', () => {
       const precio = precioDe(l.presentacion)
       let calculo = null
       let error = null
+      let argumentos = null
       if (precio == null) {
         error = 'Sin precio: defínelo en Productos.'
       } else {
         const opciones = l.producto.presentaciones.filter((p) => precioDe(p) != null).map((p) => [p.factor, precioDe(p)])
         const imp = l.producto.impuesto
+        argumentos = [l.cantidad, l.presentacion.factor, precio, opciones, modo, l.descuento || null, imp?.porcentaje_bp || 0,
+          l.producto.incluye_impuesto, imp?.valor_fijo || null]
         try {
-          calculo = calcularLinea(l.cantidad, l.presentacion.factor, precio, opciones, modo, l.descuento || null, imp?.porcentaje_bp || 0,
-            l.producto.incluye_impuesto, imp?.valor_fijo || null)
+          calculo = calcularLinea(...argumentos)
         } catch (e) {
           // Descuento que ya no cabe (p. ej. se bajó la cantidad): la línea se cobra sin él hasta corregirlo
-          calculo = calcularLinea(l.cantidad, l.presentacion.factor, precio, opciones, modo, null, imp?.porcentaje_bp || 0,
-            l.producto.incluye_impuesto, imp?.valor_fijo || null)
+          argumentos[5] = null
+          calculo = calcularLinea(...argumentos)
           error = e.message
         }
       }
       const s = sim[i]
       return {
-        ...l, ...s, calculo, error: error || errorLinea.value[l.key] || null,
+        ...l, ...s, calculo, argumentos, descuentoTotal: 0, error: error || errorLinea.value[l.key] || null,
         total: calculo?.total ?? 0,
         quedanTexto: s.quedan == null ? null : formatoExistencia(s.quedan, factorMostrar(l.producto)),
       }
     })
   })
 
-  const totales = computed(() => sumarTotales(detalle.value.filter((l) => l.calculo).map((l) => ({ ...l.calculo, cantidad: l.cantidad }))))
+  // El descuento al total se reparte por residuo mayor sobre lo que queda de cada línea (utils/precios.js = Utils/precios.py)
+  const conDescuentoTotal = computed(() => {
+    const filas = detalleBase.value
+    const d = descuentoTotal.value
+    const conCalculo = filas.filter((l) => l.calculo)
+    if (!d || !conCalculo.length) return { filas, valor: 0, error: '' }
+    const netos = conCalculo.map((l) => l.calculo.bruto - l.calculo.descuento)
+    let valor = 0
+    try {
+      valor = descuentoTotalDe(netos.reduce((a, b) => a + b, 0), d)
+    } catch (e) {
+      return { filas, valor: 0, error: e.message }
+    }
+    const partes = new Map(conCalculo.map((l, i) => [l.key, repartir(valor, netos)[i]]))
+    return {
+      valor, error: '',
+      filas: filas.map((l) => {
+        const parte = partes.get(l.key)
+        if (!parte) return l
+        const calculo = calcularLinea(...l.argumentos, parte)
+        return { ...l, calculo, descuentoTotal: parte, total: calculo.total }
+      }),
+    }
+  })
+
+  // Las líneas tal como se cobran (con su parte del descuento al total)
+  const detalle = computed(() => conDescuentoTotal.value.filas)
+  const totales = computed(() => ({
+    ...sumarTotales(detalle.value.filter((l) => l.calculo).map((l) => ({ ...l.calculo, cantidad: l.cantidad }))),
+    descuento_total: conDescuentoTotal.value.valor,
+  }))
+  const errorDescuentoTotal = computed(() => conDescuentoTotal.value.error)
 
   const documento = computed(() => {
     const f = contexto.value?.facturacion
@@ -357,6 +392,10 @@ export const useCajaStore = defineStore('caja', () => {
     return { ok: true }
   }
 
+  function ponerDescuentoTotal(d) {
+    descuentoTotal.value = d && Number(d.valor) > 0 ? { tipo: d.tipo, valor: Math.trunc(Number(d.valor)), motivo: (d.motivo || '').trim() } : null
+  }
+
   function guardarFormula(formula) {
     const resto = formulas.value.filter((f) => f.id !== formula.id)
     // Una línea va en una sola fórmula
@@ -378,6 +417,7 @@ export const useCajaStore = defineStore('caja', () => {
   function limpiar() {
     ventaId.value = crypto.randomUUID()
     lineas.value = []
+    descuentoTotal.value = null
     seleccion.value = -1
     pideFactura.value = false
     errorLinea.value = {}
@@ -397,6 +437,7 @@ export const useCajaStore = defineStore('caja', () => {
     vendedorId.value = carrito?.vendedor_id || vendedorId.value
     pideFactura.value = Boolean(carrito?.pide_factura)
     cliente.value = carrito?.cliente || null
+    descuentoTotal.value = carrito?.descuento_total || null
     seleccion.value = lineas.value.length - 1
   }
 
@@ -406,7 +447,7 @@ export const useCajaStore = defineStore('caja', () => {
         key, producto_id, presentacion_id, cantidad, lote_id, elegido, descuento: descuento || null,
       })),
       total: totales.value.total, lista_precios_id: listaId.value, vendedor_id: vendedorId.value, pide_factura: pideFactura.value,
-      cliente: cliente.value,
+      cliente: cliente.value, descuento_total: descuentoTotal.value,
     }
   }
 
@@ -495,6 +536,7 @@ export const useCajaStore = defineStore('caja', () => {
       formulas: formulasParaCobrar(),
       vendedor_id: vendedorId.value, comprobante: { canal, ...(destino ? { destino } : {}) },
       ...(credito ? { credito } : {}),
+      ...(descuentoTotal.value ? { descuento_total: descuentoTotal.value } : {}),
     }
     // Crédito y saldo a favor necesitan el cupo y el saldo reales del servidor: sin conexión no se venden así (F3 tarea 3.8)
     const sinDinero = credito || pagos.some((p) => ['credito', 'saldo_favor'].includes(contexto.value?.metodos.find((m) => m.id === p.metodo_pago_id)?.tipo))
@@ -762,7 +804,7 @@ export const useCajaStore = defineStore('caja', () => {
     agotado, ultimaVenta, detalle, totales, documento, turnoListo, puedeVender, conFormula, conControlado, cliente, cambiadas, consulta,
     parcial, noEncontrado, faltanCliente, formulas, sinFormula, formulaPendiente, formulaDe, guardarFormula,
     cargar, recargarContexto, recargarCatalogo, precioDe, agregar, escanear, agregarConPrefijo, buscar, cambiarCantidad,
-    cambiarPresentacion, elegirLote, ponerDescuento, quitar, limpiar, asignarCliente, ventaPerdida, venderLoQueHay, respaldar, ponerEnEspera, enEspera, retomar, descartar, finalizar, comprobante,
+    cambiarPresentacion, elegirLote, ponerDescuento, descuentoTotal, ponerDescuentoTotal, errorDescuentoTotal, quitar, limpiar, asignarCliente, ventaPerdida, venderLoQueHay, respaldar, ponerEnEspera, enEspera, retomar, descartar, finalizar, comprobante,
     ultimo, abrirTurno, movimiento, auth, formatMoney,
     enLinea, desdeCopia, cola, colaErrores, sincronizando, sincronizar, reintentarError, alCambiarConexion,
   }

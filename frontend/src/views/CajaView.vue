@@ -29,6 +29,8 @@ import AppModal from '@/components/AppModal.vue'
 import TecladoNumerico from '@/components/caja/TecladoNumerico.vue'
 import CamaraDialog from '@/components/caja/CamaraDialog.vue'
 import AbonoDialog from '@/components/creditos/AbonoDialog.vue'
+import RegistrarGastoDialog from '@/components/gastos/RegistrarGastoDialog.vue'
+import DescuentoTotalDialog from '@/components/caja/DescuentoTotalDialog.vue'
 import { NOMBRES_CAMPO } from '@/utils/clientes'
 
 // Pantalla de caja de escritorio (09-caja §9.1, bocetos 01 a 03 y 05). Todo se puede hacer sin mouse (§9.6).
@@ -48,6 +50,8 @@ const clienteAbierto = ref(false)
 const clienteAviso = ref('')
 const volverACobro = ref(false)
 const descuentoDe = ref(-1)
+const descuentoTotal = ref(false)
+const gasto = ref(false) // gasto pagado con el efectivo del turno (RN-GAS-01)
 const codigoPendiente = ref(null)
 const formula = ref(null) // { inicial, desdeCobro }
 const cierre = ref(false)
@@ -233,6 +237,7 @@ function onFormulaGuardada() {
 // Abono a crédito desde la caja (F3 tarea 3.5): el dinero entra al turno abierto y cuadra en el arqueo
 const abono = ref(null)
 const puedeAbonar = computed(() => Boolean(caja.auth.permisos['creditos.abonar']))
+const puedeGasto = computed(() => Boolean(caja.auth.permisos['gastos.registrar']))
 
 async function abrirAbono() {
   if (!caja.turnoListo) return resultado({ ok: false, mensaje: 'Abra el turno para recibir abonos.' })
@@ -484,6 +489,7 @@ onBeforeUnmount(() => {
             <button type="button" role="menuitem" @click="opcion(() => { caja.consulta = true; toast.info('Consultar precio: toque o escanee el producto.') })">Consultar precio</button>
             <button type="button" role="menuitem" :disabled="!caja.turnoListo" @click="opcion(abrirDevolucion)">Devolución</button>
             <button v-if="puedeAbonar" type="button" role="menuitem" :disabled="!caja.turnoListo" @click="opcion(abrirAbono)">Abono a crédito</button>
+            <button v-if="puedeGasto" type="button" role="menuitem" :disabled="!caja.turnoListo || !caja.enLinea" @click="opcion(() => (gasto = true))">Registrar gasto</button>
             <button type="button" role="menuitem" @click="opcion(reimprimir)">Reimprimir último</button>
             <button type="button" role="menuitem" :disabled="!caja.turnoListo" @click="opcion(() => (turno = 'movimiento'))">Ingreso / retiro</button>
             <button type="button" role="menuitem" :disabled="!caja.turnoListo || caja.cola.length > 0" @click="opcion(() => (cierre = true))">Cerrar turno</button>
@@ -496,6 +502,7 @@ onBeforeUnmount(() => {
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="turno = 'movimiento'">Ingreso / retiro</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="turno = 'cajon'">Abrir cajón</button>
       <button v-if="puedeAbonar" type="button" class="boton-barra" :disabled="!caja.turnoListo" @click="abrirAbono">Abono a crédito</button>
+      <button v-if="puedeGasto" type="button" class="boton-barra" :disabled="!caja.turnoListo || !caja.enLinea" @click="gasto = true">Gasto</button>
       <button type="button" class="boton-barra" :disabled="!caja.turnoListo || caja.cola.length > 0" @click="cierre = true"
               :title="caja.cola.length ? 'Primero se sincronizan las ventas hechas sin conexión' : undefined">Cerrar turno</button>
       <button type="button" class="boton-barra" @click="salir">Salir (Esc)</button>
@@ -515,7 +522,7 @@ onBeforeUnmount(() => {
       <DetalleProducto v-if="!esTablet" :producto="vistaProducto" :puede-elegir-lote="caja.seleccion >= 0 && caja.detalle[caja.seleccion]?.producto.id === vistaProducto?.id"
                        @elegir-lote="loteDe = caja.seleccion" @equivalentes="equivalentesDe = vistaProducto" />
       <VentaActual :tablet="esTablet" @resultado="resultado" @ver="ver" @cobrar="onCobrar" @espera="onEspera" @abrir-turno="turno = 'abrir'" @enfocar="enfocar"
-                   @cliente="abrirCliente()" @descuento="descuentoDe = $event" @formula="formula = { inicial: $event, desdeCobro: false }"
+                   @cliente="abrirCliente()" @descuento="descuentoDe = $event" @descuento-total="descuentoTotal = true" @formula="formula = { inicial: $event, desdeCobro: false }"
                    @teclado="lineaTeclado = $event" />
     </main>
 
@@ -555,6 +562,8 @@ onBeforeUnmount(() => {
     <CierreTurnoDialog :open="cierre" @cerrar="cerrarVentana(() => (cierre = false))" @cerrado="caja.recargarContexto()" />
     <DevolucionDialog ref="devolucionRef" :open="devolucion" @cerrar="cerrarVentana(() => (devolucion = false))" @hecha="onDevolucionHecha" />
     <DescuentoDialog :indice="descuentoDe" @cerrar="cerrarVentana(() => (descuentoDe = -1))" />
+    <DescuentoTotalDialog :open="descuentoTotal" @cerrar="cerrarVentana(() => (descuentoTotal = false))" />
+    <RegistrarGastoDialog :open="gasto" solo-caja @close="cerrarVentana(() => (gasto = false))" />
     <CodigoNoEncontradoDialog :codigo="codigoPendiente" @cerrar="cerrarVentana(() => (codigoPendiente = null))" @agregado="onCodigoAgregado" />
     <TurnoDialogs :modo="turno" @cerrar="cerrarVentana(() => (turno = null))" @hecho="cerrarVentana(() => (turno = null))" />
     <EsperaDialog :modo="espera" @cerrar="cerrarVentana(() => (espera = null))" @hecho="cerrarVentana(() => { espera = null; vistaProducto = caja.detalle.at(-1)?.producto || null })" />

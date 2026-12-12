@@ -20,6 +20,7 @@ const DESCRIPCIONES = {
   'creditos.exceder_cupo': 'Vender a crédito por encima del cupo',
   'creditos.anular_abono': 'Anular un abono',
   'cartera.anular_pago': 'Anular un pago a proveedor',
+  'gastos.anular': 'Anular un gasto',
 }
 
 const pedido = ref(null)

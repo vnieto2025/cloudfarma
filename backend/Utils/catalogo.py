@@ -17,6 +17,7 @@ PERMISOS = {
     "caja.editar_base": ("caja", "accion", True, "Editar base del turno"),
     "caja.diferencia_arqueo": ("caja", "accion", True, "Cerrar turno con diferencia sobre el umbral"),
     "caja.turnos": ("caja", "modulo", False, "Turnos y arqueos de todas las cajas"),
+    "caja.anular_cierre": ("caja", "accion", False, "Anular el cierre de un turno (con doble factor)"),
     "clientes.ver": ("clientes", "modulo", False, "Ver clientes"),
     "clientes.editar": ("clientes", "accion", False, "Crear y editar clientes"),
     "clientes.cupo": ("clientes", "accion", False, "Asignar el cupo de crédito de un cliente"),
@@ -46,6 +47,10 @@ PERMISOS = {
     "cartera.pagar": ("cartera", "accion", False, "Registrar pagos a proveedores"),
     "cartera.anular_pago": ("cartera", "accion", True, "Anular un pago a proveedor"),
     "bancos.editar": ("cartera", "accion", False, "Crear cuentas bancarias y registrar sus movimientos"),
+    "gastos.ver": ("gastos", "modulo", False, "Ver gastos, caja menor y retiros de caja"),
+    "gastos.registrar": ("gastos", "accion", False, "Registrar gastos (desde la caja, la caja menor o el banco)"),
+    "gastos.anular": ("gastos", "accion", True, "Anular un gasto"),
+    "gastos.configurar": ("gastos", "accion", False, "Categorías de gasto, fondo y reembolso de la caja menor"),
     "ver.costos": ("visibilidad", "visibilidad", False, "Ver costos y márgenes"),
     "ver.utilidad": ("visibilidad", "visibilidad", False, "Ver utilidad en tablero y reportes"),
     "ver.otras_sedes": ("visibilidad", "visibilidad", False, "Ver existencias de otras sedes"),
@@ -66,7 +71,9 @@ PERMISOS = {
 D, S = "directo", "con_supervisor"
 
 # Fuera de config.*, lo que solo hace el administrador (F2-00 §9: el modo lo cambia el administrador)
-SOLO_ADMINISTRADOR = ["auditoria.ver", "facturacion.configurar", "facturacion.cambiar_modo"]
+SOLO_ADMINISTRADOR = ["auditoria.ver", "facturacion.configurar", "facturacion.cambiar_modo",
+                      # RN-TUR-06: un cierre de turno solo lo anula el administrador
+                      "caja.anular_cierre"]
 
 CAJA_SUPERVISABLE = ["caja.anular_linea", "caja.anular_venta", "caja.devolucion", "caja.descuento_manual",
                      "caja.cambiar_precio", "caja.abrir_cajon", "caja.editar_base", "caja.diferencia_arqueo"]
@@ -87,6 +94,8 @@ PLANTILLAS = {
         "caja.vender": D, **_todos(CAJA_SUPERVISABLE, S), "clientes.ver": D, "clientes.editar": D,
         "creditos.ver": D, "creditos.vender": D, "creditos.exceder_cupo": S, "creditos.abonar": D, "creditos.anular_abono": S,
         "catalogo.ver": D, "inventario.ver": D, "ver.otras_sedes": D,
+        # Gastos pagados con el efectivo de su turno (RN-GAS-01); anular uno pide supervisor
+        "gastos.registrar": D, "gastos.anular": S,
     }},
     "bodega": {"nombre": "Bodega", "permisos": {
         "catalogo.ver": D, "catalogo.editar": D, "inventario.ver": D, **_todos(INVENTARIO_SUPERVISABLE, S),
@@ -96,7 +105,7 @@ PLANTILLAS = {
     "contador": {"nombre": "Contador", "permisos": {
         "catalogo.ver": D, "inventario.ver": D, "ver.costos": D, "ver.utilidad": D, "ver.otras_sedes": D,
         "reportes.ver": D, "reportes.exportar": D, "compras.ver": D, "creditos.ver": D, "clientes.ver": D,
-        "cartera.ver": D,
+        "cartera.ver": D, "gastos.ver": D,
     }},
 }
 
@@ -140,6 +149,8 @@ PARAMETROS_EMPRESA = {
     # Créditos (11-02): interés apagado; si se activa, la tasa se escribe en cada crédito y no se valida contra la usura
     # [POR VERIFICAR con el contador o el abogado]
     "credito_interes": {"activo": False},
+    # Gastos (RN-GAS-02): desde qué valor el soporte es obligatorio [POR VERIFICAR con el contador]
+    "gasto_soporte_obligatorio_desde": {"valor": 100000},
 }
 
 

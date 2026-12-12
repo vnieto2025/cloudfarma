@@ -64,12 +64,43 @@ def descuento_de(bruto: int, descuento: dict) -> int:
 
 
 def calcular_linea(cantidad: int, factor: int, precio: int, opciones: list, modo: str, descuento: dict = None,
-                   porcentaje_bp: int = 0, incluido: bool = True, valor_fijo: int = None) -> dict:
+                   porcentaje_bp: int = 0, incluido: bool = True, valor_fijo: int = None, adicional: int = 0) -> dict:
+    """ adicional: la parte del descuento al total que le tocó a la línea (repartir) """
     unidades = cantidad * factor
     bruto = bruto_de(unidades, factor, precio, opciones, modo)
-    desc = descuento_de(bruto, descuento)
+    desc = descuento_de(bruto, descuento) + adicional
     impuesto, total = impuesto_de(bruto - desc, porcentaje_bp, incluido, valor_fijo, cantidad)
     return {"unidades": unidades, "precio_unitario": precio, "bruto": bruto, "descuento": desc, "impuesto_valor": impuesto, "total": total}
+
+
+def descuento_total_de(neto: int, descuento: dict) -> int:
+    """ Descuento al total de la venta (F3-01 tarea 5.7) sobre lo que queda tras los descuentos por línea """
+    if not descuento or not descuento.get("valor"):
+        return 0
+    valor = int(descuento["valor"])
+    if descuento.get("tipo") == "porcentaje":
+        if not 0 <= valor <= 100:
+            raise CustomException("El descuento en porcentaje va de 0 a 100.")
+        return round(neto * valor / 100)
+    if valor > neto:
+        raise CustomException("El descuento no puede ser mayor que el total de la venta.")
+    return valor
+
+
+def repartir(valor: int, pesos: list) -> list:
+    """ Reparte `valor` en proporción a `pesos` sin perder pesos (residuo mayor): la suma de las partes es exactamente `valor`.
+        Así el documento electrónico lleva el descuento en cada línea y la devolución reembolsa lo proporcional """
+    total = sum(pesos)
+    if not valor or not total:
+        return [0] * len(pesos)
+    partes, restos = [], []
+    for i, p in enumerate(pesos):
+        cociente, resto = divmod(valor * p, total)
+        partes.append(cociente)
+        restos.append((-resto, i))
+    for _, i in sorted(restos)[:valor - sum(partes)]:
+        partes[i] += 1
+    return partes
 
 
 def totales(lineas: list) -> dict:
@@ -97,9 +128,10 @@ class ServicioPrecios:
             raise CustomException("La lista de precios no existe o está inactiva.")
         return lista
 
-    def cotizar(self, lineas: list, sede_id, lista_precios_id=None) -> dict:
+    def cotizar(self, lineas: list, sede_id, lista_precios_id=None, descuento_total: dict = None) -> dict:
         """ Recalcula cada línea con los datos del catálogo. Devuelve líneas, totales y qué autorizaciones hacen falta:
-            descuento por encima del umbral o por debajo del costo (caja.descuento_manual) y precio manual (caja.cambiar_precio) """
+            descuento por encima del umbral o por debajo del costo (caja.descuento_manual) y precio manual (caja.cambiar_precio).
+            El descuento al total se reparte entre las líneas (repartir) y cuenta para el umbral como si fuera de cada una """
         lista = self.lista(lista_precios_id)
         modo = (parametro(self.db, self.empresa_id, "precio_cantidades_mixtas") or {}).get("modo", "optimizar")
         umbral = int((parametro(self.db, self.empresa_id, "descuento_manual_umbral_pct") or {}).get("valor", 0))
@@ -134,22 +166,29 @@ class ServicioPrecios:
                 raise CustomException(f"«{producto.nombre} · {presentacion.nombre}» no tiene precio: defínelo en Productos.")
             opciones = [] if manual not in (None, "") else [(p.factor_unidades, precio_de(p)) for p in presentaciones if precio_de(p) is not None]
             impuesto = self.db.get(ImpuestoModel, producto.impuesto_id) if producto.impuesto_id else None
-            calculo = calcular_linea(cantidad, presentacion.factor_unidades, precio, opciones, modo, entrada.get("descuento"),
-                                     impuesto.porcentaje_bp if impuesto else 0, producto.precio_incluye_impuesto,
-                                     impuesto.valor_fijo if impuesto else None)
-            if calculo["descuento"]:
-                if calculo["descuento"] * 100 > calculo["bruto"] * umbral:
-                    requiere.add("caja.descuento_manual")
-                costo = self.db.query(CostoPromedioModel.costo_unitario_milesimas).filter(
-                    CostoPromedioModel.sede_id == sede_id, CostoPromedioModel.producto_id == producto.id).scalar()
-                # Nunca bajo el costo sin supervisor (F2-01 §2.5)
-                if costo and (calculo["bruto"] - calculo["descuento"]) * 1000 < costo * calculo["unidades"]:
-                    requiere.add("caja.descuento_manual")
+            argumentos = (cantidad, presentacion.factor_unidades, precio, opciones, modo, entrada.get("descuento"),
+                          impuesto.porcentaje_bp if impuesto else 0, producto.precio_incluye_impuesto, impuesto.valor_fijo if impuesto else None)
+            calculo = calcular_linea(*argumentos)
             resultado.append({
                 **calculo, "numero": i, "cantidad": cantidad, "producto": producto, "presentacion": presentacion,
                 "producto_id": producto.id, "presentacion_id": presentacion.id,
                 "descripcion": f"{producto.nombre} · {presentacion.nombre}",
                 "impuesto_nombre": impuesto.nombre if impuesto else None, "lote_id": como_uuid(entrada.get("lote_id")),
-                "ubicacion_id": como_uuid(entrada.get("ubicacion_id")),
+                "ubicacion_id": como_uuid(entrada.get("ubicacion_id")), "argumentos": argumentos,
             })
-        return {"lista": lista, "lineas": resultado, "totales": totales(resultado), "requiere": sorted(requiere)}
+        netos = [l["bruto"] - l["descuento"] for l in resultado]
+        al_total = descuento_total_de(sum(netos), descuento_total)
+        if al_total:
+            for linea, parte in zip(resultado, repartir(al_total, netos)):
+                linea.update(calcular_linea(*linea["argumentos"], adicional=parte), descuento_total=parte)
+        for linea in resultado:
+            if linea["descuento"]:
+                if linea["descuento"] * 100 > linea["bruto"] * umbral:
+                    requiere.add("caja.descuento_manual")
+                costo = self.db.query(CostoPromedioModel.costo_unitario_milesimas).filter(
+                    CostoPromedioModel.sede_id == sede_id, CostoPromedioModel.producto_id == linea["producto_id"]).scalar()
+                # Nunca bajo el costo sin supervisor (F2-01 §2.5)
+                if costo and (linea["bruto"] - linea["descuento"]) * 1000 < costo * linea["unidades"]:
+                    requiere.add("caja.descuento_manual")
+        return {"lista": lista, "lineas": resultado, "totales": {**totales(resultado), "descuento_total": al_total},
+                "requiere": sorted(requiere)}

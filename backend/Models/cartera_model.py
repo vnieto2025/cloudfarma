@@ -4,7 +4,8 @@ from sqlalchemy import Column, Text, Date, Integer, BigInteger, Boolean, DateTim
 
 TIPOS_CUENTA = {"ahorros": "Ahorros", "corriente": "Corriente", "billetera": "Billetera digital", "otra": "Otra"}
 TIPOS_MOVIMIENTO_BANCO = {"saldo_inicial": "Saldo inicial", "ingreso": "Ingreso", "egreso": "Egreso", "pago_proveedor": "Pago a proveedor",
-                          "anulacion_pago": "Anulación de pago"}
+                          "anulacion_pago": "Anulación de pago", "gasto": "Gasto",
+                          "anulacion_gasto": "Anulación de gasto", "reembolso_caja_menor": "Reembolso de caja menor"}
 
 
 # Cuenta bancaria o billetera (11-09, tarea 4.3). Es maestra (no se borra, se inactiva). Su saldo no es un número editable:
@@ -30,10 +31,12 @@ class MovimientoBancarioModel(DeEmpresa, BASE):
 
     __tablename__ = "movimiento_bancario"
     __table_args__ = (
-        CheckConstraint("tipo IN ('saldo_inicial','ingreso','egreso','pago_proveedor','anulacion_pago')", name="ck_movimiento_bancario_tipo"),
+        CheckConstraint("tipo IN ('saldo_inicial','ingreso','egreso','pago_proveedor','anulacion_pago','gasto','anulacion_gasto',"
+                        "'reembolso_caja_menor')", name="ck_movimiento_bancario_tipo"),
         CheckConstraint("valor <> 0", name="ck_movimiento_bancario_valor"),
-        CheckConstraint("(tipo IN ('egreso','pago_proveedor') AND valor < 0) OR (tipo IN ('ingreso','anulacion_pago') AND valor > 0) "
-                        "OR tipo = 'saldo_inicial'", name="ck_movimiento_bancario_signo"),
+        CheckConstraint("(tipo IN ('egreso','pago_proveedor','gasto','reembolso_caja_menor') AND valor < 0) "
+                        "OR (tipo IN ('ingreso','anulacion_pago','anulacion_gasto') AND valor > 0) OR tipo = 'saldo_inicial'",
+                        name="ck_movimiento_bancario_signo"),
         Index("movimiento_bancario_cuenta", "empresa_id", "cuenta_bancaria_id", "fecha"),
     )
 
@@ -43,6 +46,7 @@ class MovimientoBancarioModel(DeEmpresa, BASE):
     fecha = Column(Date, nullable=False)
     motivo = Column(Text, nullable=False)
     pago_proveedor_id = Column(Uuid, ForeignKey("pago_proveedor.id"))
+    gasto_id = Column(Uuid, ForeignKey("gasto.id"))
     usuario_id = Column(Uuid, ForeignKey("usuario.id"), nullable=False)
 
 

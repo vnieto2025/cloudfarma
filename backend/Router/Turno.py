@@ -48,6 +48,14 @@ def turno_cerrar(request: Request, db: Session = Depends(get_db)):
     return response
 
 
+@turno_router.post('/turno/anular_cierre', tags=["Turno"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=["caja.anular_cierre"]))])
+@http_decorator
+def turno_anular_cierre(request: Request, db: Session = Depends(get_db)):
+    data = getattr(request.state, "json_data", {})
+    response = Turno(db, request.state.user).anular_cierre(data)
+    return response
+
+
 @turno_router.post('/turno/list', tags=["Turno"], response_model=None, dependencies=[Depends(JWTBearer(permisos=["caja.vender", "caja.turnos", "reportes.ver"]))])
 @http_decorator
 def turno_list(request: Request, db: Session = Depends(get_db)):

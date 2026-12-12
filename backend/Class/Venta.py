@@ -39,7 +39,8 @@ class Venta:
 
     def cotizar(self, data: dict):
         sede_id = self.sede_actual()
-        cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(data["lineas"], sede_id, data.get("lista_precios_id"))
+        cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(data["lineas"], sede_id, data.get("lista_precios_id"),
+                                                                 data.get("descuento_total"))
         previsto = documento_previsto(self.db, self.ctx["empresa_id"], cotizacion["totales"]["total"], data.get("pide_factura") is True)
         return self.tools.output(200, "Venta calculada.", {**self.cotizacion_publica(cotizacion), "documento": previsto})
 
@@ -62,7 +63,8 @@ class Venta:
         return {
             "lista_precios_id": cotizacion["lista"].id, "requiere": cotizacion["requiere"], **cotizacion["totales"],
             "lineas": [{k: l[k] for k in ("numero", "producto_id", "presentacion_id", "descripcion", "cantidad", "unidades", "precio_unitario",
-                                          "bruto", "descuento", "impuesto_nombre", "impuesto_valor", "total")} for l in cotizacion["lineas"]],
+                                          "bruto", "descuento", "impuesto_nombre", "impuesto_valor", "total")}
+                       | {"descuento_total": l.get("descuento_total", 0)} for l in cotizacion["lineas"]],
         }
 
     # ---------- Ventas abiertas (borrador y en espera) ----------
@@ -320,14 +322,16 @@ class Venta:
         # Venta hecha sin conexión que llega de la cola de la caja (F2-01 §9, 15.5): ya ocurrió, se acepta siempre
         sin_conexion = data.get("sin_conexion") is True
         vendida_en = self.hora_sin_conexion(data.get("vendida_en")) if sin_conexion else None
-        cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(data["lineas"], caja.sede_id, data.get("lista_precios_id"))
+        cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(data["lineas"], caja.sede_id, data.get("lista_precios_id"),
+                                                                 data.get("descuento_total"))
         t = cotizacion["totales"]
         requiere, precio_distinto = list(cotizacion["requiere"]), False
         if data.get("total_esperado") not in (None, "") and int(data["total_esperado"]) != t["total"]:
             if sin_conexion and all(l.get("precio_offline") not in (None, "") for l in data["lineas"]):
                 # Se cobró con el precio que tenía la caja: se respeta y queda en la auditoría
                 lineas = [{**l, "precio_manual": l["precio_offline"]} for l in data["lineas"]]
-                cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(lineas, caja.sede_id, data.get("lista_precios_id"))
+                cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(lineas, caja.sede_id, data.get("lista_precios_id"),
+                                                                     data.get("descuento_total"))
                 t = cotizacion["totales"]
                 requiere = [r for r in cotizacion["requiere"] if r != "caja.cambiar_precio"]
                 precio_distinto = True
@@ -335,6 +339,9 @@ class Venta:
                 # No se cobra distinto de lo que vio el cliente (F2-01 §3.7 paso 2)
                 raise CustomException("Los precios cambiaron: revisa la venta antes de cobrar.", 409,
                                       {"codigo": "precios_cambiaron", **self.cotizacion_publica(cotizacion)})
+        motivo_descuento = clean_text((data.get("descuento_total") or {}).get("motivo"))
+        if t["descuento_total"] and (not motivo_descuento or len(motivo_descuento) < 3) and not sin_conexion:
+            raise CustomException("Escribe el motivo del descuento al total.", 400, {"codigo": "motivo_descuento"})
         autorizaciones = self.autorizar(requiere, venta_id)
         aplicados, recibido, cambio = self.pagos(data, t["total"])
         modo = modo_de(self.db, self.ctx["empresa_id"])
@@ -428,7 +435,8 @@ class Venta:
             self.alertas_sin_conexion(venta, faltantes, precio_distinto)
         self.db.flush()
         self.querys.audit("caja.venta.finalizar", "venta", venta.id, despues={
-            "total": t["total"], "documento": NOMBRES[tipo], "numero": numero_visible(documento), "pagos": [
+            "total": t["total"], "documento": NOMBRES[tipo], "numero": numero_visible(documento),
+            **({"descuento_total": {"valor": t["descuento_total"], "motivo": motivo_descuento}} if t["descuento_total"] else {}), "pagos": [
                 {"metodo": m.nombre, "valor": v} for m, v, _ in aplicados],
             **({"credito": {"total": credito.total, "plan": texto_plan(credito), "vence_en": str(credito.vence_en)}} if credito else {})},
             autorizacion_id=autorizaciones[0] if autorizaciones else (credito_autorizacion if credito else None), commit=False)

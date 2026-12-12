@@ -15,6 +15,8 @@ from Models.movimiento_caja_model import MovimientoCajaModel
 from Models.metodo_pago_model import SIN_DINERO
 from Models.usuario_model import UsuarioModel
 from Models.venta_model import VentaModel
+from Models.gasto_model import CierreAnulacionModel
+from Utils import totp
 
 
 class Turno:
@@ -70,7 +72,7 @@ class Turno:
             el turno está abierto (RN-TUR-04); quien administra turnos sí """
         dinero = self.querys.dinero_por_metodo(turno.id)
         metodos = {m.id: m for m in self.querys.metodos(solo_activos=False)}
-        arqueos = {a.metodo_pago_id: a for a in self.querys.scoped(ArqueoModel).filter(ArqueoModel.turno_id == turno.id).all()}
+        arqueos = {a.metodo_pago_id: a for a in self.arqueos_vigentes([turno.id]).get(turno.id, [])}
         administra = self.ctx["permisos"].get("caja.turnos") == "directo"
         filas = []
         # El crédito al cliente y el saldo a favor no son dinero de la caja: no se cuentan
@@ -78,7 +80,7 @@ class Turno:
                                 key=lambda i: (metodos[i].orden, metodos[i].nombre)):
             metodo, tipos = metodos[metodo_id], dinero.get(metodo_id, {})
             esperado = sum(t["valor"] for t in tipos.values())
-            ocultar = turno.estado == "abierto" and metodo.conteo_manual and not administra
+            ocultar = turno.estado != "cerrado" and metodo.conteo_manual and not administra
             arqueo = arqueos.get(metodo_id)
             filas.append({
                 "metodo_pago_id": metodo_id, "nombre": metodo.nombre, "tipo": metodo.tipo, "ciego": metodo.conteo_manual,
@@ -90,6 +92,8 @@ class Turno:
                 "retiros": None if ocultar else -tipos.get("retiro", {}).get("valor", 0),
                 "devoluciones": None if ocultar else -tipos.get("devolucion", {}).get("valor", 0),
                 "abonos": None if ocultar else tipos.get("abono", {}).get("valor", 0),
+                # Gastos pagados con la caja y reembolsos de caja menor (RN-GAS-01): bajan lo que debe haber
+                "gastos": None if ocultar else -sum(tipos.get(t, {}).get("valor", 0) for t in ("gasto", "anulacion_gasto", "reembolso_caja_menor")),
                 "contado": arqueo.contado if arqueo else None, "diferencia": arqueo.diferencia if arqueo else None,
                 "billetes": arqueo.billetes if arqueo else None,
             })
@@ -101,9 +105,30 @@ class Turno:
         return {
             "id": turno.id, "estado": turno.estado, "caja": caja.nombre, "caja_id": caja.id, "sede": sede.nombre,
             "cajero": usuario.nombre if usuario else None, "base": turno.base, "abierto_en": turno.abierto_en, "cerrado_en": turno.cerrado_en,
-            "nota": turno.nota, "metodos": filas, "numero_ventas": ventas.count(),
+            "nota": turno.nota, "metodos": filas, "numero_ventas": ventas.count(), "anulaciones": self.anulaciones_de(turno.id),
             "total_ventas": int(ventas.with_entities(func.coalesce(func.sum(VentaModel.total), 0)).scalar()),
         }
+
+    def arqueos_vigentes(self, turno_ids: list) -> dict:
+        """ {turno_id: [arqueo]} del cierre vigente: los arqueos de un cierre anulado quedan en el historial (RN-TUR-06) """
+        if not turno_ids:
+            return {}
+        anulados = dict(self.querys.scoped(CierreAnulacionModel).with_entities(
+            CierreAnulacionModel.turno_id, func.max(CierreAnulacionModel.creado_en)).filter(
+            CierreAnulacionModel.turno_id.in_(turno_ids)).group_by(CierreAnulacionModel.turno_id).all())
+        resultado = {}
+        for a in self.querys.scoped(ArqueoModel).filter(ArqueoModel.turno_id.in_(turno_ids)).all():
+            if a.turno_id in anulados and a.creado_en <= anulados[a.turno_id]:
+                continue
+            resultado.setdefault(a.turno_id, []).append(a)
+        return resultado
+
+    def anulaciones_de(self, turno_id) -> list:
+        filas = self.querys.scoped(CierreAnulacionModel).filter(CierreAnulacionModel.turno_id == turno_id).order_by(
+            CierreAnulacionModel.creado_en).all()
+        usuarios = {u.id: u.nombre for u in self.db.query(UsuarioModel).filter(UsuarioModel.id.in_({f.usuario_id for f in filas} or {None}))}
+        return [{"id": f.id, "anulado_en": f.creado_en, "por": usuarios.get(f.usuario_id), "motivo": f.motivo, "cerrado_en": f.cerrado_en,
+                 "arqueo": f.arqueo} for f in filas]
 
     # ---------- Abrir ----------
 
@@ -188,9 +213,10 @@ class Turno:
             turno = self.querys.turno_abierto_de_usuario(lock=True)
             if not turno:
                 raise CustomException("No tienes un turno abierto.", 409)
-        if turno.estado != "abierto":
+        if turno.estado == "cerrado":
             raise CustomException("El turno ya está cerrado.", 409)
-        abiertas = self.querys.ventas_abiertas(turno.caja_id)
+        # Un turno "por cerrar" (cierre anulado) ya no vende: las ventas abiertas de la caja son del turno siguiente
+        abiertas = self.querys.ventas_abiertas(turno.caja_id) if turno.estado == "abierto" else []
         if abiertas:
             raise CustomException(f"Hay {len(abiertas)} venta{'s' if len(abiertas) != 1 else ''} abierta{'s' if len(abiertas) != 1 else ''} "
                                   "en la caja: retómalas o descártalas antes de cerrar.", 409,
@@ -243,6 +269,29 @@ class Turno:
         self.db.commit()
         return self.tools.output(200, "Turno cerrado.", self.resumen_de(turno))
 
+    def anular_cierre(self, data: dict):
+        """ RN-TUR-06: un cierre no se edita; el administrador lo anula con motivo y doble factor. El turno vuelve a
+            "por cerrar" (no vende: solo se vuelve a contar) y el cierre anulado queda en el historial """
+        turno = self.querys.get_own(TurnoModel, data["turno_id"], "turno", lock=True)
+        if turno.estado != "cerrado":
+            raise CustomException("Solo se anula el cierre de un turno cerrado.", 409)
+        motivo = clean_text(data.get("motivo"))
+        if not motivo or len(motivo) < 5:
+            raise CustomException("Escribe el motivo de la anulación.")
+        totp.exigir_codigo(self.db, self.ctx["usuario_id"], data.get("codigo"), "anular un cierre")
+        metodos = {m.id: m.nombre for m in self.querys.metodos(solo_activos=False)}
+        copia = [{"metodo": metodos.get(a.metodo_pago_id), "esperado": a.esperado, "contado": a.contado, "diferencia": a.diferencia}
+                 for a in self.arqueos_vigentes([turno.id]).get(turno.id, [])]
+        anulacion = CierreAnulacionModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "turno_id": turno.id, "motivo": motivo,
+                                          "cerrado_en": turno.cerrado_en, "cerrado_por": turno.cerrado_por, "arqueo": copia,
+                                          "usuario_id": self.ctx["usuario_id"]})
+        self.db.add(anulacion)
+        turno.estado, turno.cerrado_en, turno.cerrado_por = "por_cerrar", None, None
+        self.db.flush()
+        self.querys.audit("caja.turno.anular_cierre", "turno", turno.id, motivo=motivo, antes={"arqueo": copia}, commit=False)
+        self.db.commit()
+        return self.tools.output(200, "Cierre anulado: el turno queda por cerrar.", self.resumen_de(turno))
+
     # ---------- Módulo Turnos y arqueos (11-07, boceto 17) ----------
 
     def ve_todos(self) -> bool:
@@ -276,9 +325,7 @@ class Turno:
             dinero[(turno_id, metodo_id)] = int(valor or 0)
         ventas = dict(self.querys.scoped(VentaModel).with_entities(VentaModel.turno_id, func.coalesce(func.sum(VentaModel.total), 0)).filter(
             VentaModel.turno_id.in_(ids), VentaModel.finalizada_en.isnot(None)).group_by(VentaModel.turno_id).all())
-        arqueos = {}
-        for a in self.querys.scoped(ArqueoModel).filter(ArqueoModel.turno_id.in_(ids)).all():
-            arqueos.setdefault(a.turno_id, []).append(a)
+        arqueos = self.arqueos_vigentes(ids)
         cajas = {c.id: c.nombre for c in self.querys.scoped(CajaModel).all()}
         usuarios = {u.id: u.nombre for u in self.db.query(UsuarioModel).filter(UsuarioModel.id.in_({t.usuario_id for t in turnos})).all()}
         administra = self.ctx["permisos"].get("caja.turnos") == "directo"
@@ -286,7 +333,7 @@ class Turno:
         for t in turnos:
             del_turno = arqueos.get(t.id, [])
             arqueo_efectivo = next((a for a in del_turno if a.metodo_pago_id == efectivo.id), None)
-            oculto = t.estado == "abierto" and efectivo.conteo_manual and not administra
+            oculto = t.estado != "cerrado" and efectivo.conteo_manual and not administra
             filas.append({
                 "id": t.id, "estado": t.estado, "abierto_en": t.abierto_en, "cerrado_en": t.cerrado_en, "franja": self.franja(t.abierto_en),
                 "caja": cajas.get(t.caja_id), "caja_id": t.caja_id, "cajero": usuarios.get(t.usuario_id), "base": t.base,

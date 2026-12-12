@@ -52,12 +52,45 @@ export function descuentoDe(bruto, descuento) {
   return valor
 }
 
-export function calcularLinea(cantidad, factor, precio, opciones, modo, descuento = null, porcentajeBp = 0, incluido = true, valorFijo = null) {
+// adicional: la parte del descuento al total que le tocó a la línea (repartir)
+export function calcularLinea(cantidad, factor, precio, opciones, modo, descuento = null, porcentajeBp = 0, incluido = true, valorFijo = null, adicional = 0) {
   const unidades = cantidad * factor
   const bruto = brutoDe(unidades, factor, precio, opciones, modo)
-  const desc = descuentoDe(bruto, descuento)
+  const desc = descuentoDe(bruto, descuento) + adicional
   const [impuesto, total] = impuestoDe(bruto - desc, porcentajeBp, incluido, valorFijo, cantidad)
   return { unidades, precio_unitario: precio, bruto, descuento: desc, impuesto_valor: impuesto, total }
+}
+
+// Descuento al total de la venta (F3-01 tarea 5.7) sobre lo que queda tras los descuentos por línea
+export function descuentoTotalDe(neto, descuento) {
+  if (!descuento || !descuento.valor) return 0
+  const valor = Math.trunc(Number(descuento.valor))
+  if (descuento.tipo === 'porcentaje') {
+    if (valor < 0 || valor > 100) throw new Error('El descuento en porcentaje va de 0 a 100.')
+    return redondear((neto * valor) / 100)
+  }
+  if (valor > neto) throw new Error('El descuento no puede ser mayor que el total de la venta.')
+  return valor
+}
+
+// Reparte valor en proporción a pesos sin perder pesos (residuo mayor): las partes suman exactamente valor
+export function repartir(valor, pesos) {
+  const total = pesos.reduce((s, p) => s + p, 0)
+  if (!valor || !total) return pesos.map(() => 0)
+  const partes = []
+  const restos = []
+  pesos.forEach((p, i) => {
+    partes.push(Math.floor((valor * p) / total))
+    restos.push([(valor * p) % total, i])
+  })
+  restos.sort((a, b) => b[0] - a[0] || a[1] - b[1])
+  let falta = valor - partes.reduce((s, p) => s + p, 0)
+  for (const [, i] of restos) {
+    if (falta <= 0) break
+    partes[i] += 1
+    falta -= 1
+  }
+  return partes
 }
 
 export function totales(lineas) {

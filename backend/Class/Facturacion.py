@@ -5,7 +5,7 @@ from sqlalchemy import func, text
 from Utils.tools import Tools, CustomException, clean_text, como_uuid, nuevo_id, now, fecha_local, DEFAULT_TIMEZONE
 from Utils.facturacion import modo_de, documento_previsto, topes, NOMBRES, LEYENDA_BASICO, numero_visible
 from Utils.parametros import parametro
-from Utils.cifrado import cifrar, descifrar
+from Utils.cifrado import cifrar
 from Utils import totp, conectores
 from Utils.emision import procesar, conector_de, POR_ENVIAR
 from Querys.base import Querys
@@ -143,13 +143,7 @@ class Facturacion:
 
     def verificar_codigo(self, codigo):
         """ Verificación en dos pasos en el momento del cambio (F2-00 §9) """
-        usuario = self.db.query(UsuarioModel).filter(UsuarioModel.id == self.ctx["usuario_id"]).with_for_update().one()
-        if not usuario.mfa_activo:
-            raise CustomException("Active la verificación en dos pasos en Mi cuenta para cambiar el modo.", 409, {"codigo": "sin_2fa"})
-        paso = totp.verificar(descifrar(usuario.mfa_totp_secreto), codigo, usuario.mfa_ultimo_paso)
-        if paso is None:
-            raise CustomException("El código de verificación no es correcto o ya se usó. Espere el siguiente.", 401, {"codigo": "codigo_2fa"})
-        usuario.mfa_ultimo_paso = paso
+        totp.exigir_codigo(self.db, self.ctx["usuario_id"], codigo, "cambiar el modo")
 
     def cambiar_modo(self, data: dict):
         nuevo = data["modo"]
