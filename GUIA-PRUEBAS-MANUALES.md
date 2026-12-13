@@ -1,0 +1,169 @@
+# Guía para probar CloudFarma a mano
+
+Estado: fases 1, 2 y 3 terminadas (diciembre 2026). Todo corre en tu equipo con datos de ejemplo; la facturación
+electrónica usa un proveedor **simulado** (nada llega a la DIAN).
+
+## 1. Arrancar
+
+1. Doble clic en **`iniciar.bat`** (raíz del proyecto). Abre dos ventanas (backend y frontend) y el navegador.
+   - Aplicación: **http://localhost:5174**
+   - API: http://localhost:8001 (no hace falta abrirla)
+   - Desde otro equipo o una tablet de la misma red: `http://IP-DE-ESTE-PC:5174`.
+2. Para detenerlo, cierra las dos ventanas.
+
+### Datos de ejemplo completos (recomendado antes de probar)
+
+La base de desarrollo puede tener datos de una versión anterior (por ejemplo, sin clientes ni proveedores). Para
+dejarla como la usan las pruebas automáticas:
+
+```
+cd backend
+env\Scripts\python reiniciar_demo.py
+```
+
+Pide escribir `SI`, **borra la base de desarrollo** y la crea de nuevo con las dos droguerías de ejemplo. Úsalo también
+cuando quieras volver a empezar desde cero. Después arranca con `iniciar.bat`.
+
+## 2. Usuarios
+
+Clave de todos: **`farmacia2026`**
+
+| Correo | Droguería | Rol | Qué ve al entrar |
+|---|---|---|---|
+| `admin@lasalud.demo` | La Salud (Sede Centro) | Administrador | Tablero. Todo, incluida Configuración. **Pide verificación en dos pasos** |
+| `regente@lasalud.demo` | La Salud | Regente | Tablero. Todo menos Configuración, Auditoría y anular cierres |
+| `cajero@lasalud.demo` | La Salud | Cajero | La **caja** directamente (solo en un equipo emparejado; ver §4) |
+| `bodega@lasalud.demo` | La Salud | Bodega | Su **Inicio**: compras por recibir, lotes por ubicar, conteos |
+| `contador@demo.co` | La Salud **y** San Jorge | Contador | Pregunta a qué droguería entra; luego su Inicio con exportes. Solo consulta |
+| `admin@sanjorge.demo` | San Jorge | Administrador | Otra droguería, sin datos: sirve para ver que no se mezclan. Pide dos pasos |
+
+### Verificación en dos pasos (administradores)
+
+La primera vez que entra un administrador, la aplicación muestra un código QR: escanéalo con **Google Authenticator,
+Microsoft Authenticator o Authy** y escribe el código de 6 dígitos. Las siguientes veces solo pide el código.
+
+> Si el administrador ya tenía la verificación activada con un teléfono que no es el tuyo, corre `reiniciar_demo.py`:
+> la base nueva la pide desde cero.
+
+### Correos
+
+No hay servidor de correo en desarrollo: los correos (crear clave de un usuario nuevo, «¿Olvidaste tu clave?», registro de
+una droguería nueva) quedan en **`backend/correos_dev.jsonl`**. Ábrelo con el Bloc de notas y copia el enlace en el
+navegador.
+
+## 3. Lo que traen los datos de ejemplo (Droguería La Salud)
+
+| Qué | Detalle |
+|---|---|
+| Productos | Ibuprofeno 400 mg (caja x50, blíster x10, unidad), Amoxicilina 500 mg (**con fórmula**), Loratadina 10 mg, Vitamina C 1 g x 12, Insulina glargina (**nevera**), Clonazepam 2 mg (**controlado**), Protector solar FPS 50 (con IVA) |
+| Lotes | Loratadina **L1999 vencido** y **L2309 a 12 días**; Amoxicilina AX774 a 47 días (en bodega); Vitamina C VC015 a 63 días; los demás lejos de vencer |
+| Ubicaciones | Vitrinas A y C, góndola B, nevera, gabinete con llave, bodega, cuarentena y devoluciones |
+| Clientes | María Rodríguez Pérez (CC 52381904, lista «Adulto mayor») y Hogar Geriátrico Los Almendros S.A.S. (NIT 900482117) |
+| Proveedores | Distribuidora Andina S.A.S. (crédito 30 días) y Droguería Mayorista del Valle Ltda. (contado) |
+| Bancos | Bancolombia (cuenta empresa, $4.900.000) y Nequi ($1.520.000) |
+| Caja menor | Fondo de $300.000 en la Sede Centro |
+| Métodos de pago | Efectivo, Nequi, Daviplata, Transferencia Bancolombia, Tarjeta, Crédito a cliente, Saldo a favor |
+
+Los productos se pueden buscar por nombre o por código de barras; los códigos están en la ficha de cada producto
+(Productos → abrir el producto).
+
+## 4. Preparar la caja (una sola vez por navegador)
+
+El cajero solo vende en un equipo autorizado:
+
+1. Entra como `admin@lasalud.demo` → **Configuración → Terminales → + Nueva terminal**.
+2. Nombre (por ejemplo «Caja 1 · mostrador»), caja «Sede Centro · Caja 1» → **Crear y generar código**.
+3. Copia el código, pulsa **Listo**, pégalo en «Código de emparejamiento» y pulsa **Emparejar este equipo**.
+4. Pulsa **Salir** y entra como `cajero@lasalud.demo`: cae en la caja. **Abrir turno** → confirma la base.
+
+Para probar en otro navegador o en una tablet, repite el emparejamiento allá (una terminal por equipo).
+
+### Atajos de la caja
+
+| Tecla | Acción | Tecla | Acción |
+|---|---|---|---|
+| F2 | Buscar producto | F8 | Cobrar |
+| F3 | Consultar precio | F9 | Efectivo exacto |
+| F4 | Identificar cliente | Supr | Quitar línea |
+| F6 | Poner en espera | Ctrl+L | Elegir lote |
+| Ctrl+R | Reimprimir | Ctrl+D | Devolución |
+
+También se puede escribir una cantidad antes del código: `5u` (5 unidades) o `2b` (2 blísteres).
+
+### Supervisor
+
+El cajero necesita autorización para lo delicado (descuento grande, abrir el cajón, devolución, anulación, diferencia de
+arqueo). Aparece un cuadro donde el **regente** escribe su correo y clave (`regente@lasalud.demo` / `farmacia2026`).
+Nadie se autoriza a sí mismo.
+
+## 5. Recorridos sugeridos
+
+### Vender (cajero)
+1. Busca «Loratadina» (F2) y agrégala; agrega 15 unidades de Ibuprofeno (`15u` + código, o buscándolo).
+2. F8 → paga una parte con Nequi y el resto en efectivo → Finalizar. Mira el comprobante y el cambio.
+3. F4 → identifica a María Rodríguez: los precios cambian a su lista «Adulto mayor».
+4. Agrega Amoxicilina: al cobrar pide la **fórmula médica**. Con Clonazepam pide además los datos del controlado.
+5. F6 deja una venta en espera; atiende otra y retoma la primera.
+6. Ctrl+D → devolución de una venta (pide supervisor).
+7. Cobro con «Crédito a cliente» a María Rodríguez → queda en Créditos.
+8. Cierra el turno: cuenta el efectivo; si no cuadra, pide supervisor.
+
+### Tablero (admin o regente)
+- Ventas de hoy, utilidad (solo quien ve costos), ventas registradas, efectivo esperado.
+- «Pide atención hoy»: lote vencido L1999, lote por vencer L2309, INVIMA por vencer. Cada alerta lleva a su pantalla.
+- Vencimientos con semáforo, inventario que pide acción y **Armar pedido sugerido** (Excel o PDF).
+- «Para revisar esta semana» se llena con el uso (por ejemplo, después de registrar 5 o más ventas perdidas de un
+  producto en la caja). Los umbrales están en Configuración → Empresa.
+- Prueba con la ventana angosta o desde el celular: todo queda en una columna.
+
+### Inventario (bodega o regente)
+- **Lotes y vencimientos**: filtros por vencer, vencidos, en cuarentena; mover el lote vencido a cuarentena.
+- Merma o ajuste (con supervisor para bodega), traslado entre ubicaciones, conteo de una ubicación (Ubicaciones).
+- **Kardex** de un producto (Productos → abrir el producto → «Ver kardex»).
+
+### Compras (bodega o regente)
+- **+ Nueva compra** a Distribuidora Andina: lote, vencimiento, ubicación, costo → Confirmar. Si es a crédito, nace la
+  cuenta por pagar.
+- **Importar XML**: necesita una factura electrónica real de un proveedor (no viene ninguna de ejemplo).
+- Devolver al proveedor desde la compra (con supervisor para bodega).
+
+### Dinero (admin o regente)
+- **Cartera y pagos**: pagar la factura de la compra a crédito en dos abonos desde Bancolombia; ver por cobrar y bancos.
+- **Créditos**: abonar el crédito de María (también desde la caja).
+- **Gastos**: un gasto desde la caja menor y otro desde la caja del turno; reembolso de la caja menor.
+- **Turnos y arqueos**: cierres, diferencias, exportar a Excel.
+
+### Promociones (admin o regente)
+- En **Lotes**, panel «Liquidación automática» → **Activar liquidación**: el lote L2309 queda con −30 %; véndelo en la
+  caja y verás el precio tachado y «Liquidación por vencimiento».
+- En **Promociones**, crea un descuento por laboratorio con su plantilla; pausa o termina una promoción.
+
+### Configuración (admin)
+- Empresa (parámetros), sedes, terminales, impuestos, usuarios y roles (permisos por rol).
+- **Facturación**: cambiar de modo Básico a POS o factura electrónica con el proveedor simulado (pide el código de dos
+  pasos). Desde ahí se ven documentos y numeraciones.
+- **Auditoría**: quién hizo qué, sesiones activas y cierre remoto.
+
+### Otras pruebas útiles
+- Entra como `contador@demo.co`: elige droguería, solo consulta y exporta; no ve la caja.
+- Entra como `admin@sanjorge.demo`: no ve nada de La Salud.
+- **Sin internet**: en la caja emparejada, desconecta la red y vende; al volver la conexión las ventas se envían solas.
+- **Registrar una droguería nueva**: en la pantalla de ingreso, «Registrar mi droguería» (el enlace de confirmación queda en
+  `correos_dev.jsonl`).
+
+## 6. Aún no existe (fase 4)
+
+Controlados (libro y pantalla), temperatura y humedad, SISMED y reportes: todavía no aparecen en el menú. El proveedor
+real de facturación electrónica tampoco está conectado.
+
+## 7. Si algo no funciona
+
+| Síntoma | Qué hacer |
+|---|---|
+| El cajero ve «Este equipo no está autorizado» o no abre la caja | Empareja el navegador como terminal (§4) |
+| El administrador pide un código y no tienes la app configurada | `env\Scripts\python reiniciar_demo.py` y vuelve a entrar |
+| «Demasiados intentos desde este equipo» | Espera los minutos que indica; el límite es por IP |
+| La pantalla no carga datos | Revisa que la ventana «CloudFarma - Backend» siga abierta y sin errores |
+| Quieres empezar de cero | `reiniciar_demo.py` (borra la base de desarrollo) |
+
+Las pruebas automáticas no tocan esta base: usan `cloudfarma_test` y `cloudfarma_e2e`.

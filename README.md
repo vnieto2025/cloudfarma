@@ -31,6 +31,8 @@ pnpm install
 pnpm dev --host                     # http://localhost:5174 y http://IP-DEL-PC:5174 (la API va por /api)
 ```
 
+Guía para probar a mano (usuarios, caja, recorridos): [GUIA-PRUEBAS-MANUALES.md](GUIA-PRUEBAS-MANUALES.md).
+
 Usuarios de ejemplo (clave `farmacia2026`): `admin@lasalud.demo`, `regente@lasalud.demo`, `cajero@lasalud.demo`,
 `bodega@lasalud.demo`, `admin@sanjorge.demo` y `contador@demo.co` (en las dos droguerías). Los administradores deben
 activar la verificación en dos pasos en su primer ingreso (Google Authenticator, Microsoft Authenticator o Authy).
