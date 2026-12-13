@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useCajaStore } from '@/stores/caja'
 import { post, postData, ApiError } from '@/services/api'
-import { formatMoney } from '@/utils/format'
+import { formatMoney, nuevaClave } from '@/utils/format'
 import { redondear } from '@/utils/precios'
 
 // Devolución (Ctrl+D, boceto 08, F2-01 §7) y anulación (§8). Buscar la venta por QR o número; por línea cuánto vuelve y si
@@ -149,7 +149,7 @@ function enviar(ruta, cuerpo) {
   // Misma operación reintentada = misma llave (doble clic o red caída)
   const f = JSON.stringify([ruta, cuerpo])
   if (f !== firma) {
-    clave = crypto.randomUUID()
+    clave = nuevaClave()
     firma = f
   }
   return post(ruta, cuerpo, { headers: { 'Idempotency-Key': clave }, entidad: 'venta', entidadId: venta.value.id })

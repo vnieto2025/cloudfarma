@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { useCajaStore } from '@/stores/caja'
 import { postData } from '@/services/api'
 import { TIPOS_DOCUMENTO } from '@/utils/clientes'
+import { nuevaClave } from '@/utils/format'
 
 // Fórmula médica y controlados (boceto 06, F2-01 §4). Una fórmula puede cubrir varias líneas. Dato sensible (RG-18): lo
 // escrito aquí vive solo en memoria hasta finalizar la venta; la foto se sube cifrada a una carpeta temporal.
@@ -83,7 +84,7 @@ watch(() => props.open, async (abierto) => {
       const c = caja.cliente
       desdeCliente.value = Boolean(c && c.tipo_persona !== 'juridica')
       form.value = {
-        id: crypto.randomUUID(),
+        id: nuevaClave(),
         paciente: desdeCliente.value
           ? { tipo_documento: c.tipo_documento, documento: c.documento, nombre: c.nombre, telefono: c.telefono || '' }
           : { tipo_documento: 'CC', documento: '', nombre: '', telefono: '' },

@@ -7,7 +7,7 @@ import { crearIndice, buscar as buscarEnIndice, leerPrefijo, presentacionDePrefi
 import { simularCarrito, totalVendible, formatoExistencia, factorMostrar } from '@/utils/existencias'
 import { aplicar as aplicarPromociones, momentoActual, diasParaVencer, porcentajeLiquidacion } from '@/utils/promociones'
 import { pareceGs1, analizarGs1 } from '@/utils/gs1'
-import { formatMoney } from '@/utils/format'
+import { formatMoney, nuevaClave } from '@/utils/format'
 import { faltantes } from '@/utils/clientes'
 import * as almacen from '@/utils/almacen'
 
@@ -26,7 +26,7 @@ export const useCajaStore = defineStore('caja', () => {
   const reloj = ref(momentoActual()) // las promociones por día u hora cambian con la hora de la caja
   if (typeof window !== 'undefined') setInterval(() => { reloj.value = momentoActual() }, 60000)
 
-  const ventaId = ref(crypto.randomUUID())
+  const ventaId = ref(nuevaClave())
   const lineas = ref([]) // { key, producto_id, presentacion_id, cantidad, lote_id, elegido, descuento }
   // Descuento al total de la venta (F3-01 tarea 5.7): { tipo, valor, motivo }. Se reparte entre las líneas como en el servidor
   const descuentoTotal = ref(null)
@@ -330,7 +330,7 @@ export const useCajaStore = defineStore('caja', () => {
       resaltar(candidata.key)
       return { ok: true }
     }
-    const key = crypto.randomUUID()
+    const key = nuevaClave()
     lineas.value.push({ key, producto_id: producto.id, presentacion_id: presentacion.id, cantidad, lote_id, elegido: Boolean(lote_id) })
     seleccion.value = lineas.value.length - 1
     resaltar(key)
@@ -453,7 +453,7 @@ export const useCajaStore = defineStore('caja', () => {
   }
 
   function limpiar() {
-    ventaId.value = crypto.randomUUID()
+    ventaId.value = nuevaClave()
     lineas.value = []
     descuentoTotal.value = null
     seleccion.value = -1
@@ -470,7 +470,7 @@ export const useCajaStore = defineStore('caja', () => {
 
   function restaurar(id, carrito) {
     ventaId.value = id
-    lineas.value = (carrito?.lineas || []).filter((l) => porId.value.has(l.producto_id)).map((l) => ({ ...l, key: l.key || crypto.randomUUID() }))
+    lineas.value = (carrito?.lineas || []).filter((l) => porId.value.has(l.producto_id)).map((l) => ({ ...l, key: l.key || nuevaClave() }))
     listaId.value = carrito?.lista_precios_id || listaId.value
     vendedorId.value = carrito?.vendedor_id || vendedorId.value
     pideFactura.value = Boolean(carrito?.pide_factura)
@@ -592,7 +592,7 @@ export const useCajaStore = defineStore('caja', () => {
     // Misma venta reintentada (doble clic, red caída) = misma llave: el servidor no la registra dos veces
     const firma = JSON.stringify(cuerpo)
     if (firma !== cuerpoCobro) {
-      claveCobro = crypto.randomUUID()
+      claveCobro = nuevaClave()
       cuerpoCobro = firma
     }
     clearTimeout(temporizador)

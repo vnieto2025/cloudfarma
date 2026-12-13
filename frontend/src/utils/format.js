@@ -37,7 +37,14 @@ export function saludo(fecha = new Date()) {
   return 'Buenas noches'
 }
 
-// Clave única para operaciones que no se deben duplicar si se reintentan (idempotencia)
+// Clave única para operaciones que no se deben duplicar si se reintentan (idempotencia). crypto.randomUUID solo existe en
+// contextos seguros (HTTPS o localhost): abriendo la app por la IP de la red (http://192.168.x.x) no está, y se arma
+// el mismo UUID v4 con crypto.getRandomValues, que sí está en todos los navegadores
 export function nuevaClave() {
-  return crypto.randomUUID()
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }

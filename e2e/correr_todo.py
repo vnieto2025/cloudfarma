@@ -49,7 +49,7 @@ def main():
     elegidos = sys.argv[1:] or RECORRIDOS
     backend = subprocess.Popen([str(PYTHON_BACKEND), "-m", "uvicorn", "main:app", "--port", "8100"], cwd=BACKEND, env=ENTORNO,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    frontend = subprocess.Popen("npx vite --port 5180 --strictPort", cwd=FRONTEND, shell=True,
+    frontend = subprocess.Popen("npx vite --port 5180 --strictPort --bypass-lock", cwd=FRONTEND, shell=True,
                                 env={**ENTORNO, "VITE_BACKEND": "http://localhost:8100", "VITE_SW": "1"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     fallidos = []
     try:
