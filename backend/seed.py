@@ -72,6 +72,7 @@ def rol_aplicacion(engine, usuario, clave):
         conn.execute(text(f'REVOKE DELETE ON cuenta_bancaria FROM "{usuario}"'))
         conn.execute(text(f'REVOKE UPDATE, DELETE ON gasto, gasto_anulacion, movimiento_caja_menor, cierre_anulacion FROM "{usuario}"'))
         conn.execute(text(f'REVOKE DELETE ON categoria_gasto, caja_menor FROM "{usuario}"'))
+        conn.execute(text(f'REVOKE DELETE ON promocion FROM "{usuario}"'))
         conn.execute(text(f'REVOKE ALL ON alembic_version FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION ingreso_empresas(citext) TO "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION nit_registrado(text) TO "{usuario}"'))

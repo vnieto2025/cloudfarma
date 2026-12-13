@@ -35,7 +35,7 @@ def val_producto(params):
 
 
 def val_lotes(params):
-    return val_sede(params) + [campo("opcion", "filtro", params.get("filtro"), False, opciones=["todos", "por_vencer", "vencidos", "cuarentena"]),
+    return val_sede(params) + [campo("opcion", "filtro", params.get("filtro"), False, opciones=["todos", "por_vencer", "vencidos", "cuarentena", "con_liquidacion"]),
                                campo("string", "búsqueda", params.get("q"), False, limite={"min": 1, "max": 80})]
 
 

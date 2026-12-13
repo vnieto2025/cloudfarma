@@ -13,7 +13,7 @@ from Models.traslado_model import TrasladoModel
 from Models.presentacion_model import PresentacionModel
 from Class.Ubicacion import Ubicacion
 
-FILTROS_LOTES = ["todos", "por_vencer", "vencidos", "cuarentena"]
+FILTROS_LOTES = ["todos", "por_vencer", "vencidos", "cuarentena", "con_liquidacion"]
 
 
 class Inventario:
@@ -90,8 +90,15 @@ class Inventario:
         if data.get("q"):
             condiciones.append("(nombre ILIKE :q OR numero ILIKE :q)")
             params["q"] = f"%{clean_text(data['q'])}%"
+        from Class.Promocion import liquidacion_de_lotes
+        from Utils.promociones import promociones_vigentes
+        # Con liquidación activa: lo que vence dentro del escalón más amplio; el alcance de cada promoción se mira después
+        escalon = max([int(e["dias"]) for p in promociones_vigentes(self.db, self.ctx["empresa_id"], hoy) if p["tipo"] == "liquidacion"
+                       for e in p["escalones"]] or [-1])
+        params["escalon"] = escalon
         condiciones.append({"todos": "true", "por_vencer": "vendible AND estado IN ('rojo', 'ambar')", "vencidos": "estado = 'vencido'",
-                            "cuarentena": "NOT vendible"}[filtro])
+                            "cuarentena": "NOT vendible",
+                            "con_liquidacion": "vendible AND vence_en IS NOT NULL AND vence_en >= :hoy AND vence_en - :hoy <= :escalon"}[filtro])
         donde = " AND ".join(condiciones)
         total = self.db.execute(text(base + f" SELECT count(*) FROM filas WHERE {donde}"), params).scalar()
         filas = self.db.execute(text(base + f" SELECT * FROM filas WHERE {donde} ORDER BY vence_en NULLS LAST, nombre LIMIT 500"), params).mappings().all()
@@ -102,6 +109,10 @@ class Inventario:
             "en_cuarentena": f["condicion"] == "cuarentena", "unidades": f["unidades"], "cantidad": formato(f["unidades"], f["factor"]),
             "valor_costo": f["valor"],
         } for f in filas]
+        liquidacion_de_lotes(self.db, self.ctx["empresa_id"], sede.id, resultado, hoy)
+        if filtro == "con_liquidacion":
+            resultado = [l for l in resultado if l["liquidacion"]]
+            total = len(resultado)
         return self.tools.output(200, "Lotes.", filtrar(self.ctx, {
             "sede": {"id": sede.id, "nombre": sede.nombre}, "lotes": resultado, "total": total, "activos": sum(v["lotes"] for v in kpis.values()),
             "kpis": kpis, "semaforo": semaforo,

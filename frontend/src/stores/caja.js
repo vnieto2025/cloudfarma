@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { calcularLinea, totales as sumarTotales, elegirTipoDocumento, NOMBRES_DOCUMENTO, descuentoTotalDe, repartir } from '@/utils/precios'
 import { crearIndice, buscar as buscarEnIndice, leerPrefijo, presentacionDePrefijo, presentacionPorDefecto } from '@/utils/busqueda'
 import { simularCarrito, totalVendible, formatoExistencia, factorMostrar } from '@/utils/existencias'
+import { aplicar as aplicarPromociones, momentoActual, diasParaVencer, porcentajeLiquidacion } from '@/utils/promociones'
 import { pareceGs1, analizarGs1 } from '@/utils/gs1'
 import { formatMoney } from '@/utils/format'
 import { faltantes } from '@/utils/clientes'
@@ -20,6 +21,10 @@ export const useCajaStore = defineStore('caja', () => {
   const porId = computed(() => new Map(productos.value.map((p) => [p.id, p])))
   const cargando = ref(false)
   const catalogoEn = ref(null)
+  const promociones = ref([]) // activas de la empresa; viajan con el catálogo (ADR-032)
+  const sedeCatalogo = ref(null)
+  const reloj = ref(momentoActual()) // las promociones por día u hora cambian con la hora de la caja
+  if (typeof window !== 'undefined') setInterval(() => { reloj.value = momentoActual() }, 60000)
 
   const ventaId = ref(crypto.randomUUID())
   const lineas = ref([]) // { key, producto_id, presentacion_id, cantidad, lote_id, elegido, descuento }
@@ -59,7 +64,8 @@ export const useCajaStore = defineStore('caja', () => {
 
   async function guardarCopia() {
     await almacen.guardar(llave('contexto'), contexto.value)
-    await almacen.guardar(llave('catalogo'), { productos: productos.value, generado_en: catalogoEn.value })
+    await almacen.guardar(llave('catalogo'), { productos: productos.value, generado_en: catalogoEn.value, promociones: promociones.value,
+                                                sede_id: sedeCatalogo.value })
   }
 
   async function leerCola() {
@@ -134,6 +140,8 @@ export const useCajaStore = defineStore('caja', () => {
     productos.value = cat.productos
     indice.value = crearIndice(cat.productos)
     catalogoEn.value = cat.generado_en
+    promociones.value = cat.promociones || []
+    sedeCatalogo.value = cat.sede_id || null
   }
 
   // ---------- Precios y simulación ----------
@@ -143,6 +151,31 @@ export const useCajaStore = defineStore('caja', () => {
   function precioDe(presentacion) {
     if (!listaDefecto.value && presentacion.precios?.[listaId.value] != null) return presentacion.precios[listaId.value]
     return presentacion.precio
+  }
+
+  const SIN_PROMOCION = { descuento: 0, promocion_id: null, nombre: null, liquidacion: 0, aplicadas: [] }
+
+  function promocionDe(l, sim, base) {
+    if (!promociones.value.length) return SIN_PROMOCION
+    const p = l.producto
+    const lotes = (sim.asignaciones || []).map((a) => ({ unidades: a.tomar, dias: diasParaVencer(a.vence_en, reloj.value.fecha), vence_en: a.vence_en }))
+    const linea = {
+      producto_id: p.id, presentacion_id: l.presentacion.id, laboratorio_id: p.laboratorio_id ?? 'None', categoria_id: p.categoria_id ?? 'None',
+      poblacion: p.poblacion ?? 'None', controlado: p.tipo_venta === 'controlado', sede_id: sedeCatalogo.value, cantidad: l.cantidad,
+      unidades: base.unidades, bruto: base.bruto, lotes,
+    }
+    const r = aplicarPromociones(linea, promociones.value, reloj.value)
+    if (!r.descuento) return SIN_PROMOCION
+    // RN-PRM-06: el lote en liquidación vence antes de lo que dura el tratamiento de un producto de uso crónico (aviso, no bloqueo)
+    const tratamiento = contexto.value?.parametros?.tratamiento_cronico_dias || 30
+    const corto = r.liquidacion && p.uso_cronico && lotes.some((x) => x.dias !== null && x.dias < tratamiento)
+    // Texto de la línea (09-caja): "Liquidación por vencimiento −30 % ($4.200 menos)"
+    const principal = promociones.value.find((x) => x.id === r.promocion_id)
+    let porcentaje = null
+    if (principal?.tipo === 'descuento') porcentaje = principal.porcentaje
+    if (principal?.tipo === 'liquidacion') porcentaje = Math.max(0, ...lotes.map((x) => porcentajeLiquidacion(principal.escalones, x.dias)))
+    const titulo = principal?.tipo === 'liquidacion' ? 'Liquidación por vencimiento' : r.nombre
+    return { ...r, texto: `${titulo}${porcentaje ? ` −${porcentaje} %` : ''}`, aviso_cronico: corto ? `Vence en menos de ${tratamiento} días: si es para un tratamiento continuo, confírmelo con el cliente.` : null }
   }
 
   const detalleBase = computed(() => {
@@ -160,6 +193,7 @@ export const useCajaStore = defineStore('caja', () => {
       let calculo = null
       let error = null
       let argumentos = null
+      let promo = SIN_PROMOCION
       if (precio == null) {
         error = 'Sin precio: defínelo en Productos.'
       } else {
@@ -167,18 +201,21 @@ export const useCajaStore = defineStore('caja', () => {
         const imp = l.producto.impuesto
         argumentos = [l.cantidad, l.presentacion.factor, precio, opciones, modo, l.descuento || null, imp?.porcentaje_bp || 0,
           l.producto.incluye_impuesto, imp?.valor_fijo || null]
+        // Promociones (utils/promociones.js = Utils/promociones.py) sobre el bruto, con los lotes de los que sale la línea
+        const base = calcularLinea(...argumentos.slice(0, 5))
+        promo = promocionDe(l, sim[i], base)
         try {
-          calculo = calcularLinea(...argumentos)
+          calculo = calcularLinea(...argumentos, 0, promo.descuento)
         } catch (e) {
           // Descuento que ya no cabe (p. ej. se bajó la cantidad): la línea se cobra sin él hasta corregirlo
           argumentos[5] = null
-          calculo = calcularLinea(...argumentos)
+          calculo = calcularLinea(...argumentos, 0, promo.descuento)
           error = e.message
         }
       }
       const s = sim[i]
       return {
-        ...l, ...s, calculo, argumentos, descuentoTotal: 0, error: error || errorLinea.value[l.key] || null,
+        ...l, ...s, calculo, argumentos, promocion: promo, descuentoTotal: 0, error: error || errorLinea.value[l.key] || null,
         total: calculo?.total ?? 0,
         quedanTexto: s.quedan == null ? null : formatoExistencia(s.quedan, factorMostrar(l.producto)),
       }
@@ -204,7 +241,7 @@ export const useCajaStore = defineStore('caja', () => {
       filas: filas.map((l) => {
         const parte = partes.get(l.key)
         if (!parte) return l
-        const calculo = calcularLinea(...l.argumentos, parte)
+        const calculo = calcularLinea(...l.argumentos, parte, l.promocion.descuento)
         return { ...l, calculo, descuentoTotal: parte, total: calculo.total }
       }),
     }
@@ -215,6 +252,7 @@ export const useCajaStore = defineStore('caja', () => {
   const totales = computed(() => ({
     ...sumarTotales(detalle.value.filter((l) => l.calculo).map((l) => ({ ...l.calculo, cantidad: l.cantidad }))),
     descuento_total: conDescuentoTotal.value.valor,
+    promociones: detalle.value.reduce((s, l) => s + (l.calculo ? l.promocion.descuento : 0), 0),
   }))
   const errorDescuentoTotal = computed(() => conDescuentoTotal.value.error)
 
@@ -523,14 +561,22 @@ export const useCajaStore = defineStore('caja', () => {
     })).filter((f) => f.lineas.length)
   }
 
+  function promocionOffline(p) {
+    if (!p) return { descuento: 0, promocion_id: null, aplicadas: [] }
+    return { descuento: p.descuento, promocion_id: p.promocion_id, nombre: p.nombre, aplicadas: p.aplicadas }
+  }
+
   async function finalizar({ pagos, canal, destino, credito = null }) {
     const precios = new Map(detalle.value.map((l) => [l.key, l.calculo?.precio_unitario]))
+    const promos = new Map(detalle.value.map((l) => [l.key, l.promocion]))
     const cuerpo = {
       venta_id: ventaId.value,
       lineas: lineas.value.map((l) => ({
         presentacion_id: l.presentacion_id, cantidad: l.cantidad, ...(l.lote_id ? { lote_id: l.lote_id } : {}), ...(l.descuento ? { descuento: l.descuento } : {}),
         // Precio con el que se cobró, por si la venta termina saliendo sin conexión
         precio_offline: precios.get(l.key) ?? null,
+        // Y la promoción con la que se cobró: sin conexión el servidor la respeta (ADR-032)
+        promocion_offline: promocionOffline(promos.get(l.key)),
       })),
       lista_precios_id: listaId.value, total_esperado: totales.value.total, pagos, pide_factura: pideFactura.value, cliente_id: cliente.value?.id || null,
       formulas: formulasParaCobrar(),
@@ -800,7 +846,7 @@ export const useCajaStore = defineStore('caja', () => {
   }
 
   return {
-    contexto, productos, porId, indice, cargando, catalogoEn, ventaId, lineas, seleccion, listaId, vendedorId, pideFactura, resaltada,
+    contexto, productos, porId, indice, cargando, catalogoEn, promociones, ventaId, lineas, seleccion, listaId, vendedorId, pideFactura, resaltada,
     agotado, ultimaVenta, detalle, totales, documento, turnoListo, puedeVender, conFormula, conControlado, cliente, cambiadas, consulta,
     parcial, noEncontrado, faltanCliente, formulas, sinFormula, formulaPendiente, formulaDe, guardarFormula,
     cargar, recargarContexto, recargarCatalogo, precioDe, agregar, escanear, agregarConPrefijo, buscar, cambiarCantidad,

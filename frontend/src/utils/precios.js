@@ -52,11 +52,13 @@ export function descuentoDe(bruto, descuento) {
   return valor
 }
 
-// adicional: la parte del descuento al total que le tocó a la línea (repartir)
-export function calcularLinea(cantidad, factor, precio, opciones, modo, descuento = null, porcentajeBp = 0, incluido = true, valorFijo = null, adicional = 0) {
+// adicional: la parte del descuento al total que le tocó a la línea (repartir).
+// promocion: lo que descuentan las promociones (utils/promociones.js aplicar); el descuento manual va sobre lo que queda
+export function calcularLinea(cantidad, factor, precio, opciones, modo, descuento = null, porcentajeBp = 0, incluido = true, valorFijo = null, adicional = 0, promocion = 0) {
   const unidades = cantidad * factor
   const bruto = brutoDe(unidades, factor, precio, opciones, modo)
-  const desc = descuentoDe(bruto, descuento) + adicional
+  promocion = Math.max(0, Math.min(Math.trunc(Number(promocion) || 0), bruto))
+  const desc = promocion + descuentoDe(bruto - promocion, descuento) + adicional
   const [impuesto, total] = impuestoDe(bruto - desc, porcentajeBp, incluido, valorFijo, cantidad)
   return { unidades, precio_unitario: precio, bruto, descuento: desc, impuesto_valor: impuesto, total }
 }

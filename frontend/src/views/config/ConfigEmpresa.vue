@@ -18,7 +18,7 @@ const editar = ref(null)
 
 const PLANTILLAS = { administrador: 'Administrador', regente: 'Regente', cajero: 'Cajero', bodega: 'Bodega', contador: 'Contador' }
 const CANALES = { impreso: 'Impreso', qr: 'QR en pantalla', whatsapp: 'WhatsApp', correo: 'Correo', ninguno: 'Ninguno' }
-const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion', 'compra_variacion_costo_pct', 'sugerencia_ventas_perdidas_dias', 'gasto_soporte_obligatorio_desde']
+const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion', 'compra_variacion_costo_pct', 'sugerencia_ventas_perdidas_dias', 'gasto_soporte_obligatorio_desde', 'promocion_margen_minimo_pct', 'tratamiento_cronico_dias']
 const FOTO_FORMULA = { nunca: 'Nunca', controlados: 'Solo en controlados', siempre: 'Siempre' }
 const ETIQUETAS_NUMERO = {
   alerta_vencimiento_dias: 'Días antes del vencimiento', descuento_manual_umbral_pct: 'Porcentaje',
@@ -26,6 +26,7 @@ const ETIQUETAS_NUMERO = {
   formula_antiguedad_dias: 'Días desde la expedición (0 = sin límite)', devolucion_plazo_dias: 'Días desde la venta', bloque_numeracion: 'Números por caja',
   compra_variacion_costo_pct: 'Porcentaje frente a la última compra', sugerencia_ventas_perdidas_dias: 'Días hacia atrás',
   gasto_soporte_obligatorio_desde: 'Valor del gasto en pesos (0 = siempre)',
+  promocion_margen_minimo_pct: 'Margen mínimo sobre el costo (%)', tratamiento_cronico_dias: 'Días de un tratamiento',
 }
 
 async function load() {
@@ -60,6 +61,8 @@ function texto(p) {
     case 'compra_costo_con_iva': return v.valor ? 'Sí' : 'No (el IVA se descuenta)'
     case 'credito_interes': return v.activo ? 'Sí, la tasa se escribe en cada crédito' : 'No'
     case 'gasto_soporte_obligatorio_desde': return v.valor ? `Desde ${formatMoney(v.valor)}` : 'Siempre'
+    case 'promocion_margen_minimo_pct': return v.valor ? `Costo + ${v.valor} %` : 'El costo'
+    case 'tratamiento_cronico_dias': return `${v.valor} días`
     default: return JSON.stringify(v)
   }
 }

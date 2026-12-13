@@ -1,6 +1,7 @@
 from Config.db import BASE
 from Models.base import DeEmpresa
 from sqlalchemy import Column, Text, Integer, BigInteger, Uuid, ForeignKey, CheckConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 
 
 # Línea comercial de la venta (solo inserción): presentación, cantidad, precio, descuento e impuesto
@@ -23,3 +24,7 @@ class VentaLineaModel(DeEmpresa, BASE):
     impuesto_valor = Column(BigInteger, nullable=False, default=0, server_default="0")
     total = Column(BigInteger, nullable=False)
     lote_elegido = Column(Text)
+    # Trazabilidad de promociones (RN-PRM-04): la regla principal, cuánto del descuento fue promoción y todas las aplicadas
+    promocion_id = Column(Uuid, ForeignKey("promocion.id"))
+    descuento_promocion = Column(BigInteger, nullable=False, default=0, server_default="0")
+    promociones = Column(JSONB(none_as_null=True))

@@ -21,6 +21,7 @@ const DESCRIPCIONES = {
   'creditos.anular_abono': 'Anular un abono',
   'cartera.anular_pago': 'Anular un pago a proveedor',
   'gastos.anular': 'Anular un gasto',
+  'promociones.bajo_costo': 'Promoción por debajo del costo',
 }
 
 const pedido = ref(null)

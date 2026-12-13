@@ -47,6 +47,9 @@ PERMISOS = {
     "cartera.pagar": ("cartera", "accion", False, "Registrar pagos a proveedores"),
     "cartera.anular_pago": ("cartera", "accion", True, "Anular un pago a proveedor"),
     "bancos.editar": ("cartera", "accion", False, "Crear cuentas bancarias y registrar sus movimientos"),
+    "promociones.ver": ("promociones", "modulo", False, "Ver promociones y sus resultados"),
+    "promociones.editar": ("promociones", "accion", False, "Crear, editar y terminar promociones y la liquidación por vencimiento"),
+    "promociones.bajo_costo": ("promociones", "accion", True, "Promoción que deja productos bajo el costo o el margen mínimo"),
     "gastos.ver": ("gastos", "modulo", False, "Ver gastos, caja menor y retiros de caja"),
     "gastos.registrar": ("gastos", "accion", False, "Registrar gastos (desde la caja, la caja menor o el banco)"),
     "gastos.anular": ("gastos", "accion", True, "Anular un gasto"),
@@ -105,7 +108,7 @@ PLANTILLAS = {
     "contador": {"nombre": "Contador", "permisos": {
         "catalogo.ver": D, "inventario.ver": D, "ver.costos": D, "ver.utilidad": D, "ver.otras_sedes": D,
         "reportes.ver": D, "reportes.exportar": D, "compras.ver": D, "creditos.ver": D, "clientes.ver": D,
-        "cartera.ver": D, "gastos.ver": D,
+        "cartera.ver": D, "gastos.ver": D, "promociones.ver": D,
     }},
 }
 
@@ -151,6 +154,10 @@ PARAMETROS_EMPRESA = {
     "credito_interes": {"activo": False},
     # Gastos (RN-GAS-02): desde qué valor el soporte es obligatorio [POR VERIFICAR con el contador]
     "gasto_soporte_obligatorio_desde": {"valor": 100000},
+    # Promociones (12-promociones): margen mínimo sobre el costo que ninguna regla puede romper sin autorización (RN-PRM-02) y
+    # días de un tratamiento típico de uso crónico para advertir al liquidar (RN-PRM-06) [POR VERIFICAR con el regente]
+    "promocion_margen_minimo_pct": {"valor": 0},
+    "tratamiento_cronico_dias": {"valor": 30},
 }
 
 

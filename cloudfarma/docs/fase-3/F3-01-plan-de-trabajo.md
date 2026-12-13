@@ -137,6 +137,8 @@ Documentos: [11-08 Gastos](../modulos/11-08-gastos.md), [11-07 Turnos](../modulo
 
 Documentos: [12 Promociones](../12-promociones.md) §12.5 [MVP], [11-05 Lotes](../modulos/11-05-lotes-y-vencimientos.md) · Boceto 15 (panel de liquidación).
 
+**Estado: listo (2026-12-13).** Decisiones en ADR-038; pruebas en `backend/tests/test_promociones.py` (con propiedades de Hypothesis que comparan el motor de la caja y el del servidor, y casos compartidos de precio en `backend/tests/casos_precios.json`) y el recorrido `e2e/promociones.py`. La liquidación se activa por droguería desde Lotes con las reglas sugeridas. El margen mínimo (0 % por defecto) y los días de un tratamiento crónico (30) son configurables [POR VERIFICAR con el regente].
+
 | # | Tarea |
 |---|---|
 | 6.1 | Tabla `promocion` (alcance, condiciones, efecto, vigencia, prioridad, estado) con RLS. Una promoción no se borra; se termina |

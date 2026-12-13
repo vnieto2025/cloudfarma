@@ -64,7 +64,8 @@ class Venta:
             "lista_precios_id": cotizacion["lista"].id, "requiere": cotizacion["requiere"], **cotizacion["totales"],
             "lineas": [{k: l[k] for k in ("numero", "producto_id", "presentacion_id", "descripcion", "cantidad", "unidades", "precio_unitario",
                                           "bruto", "descuento", "impuesto_nombre", "impuesto_valor", "total")}
-                       | {"descuento_total": l.get("descuento_total", 0)} for l in cotizacion["lineas"]],
+                       | {"descuento_total": l.get("descuento_total", 0), "promocion": {k: l["promocion"][k] for k in (
+                           "descuento", "promocion_id", "nombre", "liquidacion")}} for l in cotizacion["lineas"]],
         }
 
     # ---------- Ventas abiertas (borrador y en espera) ----------
@@ -322,8 +323,10 @@ class Venta:
         # Venta hecha sin conexión que llega de la cola de la caja (F2-01 §9, 15.5): ya ocurrió, se acepta siempre
         sin_conexion = data.get("sin_conexion") is True
         vendida_en = self.hora_sin_conexion(data.get("vendida_en")) if sin_conexion else None
+        from Utils.promociones import momento_de
+        momento = momento_de(vendida_en)
         cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(data["lineas"], caja.sede_id, data.get("lista_precios_id"),
-                                                                 data.get("descuento_total"))
+                                                                 data.get("descuento_total"), momento=momento)
         t = cotizacion["totales"]
         requiere, precio_distinto = list(cotizacion["requiere"]), False
         if data.get("total_esperado") not in (None, "") and int(data["total_esperado"]) != t["total"]:
@@ -331,7 +334,7 @@ class Venta:
                 # Se cobró con el precio que tenía la caja: se respeta y queda en la auditoría
                 lineas = [{**l, "precio_manual": l["precio_offline"]} for l in data["lineas"]]
                 cotizacion = ServicioPrecios(self.db, self.ctx).cotizar(lineas, caja.sede_id, data.get("lista_precios_id"),
-                                                                     data.get("descuento_total"))
+                                                                     data.get("descuento_total"), offline=True, momento=momento)
                 t = cotizacion["totales"]
                 requiere = [r for r in cotizacion["requiere"] if r != "caja.cambiar_precio"]
                 precio_distinto = True
@@ -397,7 +400,11 @@ class Venta:
                                     "producto_id": producto.id, "presentacion_id": presentacion.id, "descripcion": linea["descripcion"],
                                     "cantidad": linea["cantidad"], "unidades": linea["unidades"], "precio_unitario": linea["precio_unitario"],
                                     "bruto": linea["bruto"], "descuento": linea["descuento"], "impuesto_nombre": linea["impuesto_nombre"],
-                                    "impuesto_valor": linea["impuesto_valor"], "total": linea["total"], "lote_elegido": elegido})
+                                    "impuesto_valor": linea["impuesto_valor"], "total": linea["total"], "lote_elegido": elegido,
+                                    # Trazabilidad de la promoción (F3-01 tarea 6.5): qué regla, cuánto y el detalle si hubo varias
+                                    "promocion_id": como_uuid(linea["promocion"]["promocion_id"]),
+                                    "descuento_promocion": linea["promocion"]["descuento"],
+                                    "promociones": linea["promocion"]["aplicadas"] or None})
             self.db.add(fila)
             self.db.flush()
             filas[linea["numero"]] = fila

@@ -20,6 +20,12 @@ def val_lineas(params):
                    uuid(f"lote de la línea {i}", l.get("lote_id"), False), uuid(f"ubicación de la línea {i}", l.get("ubicacion_id"), False),
                    dinero(f"precio de la línea {i}", l.get("precio_manual"), False),
                    dinero(f"precio sin conexión de la línea {i}", l.get("precio_offline"), False)]
+        po = l.get("promocion_offline")
+        if po is not None:
+            # Promoción con la que cobró la caja sin conexión (ADR-032)
+            reglas += [dinero(f"promoción sin conexión de la línea {i}", po.get("descuento") if isinstance(po, dict) else "x"),
+                       uuid(f"promoción de la línea {i}", po.get("promocion_id") if isinstance(po, dict) else None, False),
+                       campo("list", f"promociones de la línea {i}", po.get("aplicadas") if isinstance(po, dict) else None, False)]
         d = l.get("descuento")
         if d:
             reglas += [campo("opcion", f"tipo de descuento de la línea {i}", d.get("tipo") if isinstance(d, dict) else "x", opciones=["porcentaje", "valor"]),

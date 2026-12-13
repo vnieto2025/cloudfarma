@@ -3,6 +3,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 from Utils.tools import Tools, CustomException, fecha_local, now, DEFAULT_TIMEZONE
 from Utils.parametros import parametro
+from Utils.catalogo import PARAMETROS_EMPRESA
+from Utils.promociones import promociones_vigentes
 from Utils.formulas import parametros_de as parametros_formula
 from Utils.inventario import estado_lote
 from Utils.facturacion import modo_de, topes, LEYENDA_BASICO
@@ -84,6 +86,9 @@ class Caja:
                 "semaforo": parametro(self.db, empresa_id, "semaforo_vencimiento", defecto={"rojo_dias": 30, "ambar_dias": 90}),
                 "comprobante_canal": (parametro(self.db, empresa_id, "comprobante_defecto") or {}).get("canal", "impreso"),
                 "ventas_espera_max": int((parametro(self.db, empresa_id, "ventas_espera_max") or {}).get("valor", 10)),
+                # RN-PRM-06: aviso si el lote en liquidación vence antes de lo que dura un tratamiento crónico
+                "tratamiento_cronico_dias": int((parametro(self.db, empresa_id, "tratamiento_cronico_dias",
+                                                           defecto=PARAMETROS_EMPRESA["tratamiento_cronico_dias"]) or {}).get("valor", 30)),
                 "formula": parametros_formula(self.db, empresa_id),
                 "credito_interes": bool((parametro(self.db, empresa_id, "credito_interes") or {}).get("activo")),
             },
@@ -167,6 +172,8 @@ class Caja:
                 "id": p.id, "nombre": p.nombre, "tipo": p.tipo,
                 "categoria": categoria.nombre if categoria else None, "grupo": categoria.grupo if categoria else None,
                 "laboratorio": laboratorios.get(p.laboratorio_id), "forma": p.forma_farmaceutica,
+                # Para el motor de promociones de la caja (utils/promociones.js)
+                "laboratorio_id": p.laboratorio_id, "categoria_id": p.categoria_id, "poblacion": p.poblacion_objetivo, "uso_cronico": p.uso_cronico,
                 "principios": [f"{x['nombre']} {self.numero(x['valor'])} {x['unidad']}" for x in principios.get(p.id, [])],
                 "tipo_venta": p.tipo_venta, "refrigerado": p.refrigerado, "maneja_lote": p.maneja_lote,
                 "fraccionable": p.fraccionable and cerrada is not None, "unidad_minima": p.unidad_minima,
@@ -183,7 +190,10 @@ class Caja:
                     "codigos": [c.codigo for c in codigos.get(x.id, [])]} for x in de_venta],
                 "existencias": existencias.get(p.id, []),
             })
-        return self.tools.output_rapido(200, "Catálogo de la sede.", {"sede_id": sede_id, "generado_en": now(), "productos": resultado})
+        # Las promociones activas viajan con el catálogo: sin conexión la caja las sigue aplicando (ADR-032)
+        promociones = promociones_vigentes(self.db, empresa_id, hoy)
+        return self.tools.output_rapido(200, "Catálogo de la sede.", {"sede_id": sede_id, "generado_en": now(), "productos": resultado,
+                                                                      "promociones": promociones})
 
     @staticmethod
     def numero(valor):

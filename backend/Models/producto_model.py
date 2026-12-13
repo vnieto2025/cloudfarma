@@ -42,6 +42,8 @@ class ProductoModel(SinCreado, BASE):
     tipo_venta = Column(Text, nullable=False, default="libre", server_default="libre")
     poblacion_objetivo = Column(Text)
     refrigerado = Column(Boolean, nullable=False, default=False, server_default="false")
+    # Uso crónico: al vender con liquidación un lote que vence antes de un tratamiento típico, la caja advierte (RN-PRM-06)
+    uso_cronico = Column(Boolean, nullable=False, default=False, server_default="false")
     temp_min_c10 = Column(SmallInteger)
     temp_max_c10 = Column(SmallInteger)
     maneja_lote = Column(Boolean, nullable=False, default=True, server_default="true")

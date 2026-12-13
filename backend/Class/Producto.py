@@ -123,7 +123,7 @@ class Producto:
             "laboratorio_id": producto.laboratorio_id, "laboratorio": laboratorio.nombre if laboratorio else None,
             "marca": producto.marca, "forma_farmaceutica": producto.forma_farmaceutica, "via": producto.via,
             "liberacion": producto.liberacion, "tipo_venta": producto.tipo_venta, "poblacion_objetivo": producto.poblacion_objetivo,
-            "refrigerado": producto.refrigerado,
+            "refrigerado": producto.refrigerado, "uso_cronico": producto.uso_cronico,
             "temp_min": producto.temp_min_c10 / 10 if producto.temp_min_c10 is not None else None,
             "temp_max": producto.temp_max_c10 / 10 if producto.temp_max_c10 is not None else None,
             "maneja_lote": producto.maneja_lote, "fraccionable": producto.fraccionable, "unidad_minima": producto.unidad_minima,
@@ -184,7 +184,7 @@ class Producto:
         despues = self.ficha(producto)
         if antes:
             claves = ["nombre", "categoria_id", "laboratorio_id", "forma_farmaceutica", "tipo_venta", "registro_invima",
-                      "registro_invima_vence", "refrigerado", "fraccionable", "impuesto_id", "principios"]
+                      "registro_invima_vence", "refrigerado", "uso_cronico", "fraccionable", "impuesto_id", "principios"]
             self.querys.audit("catalogo.producto.editar", "producto", producto.id, antes={k: antes[k] for k in claves},
                               despues={k: despues[k] for k in claves}, commit=False)
         else:
@@ -254,6 +254,7 @@ class Producto:
             "laboratorio_id": laboratorio.id if laboratorio else None, "marca": clean_text(data.get("marca")),
             "forma_farmaceutica": forma, "via": clean_text(data.get("via")), "liberacion": liberacion, "tipo_venta": tipo_venta,
             "poblacion_objetivo": poblacion, "refrigerado": refrigerado and not servicio,
+            "uso_cronico": data.get("uso_cronico") is True and not servicio,
             "temp_min_c10": temp_min if refrigerado else None, "temp_max_c10": temp_max if refrigerado else None,
             "maneja_lote": False if servicio else data.get("maneja_lote") is not False,
             "fraccionable": False if servicio else data.get("fraccionable") is True,

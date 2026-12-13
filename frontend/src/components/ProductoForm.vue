@@ -26,7 +26,7 @@ const nuevaCategoria = ref(null)
 function vacio() {
   return {
     nombre: '', tipo: 'producto', categoria_id: '', laboratorio_nombre: '', marca: '', forma_farmaceutica: '', via: '', liberacion: '',
-    tipo_venta: 'libre', poblacion_objetivo: '', refrigerado: false, temp_min: '', temp_max: '', maneja_lote: true, fraccionable: false,
+    tipo_venta: 'libre', poblacion_objetivo: '', refrigerado: false, uso_cronico: false, temp_min: '', temp_max: '', maneja_lote: true, fraccionable: false,
     unidad_minima: 'unidad', minimo: '', maximo: '', impuesto_id: '', precio_incluye_impuesto: true, registro_invima: '',
     registro_invima_vence: '', info_cliente: '', libro_grupo: '', producto_maestro_id: null, principios: [], rapido: false,
     presentaciones: [{ nombre: 'Unidad', factor: 1, es_venta: true, es_compra: false, precio: '', codigosTexto: '', cerrada: false, generar_interno: false }],
@@ -111,7 +111,7 @@ async function guardar() {
     ...(f.id ? { producto_id: f.id } : {}),
     nombre: f.nombre, tipo: f.tipo, categoria_id: f.categoria_id || null, laboratorio_nombre: f.laboratorio_nombre || null,
     marca: f.marca || null, forma_farmaceutica: f.forma_farmaceutica || null, via: f.via || null, liberacion: f.liberacion || null,
-    tipo_venta: f.tipo_venta, poblacion_objetivo: f.poblacion_objetivo || null, refrigerado: f.refrigerado,
+    tipo_venta: f.tipo_venta, poblacion_objetivo: f.poblacion_objetivo || null, refrigerado: f.refrigerado, uso_cronico: f.uso_cronico,
     temp_min: f.refrigerado ? f.temp_min : null, temp_max: f.refrigerado ? f.temp_max : null, maneja_lote: f.maneja_lote,
     fraccionable: f.fraccionable, unidad_minima: f.unidad_minima || 'unidad', minimo: f.minimo === '' ? null : Number(f.minimo),
     maximo: f.maximo === '' ? null : Number(f.maximo), impuesto_id: f.impuesto_id || null, precio_incluye_impuesto: f.precio_incluye_impuesto,
@@ -227,6 +227,8 @@ async function guardar() {
           <label class="check"><input v-model="form.fraccionable" type="checkbox"> Se vende fraccionado (cajas abiertas)</label>
           <label class="check"><input v-model="form.maneja_lote" type="checkbox"> Maneja lote y vencimiento</label>
           <label class="check"><input v-model="form.refrigerado" type="checkbox"> Refrigerado</label>
+          <label class="check" title="La caja avisa si el lote en liquidación vence antes de lo que dura un tratamiento (RN-PRM-06)">
+            <input v-model="form.uso_cronico" type="checkbox"> Uso crónico</label>
         </div>
         <div class="form-grid separado">
           <div class="field"><label for="pf-unidad">Unidad mínima</label>

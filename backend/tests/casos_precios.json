@@ -6092,6 +6092,724 @@
 "impuesto_valor": 3420,
 "total": 21419
 }
+},
+{
+"entrada": {
+"cantidad": 10,
+"factor": 1,
+"precio": 63575,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 0,
+"incluido": true,
+"adicional": 7,
+"promocion": 635800
+},
+"esperado": {
+"unidades": 10,
+"precio_unitario": 63575,
+"bruto": 635750,
+"descuento": 635757,
+"impuesto_valor": 0,
+"total": -7
+}
+},
+{
+"entrada": {
+"cantidad": 8,
+"factor": 10,
+"precio": 41863,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 1900,
+"incluido": true,
+"adicional": 0,
+"promocion": 334954,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 80,
+"precio_unitario": 41863,
+"bruto": 334904,
+"descuento": 334904,
+"impuesto_valor": 0,
+"total": 0
+}
+},
+{
+"entrada": {
+"cantidad": 9,
+"factor": 1,
+"precio": 12500,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 500,
+"incluido": true,
+"adicional": 0,
+"promocion": 33750,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 9,
+"precio_unitario": 12500,
+"bruto": 112500,
+"descuento": 41625,
+"impuesto_valor": 3375,
+"total": 70875
+}
+},
+{
+"entrada": {
+"cantidad": 2,
+"factor": 10,
+"precio": 53733,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 500,
+"incluido": true,
+"adicional": 7,
+"promocion": 1,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 20,
+"precio_unitario": 53733,
+"bruto": 107466,
+"descuento": 53740,
+"impuesto_valor": 2558,
+"total": 53726
+}
+},
+{
+"entrada": {
+"cantidad": 11,
+"factor": 10,
+"precio": 5,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 1900,
+"incluido": false,
+"adicional": 7,
+"promocion": 1,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 110,
+"precio_unitario": 5,
+"bruto": 55,
+"descuento": 13,
+"impuesto_valor": 8,
+"total": 50
+}
+},
+{
+"entrada": {
+"cantidad": 10,
+"factor": 1,
+"precio": 300,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 1900,
+"incluido": false,
+"adicional": 7,
+"promocion": 1000,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 10,
+"precio_unitario": 300,
+"bruto": 3000,
+"descuento": 1207,
+"impuesto_valor": 341,
+"total": 2134
+}
+},
+{
+"entrada": {
+"cantidad": 2,
+"factor": 1,
+"precio": 38500,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 500,
+"incluido": false,
+"adicional": 7,
+"promocion": 25666
+},
+"esperado": {
+"unidades": 2,
+"precio_unitario": 38500,
+"bruto": 77000,
+"descuento": 25673,
+"impuesto_valor": 2566,
+"total": 53893
+}
+},
+{
+"entrada": {
+"cantidad": 4,
+"factor": 10,
+"precio": 15,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 0,
+"incluido": true,
+"adicional": 0,
+"promocion": 1,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 40,
+"precio_unitario": 15,
+"bruto": 60,
+"descuento": 7,
+"impuesto_valor": 0,
+"total": 53
+}
+},
+{
+"entrada": {
+"cantidad": 1,
+"factor": 10,
+"precio": 38500,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 1900,
+"incluido": false,
+"adicional": 0,
+"promocion": 12833,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 10,
+"precio_unitario": 38500,
+"bruto": 38500,
+"descuento": 25667,
+"impuesto_valor": 2438,
+"total": 15271
+}
+},
+{
+"entrada": {
+"cantidad": 11,
+"factor": 10,
+"precio": 15,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 500,
+"incluido": false,
+"adicional": 0,
+"promocion": 0,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 110,
+"precio_unitario": 15,
+"bruto": 165,
+"descuento": 16,
+"impuesto_valor": 7,
+"total": 156
+}
+},
+{
+"entrada": {
+"cantidad": 4,
+"factor": 1,
+"precio": 38500,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 1900,
+"incluido": true,
+"adicional": 0,
+"promocion": 154000,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 4,
+"precio_unitario": 38500,
+"bruto": 154000,
+"descuento": 154000,
+"impuesto_valor": 0,
+"total": 0
+}
+},
+{
+"entrada": {
+"cantidad": 8,
+"factor": 10,
+"precio": 5,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 500,
+"incluido": false,
+"adicional": 0,
+"promocion": 12,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 80,
+"precio_unitario": 5,
+"bruto": 40,
+"descuento": 15,
+"impuesto_valor": 1,
+"total": 26
+}
+},
+{
+"entrada": {
+"cantidad": 12,
+"factor": 1,
+"precio": 5,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 500,
+"incluido": false,
+"adicional": 0,
+"promocion": 1,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 12,
+"precio_unitario": 5,
+"bruto": 60,
+"descuento": 31,
+"impuesto_valor": 1,
+"total": 30
+}
+},
+{
+"entrada": {
+"cantidad": 9,
+"factor": 10,
+"precio": 12500,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 1900,
+"incluido": false,
+"adicional": 7,
+"promocion": 37500,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 90,
+"precio_unitario": 12500,
+"bruto": 112500,
+"descuento": 75007,
+"impuesto_valor": 7124,
+"total": 44617
+}
+},
+{
+"entrada": {
+"cantidad": 8,
+"factor": 10,
+"precio": 15,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 1900,
+"incluido": false,
+"adicional": 0,
+"promocion": 40,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 80,
+"precio_unitario": 15,
+"bruto": 120,
+"descuento": 80,
+"impuesto_valor": 8,
+"total": 48
+}
+},
+{
+"entrada": {
+"cantidad": 11,
+"factor": 1,
+"precio": 2800,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 500,
+"incluido": false,
+"adicional": 7,
+"promocion": 9240,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 11,
+"precio_unitario": 2800,
+"bruto": 30800,
+"descuento": 20027,
+"impuesto_valor": 539,
+"total": 11312
+}
+},
+{
+"entrada": {
+"cantidad": 3,
+"factor": 10,
+"precio": 5,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 0,
+"incluido": true,
+"adicional": 7,
+"promocion": 15
+},
+"esperado": {
+"unidades": 30,
+"precio_unitario": 5,
+"bruto": 15,
+"descuento": 22,
+"impuesto_valor": 0,
+"total": -7
+}
+},
+{
+"entrada": {
+"cantidad": 2,
+"factor": 10,
+"precio": 2800,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 0,
+"incluido": false,
+"adicional": 0,
+"promocion": 5600
+},
+"esperado": {
+"unidades": 20,
+"precio_unitario": 2800,
+"bruto": 5600,
+"descuento": 5600,
+"impuesto_valor": 0,
+"total": 0
+}
+},
+{
+"entrada": {
+"cantidad": 7,
+"factor": 10,
+"precio": 2800,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 1900,
+"incluido": false,
+"adicional": 7,
+"promocion": 1
+},
+"esperado": {
+"unidades": 70,
+"precio_unitario": 2800,
+"bruto": 19600,
+"descuento": 8,
+"impuesto_valor": 3722,
+"total": 23314
+}
+},
+{
+"entrada": {
+"cantidad": 11,
+"factor": 1,
+"precio": 300,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 500,
+"incluido": true,
+"adicional": 0,
+"promocion": 3350
+},
+"esperado": {
+"unidades": 11,
+"precio_unitario": 300,
+"bruto": 3300,
+"descuento": 3300,
+"impuesto_valor": 0,
+"total": 0
+}
+},
+{
+"entrada": {
+"cantidad": 1,
+"factor": 10,
+"precio": 38500,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 0,
+"incluido": true,
+"adicional": 0,
+"promocion": 38500,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 10,
+"precio_unitario": 38500,
+"bruto": 38500,
+"descuento": 38500,
+"impuesto_valor": 0,
+"total": 0
+}
+},
+{
+"entrada": {
+"cantidad": 3,
+"factor": 10,
+"precio": 2800,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 0,
+"incluido": true,
+"adicional": 0,
+"promocion": 1,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 30,
+"precio_unitario": 2800,
+"bruto": 8400,
+"descuento": 841,
+"impuesto_valor": 0,
+"total": 7559
+}
+},
+{
+"entrada": {
+"cantidad": 8,
+"factor": 10,
+"precio": 12500,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 500,
+"incluido": true,
+"adicional": 0,
+"promocion": 33333,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 80,
+"precio_unitario": 12500,
+"bruto": 100000,
+"descuento": 66667,
+"impuesto_valor": 1587,
+"total": 33333
+}
+},
+{
+"entrada": {
+"cantidad": 5,
+"factor": 10,
+"precio": 5,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 1900,
+"incluido": false,
+"adicional": 0,
+"promocion": 8,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 50,
+"precio_unitario": 5,
+"bruto": 25,
+"descuento": 16,
+"impuesto_valor": 2,
+"total": 11
+}
+},
+{
+"entrada": {
+"cantidad": 6,
+"factor": 1,
+"precio": 15,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 500,
+"incluido": true,
+"adicional": 0,
+"promocion": 140,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 6,
+"precio_unitario": 15,
+"bruto": 90,
+"descuento": 90,
+"impuesto_valor": 0,
+"total": 0
+}
+},
+{
+"entrada": {
+"cantidad": 6,
+"factor": 10,
+"precio": 5,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 1900,
+"incluido": false,
+"adicional": 0,
+"promocion": 0,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 60,
+"precio_unitario": 5,
+"bruto": 30,
+"descuento": 3,
+"impuesto_valor": 5,
+"total": 32
+}
+},
+{
+"entrada": {
+"cantidad": 12,
+"factor": 1,
+"precio": 12500,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 500,
+"incluido": false,
+"adicional": 0,
+"promocion": 150050,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 50
+}
+},
+"esperado": {
+"unidades": 12,
+"precio_unitario": 12500,
+"bruto": 150000,
+"descuento": 150000,
+"impuesto_valor": 0,
+"total": 0
+}
+},
+{
+"entrada": {
+"cantidad": 3,
+"factor": 1,
+"precio": 12500,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 500,
+"incluido": true,
+"adicional": 0,
+"promocion": 1
+},
+"esperado": {
+"unidades": 3,
+"precio_unitario": 12500,
+"bruto": 37500,
+"descuento": 1,
+"impuesto_valor": 1786,
+"total": 37499
+}
+},
+{
+"entrada": {
+"cantidad": 12,
+"factor": 1,
+"precio": 12500,
+"opciones": [],
+"modo": "unidad",
+"porcentaje_bp": 0,
+"incluido": true,
+"adicional": 7,
+"promocion": 45000
+},
+"esperado": {
+"unidades": 12,
+"precio_unitario": 12500,
+"bruto": 150000,
+"descuento": 45007,
+"impuesto_valor": 0,
+"total": 104993
+}
+},
+{
+"entrada": {
+"cantidad": 3,
+"factor": 10,
+"precio": 12500,
+"opciones": [],
+"modo": "optimizar",
+"porcentaje_bp": 1900,
+"incluido": true,
+"adicional": 0,
+"promocion": 12500,
+"descuento": {
+"tipo": "porcentaje",
+"valor": 10
+}
+},
+"esperado": {
+"unidades": 30,
+"precio_unitario": 12500,
+"bruto": 37500,
+"descuento": 15000,
+"impuesto_valor": 3592,
+"total": 22500
+}
 }
 ],
 "documentos": [

@@ -7,7 +7,7 @@ const ruta = new URL('../../backend/tests/casos_precios.json', import.meta.url)
 const { lineas, documentos, repartos, descuentos_total: descuentosTotal } = JSON.parse(readFileSync(ruta, 'utf-8'))
 const fallas = []
 for (const { entrada: e, esperado } of lineas) {
-  const r = calcularLinea(e.cantidad, e.factor, e.precio, e.opciones, e.modo, e.descuento ?? null, e.porcentaje_bp ?? 0, e.incluido ?? true, e.valor_fijo ?? null, e.adicional ?? 0)
+  const r = calcularLinea(e.cantidad, e.factor, e.precio, e.opciones, e.modo, e.descuento ?? null, e.porcentaje_bp ?? 0, e.incluido ?? true, e.valor_fijo ?? null, e.adicional ?? 0, e.promocion ?? 0)
   if (JSON.stringify(r) !== JSON.stringify(esperado)) fallas.push({ entrada: e, esperado, obtenido: r })
 }
 for (const { entrada: e, esperado } of documentos) {

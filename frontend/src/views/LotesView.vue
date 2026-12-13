@@ -10,14 +10,16 @@ import KpiCard from '@/components/KpiCard.vue'
 import AppModal from '@/components/AppModal.vue'
 import OperacionDialog from '@/components/OperacionDialog.vue'
 import ImportarProductos from '@/components/ImportarProductos.vue'
+import PromocionDialog from '@/components/promociones/PromocionDialog.vue'
 
-// Lotes y vencimientos (modulos/11-05, boceto aprobado): semáforo, filtros y "Mover a cuarentena".
-// La liquidación automática llega con el módulo de promociones.
+// Lotes y vencimientos (modulos/11-05, boceto 15): semáforo, filtros, "Mover a cuarentena" y el panel de liquidación automática
+// (F3-01 tarea 6.4): las reglas activas y lo de este mes. La liquidación es una promoción: se edita aquí o en Promociones.
 const auth = useAuthStore()
 const router = useRouter()
 const { busy, attempt, quiet } = useAction()
 
-const FILTROS = [['todos', 'Todos'], ['por_vencer', 'Por vencer'], ['vencidos', 'Vencidos'], ['cuarentena', 'En cuarentena']]
+const FILTROS = [['todos', 'Todos'], ['por_vencer', 'Por vencer'], ['vencidos', 'Vencidos'], ['cuarentena', 'En cuarentena'],
+  ['con_liquidacion', 'Con liquidación activa']]
 const sedeId = ref(auth.usuario?.sedes?.[0]?.id)
 const filtro = ref('todos')
 const q = ref('')
@@ -28,6 +30,32 @@ const operacion = ref(null)
 const importar = ref(false)
 const traslados = ref([])
 const anular = ref(null)
+const liquidacion = ref(null) // panel: reglas y resultados del mes
+const opcionesPromo = ref(null)
+const reglaDialogo = ref({ open: false, promocion: null, plantilla: null })
+
+const verPromos = computed(() => auth.can('promociones.ver'))
+const editarPromos = computed(() => auth.can('promociones.editar'))
+const reglasActivas = computed(() => (liquidacion.value?.reglas || []).filter((r) => r.estado === 'activa'))
+
+async function cargarLiquidacion() {
+  if (!verPromos.value) return
+  liquidacion.value = await quiet(() => postData('/promocion/liquidacion', { sede_id: sedeId.value }))
+}
+
+async function editarReglas(regla) {
+  if (!opcionesPromo.value) opcionesPromo.value = await quiet(() => postData('/promocion/contexto'))
+  if (!opcionesPromo.value) return
+  reglaDialogo.value = { open: true, promocion: regla || null, plantilla: regla ? null : 'liquidar' }
+}
+
+async function reglaGuardada() {
+  await Promise.all([load(), cargarLiquidacion()])
+}
+
+function escalonesDe(regla) {
+  return [...regla.escalones].sort((a, b) => b.dias - a.dias)
+}
 
 const verCostos = computed(() => auth.can('ver.costos'))
 const puedeMover = computed(() => auth.can('inventario.trasladar'))
@@ -80,6 +108,7 @@ function vence(l) {
 
 function estado(l) {
   if (l.en_cuarentena) return ['En cuarentena', 'morado']
+  if (l.liquidacion) return [`Liquidación −${l.liquidacion.porcentaje} %`, 'ambar']
   if (!l.vendible) return ['No vendible', '']
   if (l.estado === 'vencido') return ['Bloqueado para venta', 'rojo']
   return ['Sin acción', '']
@@ -115,14 +144,14 @@ async function confirmarMover() {
   await load()
 }
 
-onMounted(load)
+onMounted(() => Promise.all([load(), cargarLiquidacion()]))
 </script>
 
 <template>
   <div>
     <PageHeader contexto="Inventario" titulo="Lotes y vencimientos"
                 :subtitulo="`${datos?.activos ?? '…'} lotes activos en ${datos?.sede?.nombre || ''} · sale primero el que vence antes`">
-      <select v-if="auth.usuario?.sedes?.length > 1" v-model="sedeId" class="input" aria-label="Sede" @change="load">
+      <select v-if="auth.usuario?.sedes?.length > 1" v-model="sedeId" class="input" aria-label="Sede" @change="load(); cargarLiquidacion()">
         <option v-for="s in auth.usuario.sedes" :key="s.id" :value="s.id">{{ s.nombre }}</option>
       </select>
       <button v-if="auth.can('inventario.carga_inicial')" class="btn btn-secundario" type="button" @click="importar = true">Importar inventario</button>
@@ -164,6 +193,7 @@ onMounted(load)
                 <td v-if="verCostos" class="num">{{ formatMoney(l.valor_costo) }}</td>
                 <td><span class="badge" :class="estado(l)[1]">{{ estado(l)[0] }}</span></td>
                 <td class="acciones-fila">
+                  <button v-if="l.liquidacion && verPromos" class="enlace" type="button" @click="router.push({ name: 'promociones' })">Ver promo</button>
                   <button v-if="accion(l)" class="enlace" type="button" @click="abrirMover(l, accion(l).destino)">{{ accion(l).texto }}</button>
                   <button v-if="auth.can('inventario.merma') && (l.estado === 'vencido' || !l.vendible)" class="enlace" type="button"
                           @click="operacion = { modo: 'merma', origen: origen(l) }">Dar de baja</button>
@@ -200,13 +230,37 @@ onMounted(load)
           <li><span>Faltan {{ semaforo.ambar_dias }} días o menos</span><span class="badge ambar">Ámbar</span></li>
           <li><span>Más tiempo</span><span class="badge verde">Verde</span></li>
         </ul>
-        <p class="nota">Los lotes vencidos se bloquean solos en la caja. Al moverlos a cuarentena quedan fuera del inventario vendible.
-          La liquidación automática por vencimiento llega con el módulo de promociones.</p>
+        <p class="nota">Los lotes vencidos se bloquean solos en la caja. Al moverlos a cuarentena quedan fuera del inventario vendible.</p>
         <RouterLink v-if="auth.can('config.empresa')" :to="{ name: 'config-empresa' }" class="btn btn-secundario">Cambiar los rangos</RouterLink>
+      </aside>
+      <aside v-if="liquidacion" class="tarjeta panel" aria-labelledby="t-liquidacion">
+        <h2 id="t-liquidacion">Liquidación automática</h2>
+        <p class="etiqueta-seccion">Reglas activas</p>
+        <template v-if="reglasActivas.length">
+          <ul v-for="r in reglasActivas" :key="r.id" class="lista-datos" :aria-label="r.nombre">
+            <li v-for="e in escalonesDe(r)" :key="e.dias"><span>Faltan {{ e.dias }} días o menos</span><span class="badge ambar">−{{ e.porcentaje }} %</span></li>
+            <li><span>Excluidos</span><span>{{ r.incluye_controlados ? 'Ninguno' : 'Controlados' }}</span></li>
+          </ul>
+        </template>
+        <p v-else class="muted">Sin liquidación activa: los lotes próximos a vencer se venden a precio normal.</p>
+        <p class="etiqueta-seccion">Este mes</p>
+        <ul class="lista-datos">
+          <li><span>Recuperado con liquidación</span><strong>{{ formatMoney(liquidacion.mes.recuperado) }}</strong></li>
+          <li><span>Mermas por vencimiento</span><strong>{{ formatMoney(liquidacion.mes.mermas_vencimiento) }}</strong></li>
+          <li><span>Devuelto a proveedores</span><strong>{{ formatMoney(liquidacion.mes.devuelto_proveedores) }}</strong></li>
+        </ul>
+        <p class="nota">El descuento aplica solo al lote que vence, no a todo el producto, y la caja ofrece primero ese lote (RN-LOT-04).</p>
+        <template v-if="editarPromos">
+          <button v-if="reglasActivas.length" class="btn btn-secundario" type="button" @click="editarReglas(reglasActivas[0])">Editar reglas</button>
+          <button v-else-if="liquidacion.reglas.length" class="btn btn-secundario" type="button" @click="editarReglas(liquidacion.reglas[0])">Editar reglas</button>
+          <button v-else class="btn" type="button" @click="editarReglas(null)">Activar liquidación</button>
+        </template>
       </aside>
       </div>
     </div>
 
+    <PromocionDialog v-if="opcionesPromo" :open="reglaDialogo.open" :opciones="opcionesPromo" :promocion="reglaDialogo.promocion"
+                     :plantilla="reglaDialogo.plantilla" @close="reglaDialogo.open = false" @guardada="reglaGuardada" />
     <OperacionDialog v-if="operacion" :modo="operacion.modo" :origen="operacion.origen" @cerrar="operacion = null" @hecho="hecho" />
     <ImportarProductos v-if="importar" base="/importacion_inventario" titulo="Importar inventario inicial desde Excel" elementos="líneas de inventario"
                        :sede-id="sedeId" @cerrar="importar = false" @importado="load" />

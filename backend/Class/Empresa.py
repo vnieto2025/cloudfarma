@@ -29,6 +29,8 @@ NOMBRES_PARAMETRO = {
     "sugerencia_ventas_perdidas_dias": "Días de ventas perdidas que suma el pedido sugerido",
     "credito_interes": "Cobrar interés en los créditos a clientes",
     "gasto_soporte_obligatorio_desde": "Soporte obligatorio en gastos desde",
+    "promocion_margen_minimo_pct": "Margen mínimo que respetan las promociones",
+    "tratamiento_cronico_dias": "Tratamiento típico de uso crónico",
 }
 
 CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
@@ -97,6 +99,10 @@ def validar_parametro(clave: str, valor):
         return {"valor": entero((valor or {}).get("valor"), 1, 100, "La variación de costo")}
     if clave == "sugerencia_ventas_perdidas_dias":
         return {"valor": entero((valor or {}).get("valor"), 1, 180, "Los días de ventas perdidas")}
+    if clave == "promocion_margen_minimo_pct":
+        return {"valor": entero((valor or {}).get("valor"), 0, 100, "El margen mínimo")}
+    if clave == "tratamiento_cronico_dias":
+        return {"valor": entero((valor or {}).get("valor"), 1, 365, "Los días de tratamiento")}
     if clave == "gasto_soporte_obligatorio_desde":
         return {"valor": entero((valor or {}).get("valor"), 0, 100_000_000, "El valor desde el que se exige soporte")}
     if clave == "credito_interes":

@@ -22,7 +22,8 @@ def test_casos_compartidos_en_python():
     for caso in casos["lineas"]:
         e = caso["entrada"]
         r = calcular_linea(e["cantidad"], e["factor"], e["precio"], [tuple(o) for o in e["opciones"]], e["modo"], e.get("descuento"),
-                           e.get("porcentaje_bp", 0), e.get("incluido", True), e.get("valor_fijo"), e.get("adicional", 0))
+                           e.get("porcentaje_bp", 0), e.get("incluido", True), e.get("valor_fijo"), e.get("adicional", 0),
+                           promocion=e.get("promocion", 0))
         assert r == caso["esperado"], e
     # Descuento al total (F3-01 tarea 5.7): se reparte sin perder pesos
     for caso in casos["repartos"]:

@@ -63,7 +63,7 @@ const tope = computed(() => {
 // Con fórmula o controlado pendiente, Cobrar (F8) abre primero la ventana de la fórmula (F2-01 §4.1); el cobro no se abre sin ella
 const puedeCobrar = computed(() => caja.puedeVender && caja.detalle.length > 0 && !caja.detalle.some((l) => l.error || l.faltan > 0) && !caja.errorDescuentoTotal)
 // Descuento propio de cada línea (sin su parte del descuento al total)
-const descuentoLineas = computed(() => caja.totales.descuentos - caja.totales.descuento_total)
+const descuentoLineas = computed(() => caja.totales.descuentos - caja.totales.descuento_total - caja.totales.promociones)
 
 function seleccionar(i) {
   caja.seleccion = i
@@ -167,9 +167,14 @@ watch(() => caja.seleccion, async (i) => {
           <span class="vence" :class="detalleLote(l).estado"><i aria-hidden="true" />vence {{ detalleLote(l).vence }}</span>
         </p>
         <p v-if="i === caja.seleccion && l.quedanTexto" class="det">Quedan: {{ l.quedanTexto === 'Agotado' ? '0' : l.quedanTexto }}</p>
+        <p v-if="l.calculo && l.promocion.descuento" class="det descuento promo-linea">
+          {{ l.promocion.texto }} ({{ formatMoney(l.promocion.descuento) }} menos)
+          <span v-if="l.promocion.aplicadas.length > 1" class="muted"> · +{{ l.promocion.aplicadas.length - 1 }} acumulable{{ l.promocion.aplicadas.length > 2 ? 's' : '' }}</span>
+        </p>
+        <p v-if="l.calculo && l.promocion.aviso_cronico" class="nota aviso-cronico">{{ l.promocion.aviso_cronico }}</p>
         <p v-if="l.calculo?.descuento" class="det descuento">
-          <template v-if="l.calculo.descuento > l.descuentoTotal">
-            Descuento {{ l.descuento?.tipo === 'porcentaje' ? `${l.descuento.valor} %` : '' }} −{{ formatMoney(l.calculo.descuento - l.descuentoTotal) }}
+          <template v-if="l.calculo.descuento > l.descuentoTotal + l.promocion.descuento">
+            Descuento {{ l.descuento?.tipo === 'porcentaje' ? `${l.descuento.valor} %` : '' }} −{{ formatMoney(l.calculo.descuento - l.descuentoTotal - l.promocion.descuento) }}
           </template>
           <template v-if="l.descuentoTotal"> Al total −{{ formatMoney(l.descuentoTotal) }}</template>
           <span class="tachado">{{ formatMoney(l.calculo.bruto) }}</span>
@@ -199,6 +204,7 @@ watch(() => caja.seleccion, async (i) => {
 
     <div class="pie">
       <div class="fila"><span>Subtotal · {{ caja.totales.productos }} producto{{ caja.totales.productos !== 1 ? 's' : '' }}</span><span>{{ formatMoney(caja.totales.subtotal) }}</span></div>
+      <div v-if="caja.totales.promociones" class="fila rojo"><span>Promociones aplicadas</span><span>−{{ formatMoney(caja.totales.promociones) }}</span></div>
       <div v-if="descuentoLineas" class="fila rojo"><span>Descuentos</span><span>−{{ formatMoney(descuentoLineas) }}</span></div>
       <div v-if="caja.totales.descuento_total" class="fila rojo">
         <span>Descuento al total<template v-if="caja.descuentoTotal?.tipo === 'porcentaje'"> {{ caja.descuentoTotal.valor }} %</template></span>
@@ -441,6 +447,17 @@ watch(() => caja.seleccion, async (i) => {
 .badge.xs {
   padding: 0 8px;
   font-size: 11px;
+}
+
+.det.promo-linea {
+  color: var(--rojo-texto);
+  font-weight: 600;
+}
+
+.nota.aviso-cronico {
+  margin: 4px 0 0;
+  color: var(--aviso-texto);
+  font-size: 13px;
 }
 
 .nota.error {

@@ -8,6 +8,7 @@ export const MENU = [
       { nombre: 'Caja', ruta: 'caja', permisos: ['caja.vender'] },
       { nombre: 'Clientes', ruta: 'clientes', permisos: ['clientes.ver'] },
       { nombre: 'Créditos', ruta: 'creditos', permisos: ['creditos.ver'] },
+      { nombre: 'Promociones', ruta: 'promociones', permisos: ['promociones.ver'] },
     ],
   },
   {
