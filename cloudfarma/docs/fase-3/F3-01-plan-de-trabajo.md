@@ -163,6 +163,8 @@ Documentos: [12 Promociones](../12-promociones.md) §12.5 [MVP], [11-05 Lotes](.
 
 Documentos: [10 Tablero](../10-tablero.md), [13 Alertas](../13-alertas-y-auditoria.md) §13.1 y §13.2 · Boceto 09.
 
+**Estado: listo (2026-12-13).** Decisiones en ADR-039; pruebas en `backend/tests/test_tablero.py` y el recorrido `e2e/tablero.py`; carga en `backend/pruebas_carga.py`. Cierre de la fase en [F3-02](F3-02-cierre-de-fase.md). Los umbrales de «Para revisar esta semana» son configurables [POR VERIFICAR con las droguerías piloto].
+
 | # | Tarea |
 |---|---|
 | 7.1 | **Indicadores**: ventas hoy (contra el mismo día de la semana pasada), utilidad bruta y margen (solo con `ver.costos`; si faltan costos, la tarjeta explica por qué), ventas registradas y ticket promedio, efectivo esperado en caja |
@@ -173,7 +175,7 @@ Documentos: [10 Tablero](../10-tablero.md), [13 Alertas](../13-alertas-y-auditor
 | 7.6 | La tarjeta *Farmacia y cumplimiento* muestra solo lo que ya existe (productos sin INVIMA, controlados dispensados) y deja el espacio de temperatura y SISMED para la fase 4 |
 | 7.7 | Versión celular del tablero: una columna con indicadores y alertas |
 | 7.8 | *Armar pedido sugerido* abre desde el tablero el mismo diálogo de Compras (bloque 2) y suma la exportación a **PDF** |
-| 7.8 | **Cierre de fase**: F3-02 con la evidencia de cada bloque, revisión de seguridad (las rutas nuevas entran en `test_seguridad.py`), carga (tablero con 6.000 productos y 90 días de ventas, meta de [19-requisitos](../19-requisitos-no-funcionales.md)) y pendientes |
+| 7.9 | **Cierre de fase**: F3-02 con la evidencia de cada bloque, revisión de seguridad (las rutas nuevas entran en `test_seguridad.py`), carga (tablero con 6.000 productos y 90 días de ventas, meta de [19-requisitos](../19-requisitos-no-funcionales.md)) y pendientes |
 
 **Pruebas:**
 - Los indicadores cuadran con las ventas de prueba.

@@ -6,7 +6,7 @@ import { formatMoney } from '@/utils/format'
 import AppModal from '@/components/AppModal.vue'
 
 // Pedido sugerido (11-04, flujo 3): lo que está en el mínimo o agotado con ventas perdidas, redondeado a la presentación de
-// compra. Las cantidades se ajustan aquí y se exporta a Excel o se arma el mensaje de WhatsApp. No hay órdenes de compra.
+// compra. Las cantidades se ajustan aquí y se exporta a Excel o PDF, o se arma el mensaje de WhatsApp. No hay órdenes de compra.
 const props = defineProps({ sedeId: { type: String, default: null } })
 const emit = defineEmits(['cerrar'])
 const { busy, attempt, quiet } = useAction()
@@ -32,8 +32,8 @@ function cuerpo() {
            items: (datos.value?.items || []).map((i) => ({ producto_id: i.producto_id, cantidad: Number(cantidades.value[i.producto_id] || 0) })) }
 }
 
-async function exportar() {
-  await attempt(() => descargar('/compra/sugerencia_exportar', cuerpo()))
+async function exportar(formato = 'xlsx') {
+  await attempt(() => descargar('/compra/sugerencia_exportar', { ...cuerpo(), formato }))
 }
 
 const mensaje = computed(() => {
@@ -99,7 +99,8 @@ onMounted(cargar)
         <div class="acciones">
           <button class="btn btn-secundario" type="button" :disabled="busy || !elegidos.length" @click="copiar">Copiar texto</button>
           <button class="btn btn-secundario" type="button" :disabled="busy || !elegidos.length" @click="whatsapp">Enviar por WhatsApp</button>
-          <button class="btn" type="button" :disabled="busy || !elegidos.length" @click="exportar">Exportar a Excel</button>
+          <button class="btn btn-secundario" type="button" :disabled="busy || !elegidos.length" @click="exportar('pdf')">Descargar PDF</button>
+          <button class="btn" type="button" :disabled="busy || !elegidos.length" @click="exportar('xlsx')">Exportar a Excel</button>
         </div>
       </div>
     </div>

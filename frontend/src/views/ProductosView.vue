@@ -25,7 +25,8 @@ const CONTEO = { sin_foto: 'sin_foto', sin_invima: 'sin_invima', incompletos: 'i
 const TIPOS_DOC = { registro_invima: 'Registro INVIMA', ficha_tecnica: 'Ficha técnica', certificado_analisis: 'Certificado de análisis', otro: 'Otro' }
 
 const q = ref('')
-const filtro = ref('')
+// El tablero abre Productos con ?filtro=sin_invima
+const filtro = ref(FILTROS.some(([f]) => f === route.query.filtro) ? route.query.filtro : '')
 const estado = ref('activos')
 const lista = ref({ productos: [], total: 0, siguiente: null, conteos: {} })
 const opciones = ref(null)

@@ -158,6 +158,10 @@ PARAMETROS_EMPRESA = {
     # días de un tratamiento típico de uso crónico para advertir al liquidar (RN-PRM-06) [POR VERIFICAR con el regente]
     "promocion_margen_minimo_pct": {"valor": 0},
     "tratamiento_cronico_dias": {"valor": 30},
+    # Alertas inteligentes (13.2, F3-01 tarea 7.4): la semana contra el promedio de las 4 anteriores. Los valores son los ejemplos
+    # del documento [POR VERIFICAR con las droguerías piloto]
+    "alertas_inteligentes": {"mermas_pct": 30, "descuadres_turnos": 3, "dejo_de_venderse_pct": 20, "dejo_de_venderse_minimo": 5,
+                             "descuentos_veces": 2, "ventas_perdidas_minimo": 5},
 }
 
 

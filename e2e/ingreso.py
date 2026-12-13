@@ -31,7 +31,8 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="¿A qué droguería entras?")).to_be_visible()
     shot(page, "03-elegir")
     page.get_by_role("button", name="Droguería San Jorge").click()
-    expect(page.get_by_role("heading", name="Clientes", exact=True)).to_be_visible()
+    # El contador cae en su inicio, con sus exportes (F3-01 tarea 7.5)
+    expect(page.get_by_role("heading", name="Tus exportes")).to_be_visible()
 
     cel = contexto(b, 390, 844)
     ingresar(cel, "regente@lasalud.demo")

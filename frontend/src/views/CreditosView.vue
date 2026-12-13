@@ -20,7 +20,7 @@ const { busy, attempt, quiet } = useAction()
 
 const datos = ref(null)
 const q = ref('')
-const filtro = ref('todos')
+const filtro = ref(['al_dia', 'vence_semana', 'en_mora', 'pagados'].includes(route.query.filtro) ? route.query.filtro : 'todos')
 const elegido = ref(null)
 const abonando = ref(null) // { creditos, creditoId, cliente }
 const anulando = ref(null) // abono

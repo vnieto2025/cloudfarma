@@ -19,6 +19,10 @@ const editar = ref(null)
 const PLANTILLAS = { administrador: 'Administrador', regente: 'Regente', cajero: 'Cajero', bodega: 'Bodega', contador: 'Contador' }
 const CANALES = { impreso: 'Impreso', qr: 'QR en pantalla', whatsapp: 'WhatsApp', correo: 'Correo', ninguno: 'Ninguno' }
 const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion', 'compra_variacion_costo_pct', 'sugerencia_ventas_perdidas_dias', 'gasto_soporte_obligatorio_desde', 'promocion_margen_minimo_pct', 'tratamiento_cronico_dias']
+// Umbrales de las alertas inteligentes (13.2): la semana contra el promedio de las 4 anteriores
+const CAMPOS_ALERTAS = [['mermas_pct', 'Mermas por vencimiento: % sobre el promedio'], ['descuadres_turnos', 'Descuadres: turnos seguidos'],
+  ['dejo_de_venderse_pct', 'Dejó de venderse: menos del % de su promedio'], ['dejo_de_venderse_minimo', 'Dejó de venderse: unidades por semana mínimas'],
+  ['descuentos_veces', 'Descuentos o anulaciones: veces el promedio'], ['ventas_perdidas_minimo', 'Ventas perdidas: búsquedas en la semana']]
 const FOTO_FORMULA = { nunca: 'Nunca', controlados: 'Solo en controlados', siempre: 'Siempre' }
 const ETIQUETAS_NUMERO = {
   alerta_vencimiento_dias: 'Días antes del vencimiento', descuento_manual_umbral_pct: 'Porcentaje',
@@ -42,6 +46,7 @@ function texto(p) {
   if (v == null) return '—'
   switch (p.clave) {
     case 'semaforo_vencimiento': return `Rojo ≤ ${v.rojo_dias} días · ámbar ≤ ${v.ambar_dias} días`
+    case 'alertas_inteligentes': return `Mermas +${v.mermas_pct} % · ${v.descuadres_turnos} turnos con descuadre · descuentos ${v.descuentos_veces}×`
     case 'alerta_vencimiento_dias': return `${v.valor} días antes`
     case 'descuento_manual_umbral_pct': return `${v.valor} %`
     case 'precio_cantidades_mixtas': return v.modo === 'optimizar' ? 'El mejor precio para el cliente' : 'Precio por unidad'
@@ -100,6 +105,7 @@ async function guardarParametro() {
   if (clave === 'denominaciones') enviar = String(valor).split(/[,\s]+/).filter(Boolean).map((d) => Number(d.replace(/\D/g, '')))
   if (NUMERICOS.includes(clave)) enviar = { valor: Number(valor.valor) }
   if (clave === 'semaforo_vencimiento') enviar = { rojo_dias: Number(valor.rojo_dias), ambar_dias: Number(valor.ambar_dias) }
+  if (clave === 'alertas_inteligentes') enviar = Object.fromEntries(CAMPOS_ALERTAS.map(([k]) => [k, Number(valor[k])]))
   const r = await attempt(() => postData('/empresa/guardar_parametro', { clave, valor: enviar, vigente_desde: desde || null }),
     { success: 'Parámetro guardado.' })
   if (r === undefined) return
@@ -167,6 +173,10 @@ onMounted(load)
               <input id="p-rojo" v-model="editar.valor.rojo_dias" class="input" type="number" min="1" required></div>
             <div class="field"><label for="p-ambar">Ámbar: faltan hasta (días)</label>
               <input id="p-ambar" v-model="editar.valor.ambar_dias" class="input" type="number" min="2" required></div>
+          </template>
+          <template v-else-if="editar.clave === 'alertas_inteligentes'">
+            <div v-for="[k, etiqueta] in CAMPOS_ALERTAS" :key="k" class="field"><label :for="`p-${k}`">{{ etiqueta }}</label>
+              <input :id="`p-${k}`" v-model="editar.valor[k]" class="input" type="number" min="1" required></div>
           </template>
           <div v-else-if="NUMERICOS.includes(editar.clave)" class="field">
             <label for="p-valor">{{ ETIQUETAS_NUMERO[editar.clave] }}</label>

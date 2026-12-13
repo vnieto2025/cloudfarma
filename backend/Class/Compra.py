@@ -796,8 +796,17 @@ class Compra:
                 continue
             filas.append([i["producto"], i["laboratorio"], i["presentacion"], cantidad, cantidad * i["factor"], i["existencia"], i["minimo"],
                           i["ventas_perdidas"], i["proveedor"]])
-        self.querys.audit("compras.sugerencia.exportar", "sede", resultado["sede"]["id"], despues={"productos": len(filas)}, commit=True)
-        return respuesta_archivo(f"pedido-sugerido-{fecha_local().isoformat()}", "xlsx", generar_xlsx("Pedido", titulos, filas))
+        formato = "pdf" if data.get("formato") == "pdf" else "xlsx"
+        self.querys.audit("compras.sugerencia.exportar", "sede", resultado["sede"]["id"], despues={"productos": len(filas), "formato": formato},
+                          commit=True)
+        nombre = f"pedido-sugerido-{fecha_local().isoformat()}"
+        if formato == "pdf":
+            from Utils.pdf import generar_pdf
+            proveedor = next((p["nombre"] for p in resultado["proveedores"] if str(p["id"]) == str(data.get("proveedor_id"))), None)
+            subtitulo = f"{resultado['sede']['nombre']} · {fecha_local().isoformat()}" + (f" · Proveedor: {proveedor}" if proveedor else "")
+            return respuesta_archivo(nombre, "pdf", generar_pdf("Pedido sugerido", subtitulo, titulos, filas,
+                                                                anchos=[30, 14, 13, 8, 8, 8, 7, 9, 16], numericas={3, 4, 5, 6, 7}))
+        return respuesta_archivo(nombre, "xlsx", generar_xlsx("Pedido", titulos, filas))
 
     # ---------- Compra confirmada ----------
 

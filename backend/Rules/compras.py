@@ -50,5 +50,6 @@ RULES = {
                                      campo("bool", "descartar", p.get("descartar"), False)],
     "/compra/sugerencia": lambda p: [campo("uuid", "sede", p.get("sede_id"), False), campo("uuid", "proveedor", p.get("proveedor_id"), False)],
     "/compra/sugerencia_exportar": lambda p: [campo("uuid", "sede", p.get("sede_id"), False), campo("uuid", "proveedor", p.get("proveedor_id"), False),
-                                              campo("list", "productos", p.get("items"), False)],
+                                              campo("list", "productos", p.get("items"), False),
+                                              campo("opcion", "formato", p.get("formato"), False, opciones=["xlsx", "pdf"])],
 }

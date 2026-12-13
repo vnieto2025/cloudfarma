@@ -6,7 +6,8 @@ Fase 3 del roadmap («Operación MVP»): compras a mano y desde el XML del prove
 
 | Documento | Contenido | Estado |
 |---|---|---|
-| [F3-01-plan-de-trabajo.md](F3-01-plan-de-trabajo.md) | Plan por bloques propuesto por desarrollo, pruebas por bloque, criterio de salida, decisiones por resolver y lo que queda fuera | En curso: bloques 1 a 6 listos |
+| [F3-01-plan-de-trabajo.md](F3-01-plan-de-trabajo.md) | Plan por bloques propuesto por desarrollo, pruebas por bloque, criterio de salida, decisiones por resolver y lo que queda fuera | Listo: los 7 bloques |
+| [F3-02-cierre-de-fase.md](F3-02-cierre-de-fase.md) | Evidencia de cada bloque y del criterio de salida, seguridad, carga y pendientes | **Fase 3 cerrada (2026-12-13)** |
 
 ### Bocetos de la fase
 

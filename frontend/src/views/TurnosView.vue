@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { postData, descargar } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
@@ -22,7 +23,8 @@ const elegido = ref(null)
 const detalle = ref(null)
 const ventas = ref(null)
 const cerrando = ref(false)
-const soloDiferencia = ref(false)
+// El tablero abre Turnos con ?solo_diferencia=1 (descuadres repetidos)
+const soloDiferencia = ref(Boolean(useRoute().query.solo_diferencia))
 const anulando = ref(null) // { motivo, codigo }
 const recerrando = ref(null) // id del turno por cerrar
 const puedeAnularCierre = computed(() => auth.can('caja.anular_cierre'))

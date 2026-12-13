@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { postData } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
@@ -58,7 +59,8 @@ const FILTROS = [
 ]
 
 const pestana = ref('registros')
-const filtros = ref({ desde: '', hasta: '', accion: '', usuario_id: '' })
+// El tablero abre Auditoría con ?usuario_id= (descuentos o anulaciones fuera de lo normal)
+const filtros = ref({ desde: '', hasta: '', accion: '', usuario_id: String(useRoute().query.usuario_id || '') })
 const registros = ref([])
 const siguiente = ref(null)
 const usuarios = ref([])

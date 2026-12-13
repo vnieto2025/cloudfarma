@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { MENU } from '@/utils/menu'
+import { MENU, itemVisible } from '@/utils/menu'
 import AppLayout from '@/layouts/AppLayout.vue'
 
 // Cada pantalla declara en meta.permisos lo que exige (basta uno); el backend lo vuelve a verificar
@@ -63,10 +63,11 @@ function primeraPestana(auth) {
   return { name: 'config-impuestos' }
 }
 
-// Primera pantalla del menú que el usuario puede abrir; si no hay ninguna, la de bienvenida
+// Primera pantalla del menú que el usuario puede abrir (F3-01 tarea 7.5): el tablero si lo ve, la caja si vende, el inicio
+// de su rol (bodega, contador) o, si no hay ninguna, la de bienvenida
 export function primeraPantalla(auth) {
   for (const grupo of MENU) {
-    const item = grupo.items.find((i) => router.hasRoute(i.ruta) && auth.can(...i.permisos))
+    const item = grupo.items.find((i) => itemVisible(i, auth, router))
     if (item) return { name: item.ruta }
   }
   return { name: 'inicio' }

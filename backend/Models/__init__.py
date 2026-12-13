@@ -76,3 +76,4 @@ from Models.credito_model import CreditoModel, CuotaModel, AbonoModel, AbonoAnul
 from Models.cartera_model import CuentaBancariaModel, MovimientoBancarioModel, CuentaPorPagarModel, PagoProveedorModel, PagoProveedorAnulacionModel  # noqa: F401
 from Models.gasto_model import CategoriaGastoModel, CajaMenorModel, GastoModel, GastoAnulacionModel, MovimientoCajaMenorModel, CierreAnulacionModel  # noqa: F401
 from Models.promocion_model import PromocionModel  # noqa: F401
+from Models.alerta_model import AlertaModel  # noqa: F401

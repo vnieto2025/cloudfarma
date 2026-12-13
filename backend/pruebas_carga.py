@@ -1,6 +1,6 @@
 """
 Pruebas de carga de la fase 1 (F1-05 6.3): catálogo de 6.000 productos y 20.000 lotes; búsqueda por nombre < 200 ms en
-el servidor. Arma una base propia (DB_NAME_CARGA, por defecto cloudfarma_carga), la llena y mide las rutas más usadas
+el servidor. Fase 3 (F3-01 bloque 7): 90 días de ventas (≈150 por día) y el tablero con sus alertas en menos de 1 s. Arma una base propia (DB_NAME_CARGA, por defecto cloudfarma_carga), la llena y mide las rutas más usadas
 a través de la aplicación (middleware, sesión, RLS y serialización incluidos).
 
 Uso:  env\\Scripts\\python pruebas_carga.py            (recrea la base y mide)
@@ -25,6 +25,9 @@ PRODUCTOS = 6000
 LOTES = 20000
 REPETICIONES = 30
 OBJETIVO_MS = 200
+DIAS_VENTAS = 90
+VENTAS_DIA = 150
+OBJETIVO_TABLERO_MS = 1000  # [POR VERIFICAR con los pilotos] el tablero no está en la caja: no aplica el p95 de 300 ms
 
 PRINCIPIOS = ["Acetaminofén", "Ibuprofeno", "Naproxeno", "Diclofenaco", "Loratadina", "Cetirizina", "Amoxicilina", "Azitromicina",
               "Cefalexina", "Ciprofloxacina", "Omeprazol", "Esomeprazol", "Ranitidina", "Metformina", "Glibenclamida", "Losartán",
@@ -116,8 +119,64 @@ def llenar():
         c.execute(text("INSERT INTO movimiento_inventario (id, empresa_id, sede_id, producto_id, lote_id, ubicacion_id, tipo, unidades, delta_caja_abierta, "
                        "documento_tipo, documento_id, usuario_id, sin_conexion, ocurrido_en, creado_en) VALUES (:id, :e, :s, :p, :l, :u, 'carga_inicial', :q, 0, "
                        "'ajuste', :d, :us, false, now(), now())"), movimientos)
+        llenar_ventas(c, azar, empresa, sede, usuario, productos, presentaciones, lotes, existencias)
         c.execute(text("ANALYZE"))
     return codigos[1234]["c"]
+
+
+def llenar_ventas(c, azar, empresa, sede, usuario, productos, presentaciones, lotes, existencias):
+    """ 90 días de ventas finalizadas entre las 7 a. m. y las 9 p. m.; las de hoy con su lote y costo (para la utilidad), y
+        ventas perdidas para "Para revisar esta semana" """
+    from datetime import datetime, timezone
+    from sqlalchemy import text
+    caja = c.execute(text("SELECT id FROM caja WHERE sede_id = :s LIMIT 1"), {"s": sede}).scalar()
+    blister = {x["p"]: x for x in presentaciones if x["f"] == 10}
+    lote_de = {}
+    for lote, existencia in zip(lotes, existencias):
+        lote_de.setdefault(lote["p"], (lote["id"], existencia["u"]))
+    ahora = datetime.now(timezone.utc)
+    ventas, lineas, lineas_lote, movimientos, perdidas = [], [], [], [], []
+    for dia in range(DIAS_VENTAS, -1, -1):
+        for _ in range(VENTAS_DIA if dia else VENTAS_DIA // 2):
+            # Hora de Colombia (UTC−5) entre las 7 y las 21; hoy, solo lo que ya pasó
+            momento = (ahora - timedelta(days=dia)).replace(hour=12, minute=0, second=0, microsecond=0) + timedelta(minutes=azar.randint(0, 14 * 60 - 1))
+            if momento > ahora:
+                momento = ahora - timedelta(minutes=azar.randint(1, 600))
+            vid = uuid.uuid7()
+            total = 0
+            for numero in range(1, azar.randint(1, 3) + 1):
+                producto = productos[int(azar.paretovariate(1.2) * 37) % PRODUCTOS]
+                pres = blister[producto["id"]]
+                cantidad = azar.randint(1, 3)
+                valor = pres["pr"] * cantidad
+                total += valor
+                lid = uuid.uuid7()
+                lineas.append({"id": lid, "e": empresa, "v": vid, "n": numero, "p": producto["id"], "pr": pres["id"], "d": producto["n"], "c": cantidad,
+                               "u": cantidad * 10, "pu": pres["pr"], "t": valor, "m": momento})
+                if dia == 0 and producto["id"] in lote_de:
+                    mid = uuid.uuid7()
+                    lote, ubicacion = lote_de[producto["id"]]
+                    movimientos.append({"id": mid, "e": empresa, "s": sede, "p": producto["id"], "l": lote, "u": ubicacion, "q": -cantidad * 10,
+                                        "d": vid, "us": usuario, "m": momento})
+                    lineas_lote.append({"id": uuid.uuid7(), "e": empresa, "vl": lid, "l": lote, "u": ubicacion, "q": cantidad * 10,
+                                        "c": pres["pr"] * 60, "mv": mid})
+            ventas.append({"id": vid, "e": empresa, "s": sede, "c": caja, "u": usuario, "t": total, "m": momento})
+        for _ in range(azar.randint(2, 8)):
+            perdidas.append({"id": uuid.uuid7(), "e": empresa, "s": sede, "p": productos[azar.randint(0, 200)]["id"], "u": usuario,
+                             "m": ahora - timedelta(days=dia, minutes=azar.randint(0, 600))})
+    c.execute(text("""INSERT INTO venta (id, empresa_id, sede_id, caja_id, usuario_id, estado, subtotal, descuentos, impuestos, total,
+                      finalizada_en, creado_en, actualizado_en) VALUES (:id, :e, :s, :c, :u, 'finalizada', :t, 0, 0, :t, :m, :m, :m)"""), ventas)
+    c.execute(text("""INSERT INTO venta_linea (id, empresa_id, venta_id, numero, producto_id, presentacion_id, descripcion, cantidad, unidades,
+                      precio_unitario, bruto, total, creado_en) VALUES (:id, :e, :v, :n, :p, :pr, :d, :c, :u, :pu, :t, :t, :m)"""), lineas)
+    if movimientos:
+        c.execute(text("INSERT INTO movimiento_inventario (id, empresa_id, sede_id, producto_id, lote_id, ubicacion_id, tipo, unidades, delta_caja_abierta, "
+                       "documento_tipo, documento_id, usuario_id, sin_conexion, ocurrido_en, creado_en) VALUES (:id, :e, :s, :p, :l, :u, 'venta', :q, 0, "
+                       "'venta', :d, :us, false, :m, :m)"), movimientos)
+        c.execute(text("INSERT INTO venta_linea_lote (id, empresa_id, venta_linea_id, lote_id, ubicacion_id, unidades, costo_unitario_milesimas, movimiento_id) "
+                       "VALUES (:id, :e, :vl, :l, :u, :q, :c, :mv)"), lineas_lote)
+    c.execute(text("""INSERT INTO venta_perdida (id, empresa_id, sede_id, producto_id, unidades, resultado, usuario_id, creado_en)
+                      VALUES (:id, :e, :s, :p, 1, 'nada', :u, :m)"""), perdidas)
+    print(f"{len(ventas)} ventas con {len(lineas)} líneas en {DIAS_VENTAS} días")
 
 
 def medir(codigo_muestra=None):
@@ -143,6 +202,9 @@ def medir(codigo_muestra=None):
         ("Lotes por vencer", "/inventario/lotes", {"filtro": "por_vencer"}),
         # Fase 2: lo que descarga la caja al abrir (09-caja §9.16: abrir con 6.000 productos en menos de 3 s)
         ("Catálogo de la caja (6.000 productos)", "/caja/catalogo", {}),
+        # Fase 3: el tablero con 90 días de ventas; «recalculando» incluye las alertas inteligentes (5 semanas de ventas)
+        ("Tablero", "/tablero/resumen", {}),
+        ("Tablero recalculando alertas", "/tablero/resumen", {"recalcular": True}),
     ]
     filas = []
     for nombre, ruta, cuerpo in casos:
@@ -156,7 +218,7 @@ def medir(codigo_muestra=None):
         filas.append((nombre, statistics.median(tiempos), tiempos[int(len(tiempos) * 0.95) - 1]))
     print(f"\n{'Caso':40} {'mediana':>10} {'p95':>10}")
     for nombre, mediana, p95 in filas:
-        marca = "" if p95 < OBJETIVO_MS or "Lotes" in nombre or "Catálogo" in nombre else "  ← sobre 200 ms"
+        marca = "" if p95 < OBJETIVO_MS or any(x in nombre for x in ("Lotes", "Catálogo", "Tablero")) else "  ← sobre 200 ms"
         print(f"{nombre:40} {mediana:8.0f} ms {p95:8.0f} ms{marca}")
     busquedas = [f for f in filas if f[0].startswith(("Buscar", "Escanear"))]
     ok = all(p95 < OBJETIVO_MS for _, _, p95 in busquedas)
@@ -165,6 +227,11 @@ def medir(codigo_muestra=None):
     if catalogo:
         print("Catálogo de la caja < 3 s (p95):", "SÍ" if catalogo[2] < 3000 else "NO")
         ok = ok and catalogo[2] < 3000
+    tablero = [f for f in filas if f[0].startswith("Tablero")]
+    if tablero:
+        bien = all(p95 < OBJETIVO_TABLERO_MS for _, _, p95 in tablero)
+        print(f"Tablero < {OBJETIVO_TABLERO_MS} ms (p95):", "SÍ" if bien else "NO")
+        ok = ok and bien
     return ok
 
 

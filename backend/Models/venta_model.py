@@ -16,6 +16,8 @@ class VentaModel(DeEmpresa, BASE):
         UniqueConstraint("empresa_id", "clave_idempotencia"),
         Index("venta_abiertas", "caja_id", postgresql_where=text("estado IN ('borrador','en_espera')")),
         Index("venta_token", "token_publico", unique=True, postgresql_where=text("token_publico IS NOT NULL")),
+        # Tablero (F3-01 bloque 7): ventas de la sede por fecha
+        Index("venta_sede_fecha", "sede_id", "finalizada_en", postgresql_where=text("finalizada_en IS NOT NULL")),
     )
 
     sede_id = Column(Uuid, ForeignKey("sede.id"), nullable=False)

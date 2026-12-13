@@ -13,6 +13,7 @@ from Utils.tools import CustomException
 TIPOS = {
     "csv": "text/csv; charset=utf-8",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "pdf": "application/pdf",
 }
 # Una hoja de cálculo ejecuta como fórmula el texto que empieza así: un cliente llamado "=HYPERLINK(...)" no debe poder hacerlo
 INICIOS_DE_FORMULA = ("=", "+", "-", "@", "\t", "\r")

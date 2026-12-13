@@ -31,6 +31,7 @@ NOMBRES_PARAMETRO = {
     "gasto_soporte_obligatorio_desde": "Soporte obligatorio en gastos desde",
     "promocion_margen_minimo_pct": "Margen mínimo que respetan las promociones",
     "tratamiento_cronico_dias": "Tratamiento típico de uso crónico",
+    "alertas_inteligentes": "Umbrales de «Para revisar esta semana»",
 }
 
 CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
@@ -101,6 +102,14 @@ def validar_parametro(clave: str, valor):
         return {"valor": entero((valor or {}).get("valor"), 1, 180, "Los días de ventas perdidas")}
     if clave == "promocion_margen_minimo_pct":
         return {"valor": entero((valor or {}).get("valor"), 0, 100, "El margen mínimo")}
+    if clave == "alertas_inteligentes":
+        v = valor or {}
+        return {"mermas_pct": entero(v.get("mermas_pct"), 1, 1000, "El aumento de mermas"),
+                "descuadres_turnos": entero(v.get("descuadres_turnos"), 2, 20, "Los turnos seguidos con descuadre"),
+                "dejo_de_venderse_pct": entero(v.get("dejo_de_venderse_pct"), 1, 99, "El porcentaje de «dejó de venderse»"),
+                "dejo_de_venderse_minimo": entero(v.get("dejo_de_venderse_minimo"), 1, 10000, "Las unidades mínimas por semana"),
+                "descuentos_veces": entero(v.get("descuentos_veces"), 2, 20, "Las veces sobre el promedio"),
+                "ventas_perdidas_minimo": entero(v.get("ventas_perdidas_minimo"), 1, 1000, "Las búsquedas sin existencia")}
     if clave == "tratamiento_cronico_dias":
         return {"valor": entero((valor or {}).get("valor"), 1, 365, "Los días de tratamiento")}
     if clave == "gasto_soporte_obligatorio_desde":

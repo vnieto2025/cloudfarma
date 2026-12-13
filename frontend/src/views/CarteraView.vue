@@ -28,7 +28,7 @@ const puedeAnular = computed(() => auth.can('cartera.anular_pago'))
 const puedeBancos = computed(() => auth.can('bancos.editar'))
 
 const q = ref('')
-const filtro = ref('todas')
+const filtro = ref(FILTROS.some(([f]) => f === route.query.filtro) ? route.query.filtro : 'todas')
 const pagar = ref(null) // lista por pagar
 const elegida = ref(null) // detalle de la cuenta por pagar
 const cobrar = ref(null)

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { postData } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
@@ -16,12 +16,14 @@ import PromocionDialog from '@/components/promociones/PromocionDialog.vue'
 // (F3-01 tarea 6.4): las reglas activas y lo de este mes. La liquidación es una promoción: se edita aquí o en Promociones.
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 const { busy, attempt, quiet } = useAction()
 
 const FILTROS = [['todos', 'Todos'], ['por_vencer', 'Por vencer'], ['vencidos', 'Vencidos'], ['cuarentena', 'En cuarentena'],
   ['con_liquidacion', 'Con liquidación activa']]
 const sedeId = ref(auth.usuario?.sedes?.[0]?.id)
-const filtro = ref('todos')
+// El tablero abre Lotes con ?filtro=vencidos o ?filtro=por_vencer
+const filtro = ref(FILTROS.some(([f]) => f === route.query.filtro) ? route.query.filtro : 'todos')
 const q = ref('')
 const datos = ref(null)
 const ubicaciones = ref([])

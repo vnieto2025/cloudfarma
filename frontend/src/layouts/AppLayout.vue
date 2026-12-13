@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { MENU } from '@/utils/menu'
+import { MENU, itemVisible } from '@/utils/menu'
 import { mediaUrl } from '@/services/api'
 
 // Menú lateral de 248 px y área de contenido (docs/08-navegacion.md)
@@ -13,7 +13,7 @@ const abierto = ref(false)
 
 const grupos = computed(() => MENU.map((grupo) => ({
   ...grupo,
-  items: grupo.items.filter((item) => router.hasRoute(item.ruta) && auth.can(...item.permisos)),
+  items: grupo.items.filter((item) => itemVisible(item, auth, router)),
 })).filter((grupo) => grupo.items.length))
 
 // Canal de soporte (WhatsApp o correo) definido al desplegar

@@ -1,7 +1,14 @@
 // Menú lateral exacto (docs/08-navegacion.md §8.1). Cada ítem aparece si el rol tiene alguno de sus permisos
 // y si su pantalla ya existe (ruta registrada en el router): las de fases siguientes se suman solas.
 export const MENU = [
-  { grupo: 'INICIO', items: [{ nombre: 'Tablero', ruta: 'tablero', permisos: ['tablero.ver'] }] },
+  {
+    grupo: 'INICIO',
+    items: [
+      { nombre: 'Tablero', ruta: 'tablero', permisos: ['tablero.ver'] },
+      // Bodega y contador (F3-01 tarea 7.5): quien ve el tablero o vende no lo necesita
+      { nombre: 'Inicio', ruta: 'inicio', permisos: ['compras.ver', 'inventario.ver', 'reportes.ver'], salvo: ['tablero.ver', 'caja.vender'] },
+    ],
+  },
   {
     grupo: 'VENDER',
     items: [
@@ -44,3 +51,8 @@ export const MENU = [
     ],
   },
 ]
+
+// Un ítem se ve si su pantalla existe, el rol tiene alguno de sus permisos y ninguno de los de `salvo`
+export function itemVisible(item, auth, router) {
+  return router.hasRoute(item.ruta) && auth.can(...item.permisos) && !(item.salvo || []).some((p) => auth.can(p))
+}
