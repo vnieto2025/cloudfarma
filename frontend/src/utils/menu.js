@@ -38,7 +38,7 @@ export const MENU = [
   {
     grupo: 'FARMACIA',
     items: [
-      { nombre: 'Controlados', ruta: 'controlados', permisos: ['ver.datos_sensibles'] },
+      { nombre: 'Controlados', ruta: 'controlados', permisos: ['controlados.ver'] },
       { nombre: 'Temperatura', ruta: 'temperatura', permisos: ['inventario.ver'] },
       { nombre: 'SISMED', ruta: 'sismed', permisos: ['reportes.ver'] },
     ],

@@ -44,6 +44,7 @@ from Router.Cliente import cliente_router
 from Router.Formula import formula_router
 from Router.Devolucion import devolucion_router
 from Router.Compra import compra_router
+from Router.Controlado import controlado_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -111,6 +112,7 @@ app.include_router(cliente_router)
 app.include_router(formula_router)
 app.include_router(devolucion_router)
 app.include_router(compra_router)
+app.include_router(controlado_router)
 app.include_router(credito_router)
 app.include_router(cartera_router)
 app.include_router(gasto_router)

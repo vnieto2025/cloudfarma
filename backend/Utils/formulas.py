@@ -23,6 +23,12 @@ LADO_MAXIMO = 2000
 HORAS_TEMPORAL = 24
 
 
+def documento_limpio(documento):
+    """ «1.020.334.556» y «1020334556» son el mismo documento """
+    import re
+    return re.sub(r"[\s.\-]", "", str(documento)).upper() if documento else documento
+
+
 def huella(tipo_documento: str, documento: str) -> str:
     """ Permite buscar el historial de un paciente sin guardar su documento en claro """
     llave = (os.getenv("CLAVE_CIFRADO") or os.getenv("MY_SECRET_KEY") or "").encode()

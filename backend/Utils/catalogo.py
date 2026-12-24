@@ -54,6 +54,10 @@ PERMISOS = {
     "gastos.registrar": ("gastos", "accion", False, "Registrar gastos (desde la caja, la caja menor o el banco)"),
     "gastos.anular": ("gastos", "accion", True, "Anular un gasto"),
     "gastos.configurar": ("gastos", "accion", False, "Categorías de gasto, fondo y reembolso de la caja menor"),
+    # Controlados (11-10, F4-01 bloque 1): la lista muestra al paciente enmascarado; verlo completo pide ver.datos_sensibles
+    "controlados.ver": ("controlados", "modulo", False, "Ver dispensaciones de controlados y el directorio de médicos"),
+    "controlados.editar": ("controlados", "accion", False, "Crear, editar e inactivar médicos prescriptores"),
+    "controlados.exportar": ("controlados", "accion", False, "Exportar dispensaciones y libros de controlados"),
     "ver.costos": ("visibilidad", "visibilidad", False, "Ver costos y márgenes"),
     "ver.utilidad": ("visibilidad", "visibilidad", False, "Ver utilidad en tablero y reportes"),
     "ver.otras_sedes": ("visibilidad", "visibilidad", False, "Ver existencias de otras sedes"),

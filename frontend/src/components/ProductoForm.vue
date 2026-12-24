@@ -38,7 +38,7 @@ function desdeFicha(f) {
   return {
     ...vacio(), ...f, laboratorio_nombre: f.laboratorio || '', categoria_id: f.categoria_id || '', impuesto_id: f.impuesto_id || '',
     liberacion: f.liberacion || '', poblacion_objetivo: f.poblacion_objetivo || '', forma_farmaceutica: f.forma_farmaceutica || '',
-    temp_min: f.temp_min ?? '', temp_max: f.temp_max ?? '', registro_invima_vence: f.registro_invima_vence || '',
+    temp_min: f.temp_min ?? '', temp_max: f.temp_max ?? '', registro_invima_vence: f.registro_invima_vence || '', libro_grupo: f.libro_grupo || '',
     minimo: f.minimo_u != null ? f.minimo_u / compra : '', maximo: f.maximo_u != null ? f.maximo_u / compra : '',
     principios: f.principios.map((p) => ({ ...p, valor: String(Number(p.valor)) })),
     presentaciones: f.presentaciones.map((p) => ({ ...p, precio: p.precio ?? '', codigosTexto: p.codigos.map((c) => c.codigo).join(', '),
@@ -214,6 +214,10 @@ async function guardar() {
             <input id="pf-invima" v-model="form.registro_invima" class="input" maxlength="40" :required="medicamento"></div>
           <div class="field"><label for="pf-invima-vence">Vence el registro</label>
             <input id="pf-invima-vence" v-model="form.registro_invima_vence" class="input" type="date"></div>
+          <div class="field"><label for="pf-libro">Libro de movimientos</label>
+            <input id="pf-libro" v-model="form.libro_grupo" class="input" maxlength="40" list="pf-libros"
+                   :placeholder="form.tipo_venta === 'controlado' ? 'Controlados (automático)' : 'Ninguno · por ejemplo, Antibióticos'">
+            <datalist id="pf-libros"><option v-for="l in opciones.libros || []" :key="l" :value="l" /></datalist></div>
           <div class="field"><label for="pf-poblacion">Población</label>
             <select id="pf-poblacion" v-model="form.poblacion_objetivo" class="input">
               <option value="">General</option><option value="pediatrico">Pediátrico</option><option value="adulto">Adulto</option><option value="geriatrico">Geriátrico</option>

@@ -40,6 +40,7 @@ const router = createRouter({
         { path: 'turnos', name: 'turnos', component: () => import('@/views/TurnosView.vue'), meta: { permisos: ['caja.vender', 'caja.turnos', 'reportes.ver'] } },
         { path: 'clientes', name: 'clientes', component: () => import('@/views/ClientesView.vue'), meta: { permisos: ['clientes.ver'] } },
         { path: 'promociones', name: 'promociones', component: () => import('@/views/PromocionesView.vue'), meta: { permisos: ['promociones.ver'] } },
+        { path: 'controlados', name: 'controlados', component: () => import('@/views/ControladosView.vue'), meta: { permisos: ['controlados.ver'] } },
         { path: 'gastos', name: 'gastos', component: () => import('@/views/GastosView.vue'), meta: { permisos: ['gastos.ver'] } },
         { path: 'cartera', name: 'cartera', component: () => import('@/views/CarteraView.vue'), meta: { permisos: ['cartera.ver'] } },
         { path: 'creditos', name: 'creditos', component: () => import('@/views/CreditosView.vue'), meta: { permisos: ['creditos.ver'] } },

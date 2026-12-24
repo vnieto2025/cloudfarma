@@ -306,6 +306,15 @@ def proveedores_demo(db, empresa_id):
     db.flush()
 
 
+def medicos_demo(db, empresa_id):
+    """ Directorio de médicos prescriptores de ejemplo (RN-CTR-04, solo --demo). Registros inventados para pruebas """
+    from Models.medico_model import MedicoModel
+    for nombre, registro, especialidad in [("Andrés Mejía Ruiz", "RM-10215", "Psiquiatría"), ("Laura Pardo Gil", "RM-22880", "Neurología"),
+                                           ("Camilo Vélez Ríos", "RM-31563", "Medicina general")]:
+        db.add(MedicoModel({"id": nuevo_id(), "empresa_id": empresa_id, "nombre": nombre, "registro_profesional": registro,
+                            "especialidad": especialidad}))
+
+
 def bancos_demo(db, empresa_id, usuario_id):
     """ Dos cuentas con su saldo inicial para la pestaña Bancos de Cartera y pagos (solo --demo) """
     from Models.cartera_model import CuentaBancariaModel, MovimientoBancarioModel
@@ -357,6 +366,7 @@ def demo():
                 inventario_demo(db, creada["empresa_id"], admin_id)
                 clientes_demo(db, creada["empresa_id"], admin_id)
                 proveedores_demo(db, creada["empresa_id"])
+                medicos_demo(db, creada["empresa_id"])
                 bancos_demo(db, creada["empresa_id"], admin_id)
                 caja_menor_demo(db, creada["empresa_id"], creada["sede_id"], admin_id)
             db.commit()

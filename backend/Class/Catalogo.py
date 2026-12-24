@@ -46,6 +46,9 @@ class Catalogo:
             "formas": FORMAS, "tipos_venta": TIPOS_VENTA, "liberaciones": LIBERACIONES, "poblaciones": POBLACIONES,
             "unidades": UNIDADES_CONCENTRACION, "grupos": GRUPOS_CATEGORIA, "tipos_documento": TIPOS_DOCUMENTO,
             "tipos_impuesto": TIPOS_IMPUESTO,
+            # Grupos de libro de movimientos que ya usa la droguería (RN-CTR-03), para sugerirlos en el formulario del producto
+            "libros": [g for (g,) in self.querys.scoped(ProductoModel).with_entities(ProductoModel.libro_grupo).filter(
+                ProductoModel.libro_grupo.isnot(None), ProductoModel.libro_grupo != "").distinct().order_by(ProductoModel.libro_grupo).all()],
         })
 
     # ---------- Auxiliares creados desde el formulario (RN-PRO-03) ----------

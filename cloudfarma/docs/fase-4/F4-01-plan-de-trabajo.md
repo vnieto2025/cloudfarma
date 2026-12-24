@@ -27,9 +27,11 @@ Mucho de esta fase depende de la normativa (P-03) y del proveedor real de factur
 
 Documento: [11-10 Controlados](../modulos/11-10-controlados.md) · Boceto 20.
 
+**Estado: listo (2026-12-24).** Decisiones en ADR-040; pruebas en `backend/tests/test_controlados.py` y el recorrido `e2e/controlados.py`. Controlados queda en el grupo Farmacia del menú. Los grupos de libro se asignan en la ficha del producto. Las pestañas de libro y saldos pasan al bloque 2.
+
 | # | Tarea |
 |---|---|
-| 1.1 | Pantalla **Controlados** (grupo Inventario o Cumplimiento, ver Decisiones) con el banner azul «los datos obligatorios, el formato del libro y los reportes se ajustan a la norma vigente [POR VERIFICAR]» y sus cuatro pestañas. Este bloque hace *Dispensaciones* y *Médicos prescriptores* |
+| 1.1 | Pantalla **Controlados** (grupo Farmacia del menú, ver Decisiones) con el banner azul «los datos obligatorios, el formato del libro y los reportes se ajustan a la norma vigente [POR VERIFICAR]» y sus cuatro pestañas. Este bloque hace *Dispensaciones* y *Médicos prescriptores* |
 | 1.2 | Indicadores: productos controlados, dispensaciones del mes, fórmulas con foto, diferencias en conteo (esta última se llena en el bloque 2) |
 | 1.3 | Tabla de **dispensaciones** con fecha, medicamento, lote, cantidad, paciente **enmascarado**, médico (con registro), número de fórmula y foto, y quién dispensó. Filtros por fecha, producto, médico y sede. Ver el paciente completo o la foto exige `ver.datos_sensibles` y queda en la auditoría como sensible (igual que `/formula/de_venta`) |
 | 1.4 | **Directorio de médicos** (RN-CTR-04): crear, editar e inactivar (no se borran). Buscar por nombre o registro. Avisar cuando un registro está duplicado |
@@ -212,7 +214,7 @@ Se resuelven al empezar el bloque. Lo marcado [POR VERIFICAR] queda configurable
 | Rangos y frecuencia de temperatura y humedad | Valores sugeridos editables y marcados [POR VERIFICAR] | 3 |
 | Estructura, periodicidad y obligados de SISMED | Plantilla configurable; el archivo se valida con la fuente oficial **antes del piloto** | 4 |
 | Precio máximo regulado | Campo opcional; la lista de medicamentos regulados se carga a mano o por importación, sin fuente automática | 4 |
-| Ubicación de Controlados, Temperatura y SISMED en el menú | Grupo nuevo **Cumplimiento** (como los chips de Reportes) | 1, 3, 4 |
+| Ubicación de Controlados, Temperatura y SISMED en el menú | ~~Grupo nuevo Cumplimiento~~ → grupo **Farmacia**, que ya existe en el menú (ADR-040) | 1, 3, 4 |
 | Proveedor real de facturación electrónica (P-01) | Se sigue con el simulado. Sin el adaptador real **no se puede arrancar el piloto**; es la decisión más urgente | 7 |
 | Hosting de producción | Desarrollo propone opciones con costo al llegar al bloque 7; decide el dueño del producto | 7 |
 | Consola de soporte | Solo lo mínimo para atender el piloto (7.6); el resto sigue pospuesto | 7 |

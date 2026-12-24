@@ -272,7 +272,7 @@ class Venta:
         from Models.medico_model import MedicoModel
         from Models.formula_model import FormulaModel
         from Models.formula_linea_model import FormulaLineaModel
-        from Utils.formulas import cifrar_json, huella, confirmar_temporal
+        from Utils.formulas import cifrar_json, huella, confirmar_temporal, documento_limpio
         empresa_id = self.ctx["empresa_id"]
         for f, cubre in formulas:
             if f.get("medico_id"):
@@ -288,8 +288,14 @@ class Venta:
                                           "registro_profesional": registro, "especialidad": clean_text(nuevo.get("especialidad"))})
                     self.db.add(medico)
                     self.db.flush()
+            # Un médico inactivo en el directorio (por ejemplo, con el registro suspendido) no respalda una fórmula (RN-CTR-04)
+            if not medico.activo:
+                raise CustomException(f"El médico {medico.nombre} (registro {medico.registro_profesional}) está inactivo en el directorio: "
+                                      "pide al regente que lo revise en Controlados.", 409, {"codigo": "medico_inactivo"})
             paciente = {k: clean_text((f.get("paciente") or {}).get(k)) for k in ("tipo_documento", "documento", "nombre", "telefono")}
             paciente["tipo_documento"] = paciente["tipo_documento"] or "CC"
+            # El documento se guarda sin puntos ni espacios: así la huella es la misma como sea que se escriba (búsqueda en Controlados)
+            paciente["documento"] = documento_limpio(paciente["documento"])
             formula = FormulaModel({"id": nuevo_id(), "empresa_id": empresa_id, "venta_id": venta.id, "medico_id": medico.id,
                                     "numero": clean_text(f.get("numero")), "fecha_expedicion": f["fecha"], "entidad": clean_text(f.get("entidad")),
                                     "paciente_cifrado": cifrar_json(paciente), "paciente_huella": huella(paciente["tipo_documento"], paciente["documento"]),
