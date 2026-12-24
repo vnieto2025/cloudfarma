@@ -18,7 +18,7 @@ const editar = ref(null)
 
 const PLANTILLAS = { administrador: 'Administrador', regente: 'Regente', cajero: 'Cajero', bodega: 'Bodega', contador: 'Contador' }
 const CANALES = { impreso: 'Impreso', qr: 'QR en pantalla', whatsapp: 'WhatsApp', correo: 'Correo', ninguno: 'Ninguno' }
-const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion', 'compra_variacion_costo_pct', 'sugerencia_ventas_perdidas_dias', 'gasto_soporte_obligatorio_desde', 'promocion_margen_minimo_pct', 'tratamiento_cronico_dias']
+const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion', 'compra_variacion_costo_pct', 'sugerencia_ventas_perdidas_dias', 'gasto_soporte_obligatorio_desde', 'promocion_margen_minimo_pct', 'tratamiento_cronico_dias', 'controlados_conteo_dias']
 // Umbrales de las alertas inteligentes (13.2): la semana contra el promedio de las 4 anteriores
 const CAMPOS_ALERTAS = [['mermas_pct', 'Mermas por vencimiento: % sobre el promedio'], ['descuadres_turnos', 'Descuadres: turnos seguidos'],
   ['dejo_de_venderse_pct', 'Dejó de venderse: menos del % de su promedio'], ['dejo_de_venderse_minimo', 'Dejó de venderse: unidades por semana mínimas'],
@@ -31,7 +31,12 @@ const ETIQUETAS_NUMERO = {
   compra_variacion_costo_pct: 'Porcentaje frente a la última compra', sugerencia_ventas_perdidas_dias: 'Días hacia atrás',
   gasto_soporte_obligatorio_desde: 'Valor del gasto en pesos (0 = siempre)',
   promocion_margen_minimo_pct: 'Margen mínimo sobre el costo (%)', tratamiento_cronico_dias: 'Días de un tratamiento',
+  controlados_conteo_dias: 'Días entre conteos físicos',
 }
+// Libro de controlados (F4-01 bloque 2): periodicidad del cierre y formato del PDF y del Excel [por verificar con la norma]
+const MESES_CIERRE = { 1: 'Cada mes', 2: 'Cada 2 meses', 3: 'Cada trimestre', 4: 'Cada 4 meses', 6: 'Cada semestre', 12: 'Cada año' }
+const COLUMNAS_LIBRO = { fecha: 'Fecha', producto: 'Medicamento', concepto: 'Concepto', documento: 'Documento', detalle: 'Detalle',
+  lote: 'Lote', entradas: 'Entradas', salidas: 'Salidas', saldo: 'Saldo', usuario: 'Registró' }
 
 async function load() {
   const r = await quiet(() => postData('/empresa/get'))
@@ -68,6 +73,10 @@ function texto(p) {
     case 'gasto_soporte_obligatorio_desde': return v.valor ? `Desde ${formatMoney(v.valor)}` : 'Siempre'
     case 'promocion_margen_minimo_pct': return v.valor ? `Costo + ${v.valor} %` : 'El costo'
     case 'tratamiento_cronico_dias': return `${v.valor} días`
+    case 'libro_cierre_meses': return MESES_CIERRE[v.valor] || `${v.valor} meses`
+    case 'controlados_conteo_dias': return `${v.valor} días`
+    case 'controlados_devolucion_cliente': return v.valor ? 'Sí, entran al libro con su motivo' : 'No'
+    case 'libro_plantilla': return `${v.titulo} · ${v.columnas.length} columnas`
     default: return JSON.stringify(v)
   }
 }
@@ -95,7 +104,8 @@ function abrir(p) {
   const v = p.valor
   editar.value = {
     clave: p.clave, nombre: p.nombre, vigente_desde: '',
-    valor: p.clave === 'denominaciones' ? v.join(', ') : p.clave === '2fa_obligatorio_roles' ? [...v] : { ...v },
+    valor: p.clave === 'denominaciones' ? v.join(', ') : p.clave === '2fa_obligatorio_roles' ? [...v]
+      : p.clave === 'libro_plantilla' ? { titulo: v.titulo, pie: v.pie || '', columnas: [...v.columnas] } : { ...v },
   }
 }
 
@@ -105,6 +115,8 @@ async function guardarParametro() {
   if (clave === 'denominaciones') enviar = String(valor).split(/[,\s]+/).filter(Boolean).map((d) => Number(d.replace(/\D/g, '')))
   if (NUMERICOS.includes(clave)) enviar = { valor: Number(valor.valor) }
   if (clave === 'semaforo_vencimiento') enviar = { rojo_dias: Number(valor.rojo_dias), ambar_dias: Number(valor.ambar_dias) }
+  if (clave === 'libro_cierre_meses') enviar = { valor: Number(valor.valor) }
+  if (clave === 'libro_plantilla') enviar = { titulo: valor.titulo.trim(), pie: valor.pie.trim(), columnas: Object.keys(COLUMNAS_LIBRO).filter((c) => valor.columnas.includes(c)) }
   if (clave === 'alertas_inteligentes') enviar = Object.fromEntries(CAMPOS_ALERTAS.map(([k]) => [k, Number(valor[k])]))
   const r = await attempt(() => postData('/empresa/guardar_parametro', { clave, valor: enviar, vigente_desde: desde || null }),
     { success: 'Parámetro guardado.' })
@@ -208,6 +220,28 @@ onMounted(load)
           <label v-else-if="editar.clave === 'formula_rx_obligatoria'" class="check">
             <input v-model="editar.valor.valor" type="checkbox"> Pedir la fórmula para vender productos Rx (los controlados siempre la piden)
           </label>
+          <div v-else-if="editar.clave === 'libro_cierre_meses'" class="field">
+            <label for="p-meses">Cada cuánto se cierra el libro</label>
+            <select id="p-meses" v-model="editar.valor.valor" class="input">
+              <option v-for="(nombre, meses) in MESES_CIERRE" :key="meses" :value="Number(meses)">{{ nombre }}</option>
+            </select>
+            <small class="muted">Por verificar con la norma de medicamentos de control especial.</small>
+          </div>
+          <label v-else-if="editar.clave === 'controlados_devolucion_cliente'" class="check">
+            <input v-model="editar.valor.valor" type="checkbox"> Recibir devoluciones de clientes de medicamentos controlados (por verificar con la norma; la anulación en el mismo turno siempre se permite)
+          </label>
+          <template v-else-if="editar.clave === 'libro_plantilla'">
+            <div class="field"><label for="p-titulo">Título del libro</label>
+              <input id="p-titulo" v-model="editar.valor.titulo" class="input" maxlength="120" required></div>
+            <fieldset class="roles">
+              <legend>Columnas</legend>
+              <label v-for="(nombre, col) in COLUMNAS_LIBRO" :key="col" class="check">
+                <input v-model="editar.valor.columnas" type="checkbox" :value="col" :disabled="col === 'saldo'"> {{ nombre }}
+              </label>
+            </fieldset>
+            <div class="field"><label for="p-pie">Pie (por ejemplo, la firma)</label>
+              <input id="p-pie" v-model="editar.valor.pie" class="input" maxlength="200"></div>
+          </template>
           <label v-else-if="editar.clave === 'compra_costo_con_iva'" class="check">
             <input v-model="editar.valor.valor" type="checkbox"> Sumar el IVA de las compras al costo del inventario (pregúntale a tu contador)
           </label>

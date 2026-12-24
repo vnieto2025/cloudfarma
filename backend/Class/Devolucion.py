@@ -155,6 +155,7 @@ class Devolucion:
             "pagos": [{"metodo_pago_id": m.id, "nombre": m.nombre, "tipo": m.tipo, "valor": v, "devuelto": d} for m, v, d in pagos],
             "plazo": {"dias": dias, "vence": vence, "dentro": now() <= vence},
             "anulable": anulable,
+            "controlados_devolucion": self.controlados_permitidos(),
             "devuelto_total": sum(v for _, v in devuelto.values()),
             "devoluciones": [{"id": d.id, "tipo": d.tipo, "fecha": d.creado_en, "total": d.total} for d in previas],
             "lineas": [self.linea_dict(l, productos.get(l.producto_id), presentaciones.get(l.presentacion_id), devuelto.get(l.id, (0, 0)),
@@ -172,6 +173,11 @@ class Devolucion:
             "refrigerado": bool(producto and producto.refrigerado), "controlado": bool(producto and producto.tipo_venta == "controlado"),
             "unidad_minima": producto.unidad_minima if producto else None, "lotes": lotes,
         }
+
+    def controlados_permitidos(self) -> bool:
+        """ Devolución de controlados por un cliente: apagada por defecto hasta verificar la norma [POR VERIFICAR P-03].
+            La anulación (mismo turno y día) siempre se permite: corrige la venta """
+        return bool((parametro(self.db, self.ctx["empresa_id"], "controlados_devolucion_cliente") or {}).get("valor", False))
 
     def pagos_de(self, venta_id) -> list:
         """ [(metodo, pagado, ya devuelto)] por método de la venta """
@@ -293,6 +299,12 @@ class Devolucion:
             pedidas.append((linea, unidades, p.get("apto") is not False, valor))
         if not pedidas:
             raise CustomException("Elija al menos un producto y su cantidad para devolver.")
+        if tipo == "devolucion" and not self.controlados_permitidos():
+            controlados = [l.descripcion for l, _, _, _ in pedidas
+                           if getattr(self.db.get(ProductoModel, l.producto_id), "tipo_venta", None) == "controlado"]
+            if controlados:
+                raise CustomException(f"La droguería no recibe devoluciones de medicamentos controlados ({', '.join(controlados)}). "
+                                      "Se activa en Configuración → Empresa.", 409, {"codigo": "controlado_sin_devolucion"})
         total = sum(v for _, _, _, v in pedidas)
         medio = data.get("medio") or "mismos_medios"
         credito_destino = self.validar_medio(venta, medio, data.get("credito_id"), total)

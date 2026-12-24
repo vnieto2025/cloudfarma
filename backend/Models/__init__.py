@@ -77,3 +77,4 @@ from Models.cartera_model import CuentaBancariaModel, MovimientoBancarioModel, C
 from Models.gasto_model import CategoriaGastoModel, CajaMenorModel, GastoModel, GastoAnulacionModel, MovimientoCajaMenorModel, CierreAnulacionModel  # noqa: F401
 from Models.promocion_model import PromocionModel  # noqa: F401
 from Models.alerta_model import AlertaModel  # noqa: F401
+from Models.libro_cierre_model import LibroCierreModel  # noqa: F401

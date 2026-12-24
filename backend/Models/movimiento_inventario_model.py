@@ -18,6 +18,7 @@ class MovimientoInventarioModel(DeEmpresa, BASE):
         CheckConstraint("tipo NOT IN ('ajuste_positivo','ajuste_negativo','merma','anulacion') OR motivo IS NOT NULL", name="ck_movimiento_motivo"),
         Index("kardex", "empresa_id", "producto_id", "ocurrido_en"),
         Index("mov_documento", "empresa_id", "documento_tipo", "documento_id"),
+        Index("mov_sede_fecha", "empresa_id", "sede_id", "ocurrido_en"),
     )
 
     sede_id = Column(Uuid, ForeignKey("sede.id"), nullable=False)

@@ -138,6 +138,18 @@ Nadie se autoriza a sí mismo.
   caja y verás el precio tachado y «Liquidación por vencimiento».
 - En **Promociones**, crea un descuento por laboratorio con su plantilla; pausa o termina una promoción.
 
+### Controlados (regente o admin)
+- **Farmacia → Controlados**: vende primero un Clonazepam en la caja (con fórmula, médico y foto). En **Dispensaciones**
+  aparece con el paciente enmascarado (`CC ****…`); busca por el documento del paciente, con o sin puntos, y abre la fórmula
+  completa (queda en la auditoría como dato sensible). El panel de la derecha muestra el libro del producto.
+- **Libro de movimientos**: elige el medicamento y el periodo. Cuando termine un mes, aparece «por cerrar»: al cerrarlo se
+  guardan los saldos con su huella y el periodo ya no cambia. **Exportar libro** en PDF o Excel.
+- **Saldos por producto** → «Contar Gabinete con llave»: si cuentas distinto al sistema, el cierre del conteo pide el motivo y
+  el producto queda con «Diferencia» (y una alerta en el tablero) hasta que otro conteo cuadre.
+- **Médicos prescriptores**: agrega, edita o inactiva médicos (el inactivo ya no sale en la caja).
+- La periodicidad del cierre, los días entre conteos, si se reciben devoluciones de controlados (apagado) y el formato del
+  libro están en Configuración → Empresa (todo por verificar con la norma).
+
 ### Configuración (admin)
 - Empresa (parámetros), sedes, terminales, impuestos, usuarios y roles (permisos por rol).
 - **Facturación**: cambiar de modo Básico a POS o factura electrónica con el proveedor simulado (pide el código de dos
@@ -153,7 +165,7 @@ Nadie se autoriza a sí mismo.
 
 ## 6. Aún no existe (fase 4)
 
-Controlados (libro y pantalla), temperatura y humedad, SISMED y reportes: todavía no aparecen en el menú. El proveedor
+Temperatura y humedad, SISMED y reportes: todavía no están. El proveedor
 real de facturación electrónica tampoco está conectado.
 
 ## 7. Si algo no funciona

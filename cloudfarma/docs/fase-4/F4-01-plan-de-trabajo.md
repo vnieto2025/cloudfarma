@@ -52,6 +52,8 @@ Documento: [11-10 Controlados](../modulos/11-10-controlados.md) · Boceto 20.
 
 Documento: [11-10](../modulos/11-10-controlados.md) · Boceto 20 (panel del libro).
 
+**Estado: listo (2026-12-24).** Decisiones en ADR-041; pruebas en `backend/tests/test_libro_controlados.py` y la segunda parte del recorrido `e2e/controlados.py`. El libro se calcula desde el kardex; el cierre guarda saldos y huella en `libro_cierre` (solo inserción). La devolución de controlados queda apagada por defecto y el formato del libro se cambia en Configuración → Empresa; ambos siguen [POR VERIFICAR P-03].
+
 | # | Tarea |
 |---|---|
 | 2.1 | **Libro de movimientos** por producto y grupo: saldo inicial, entradas (compras, devoluciones de clientes), salidas (dispensaciones, devoluciones al proveedor, mermas, ajustes) y saldo. **Se calcula** desde `movimiento_inventario`; no es una tabla que se edite a mano. Cada línea enlaza a su documento de origen |

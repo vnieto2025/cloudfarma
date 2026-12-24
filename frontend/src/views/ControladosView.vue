@@ -2,27 +2,31 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { descargar, postData } from '@/services/api'
+import { nuevaClave } from '@/utils/format'
 import { useAuthStore } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
 import PageHeader from '@/components/PageHeader.vue'
 import KpiCard from '@/components/KpiCard.vue'
 import AppModal from '@/components/AppModal.vue'
 
-// Medicamentos controlados (11-10, boceto 20, F4-01 bloque 1): dispensaciones con el paciente y el registro del médico
-// enmascarados, directorio de médicos prescriptores y grupos de libro (RN-CTR-03). Ver la fórmula completa o su foto es ver un
-// dato sensible: solo con ver.datos_sensibles, y cada consulta queda en la auditoría. El libro y los saldos llegan en el bloque 2.
+// Medicamentos controlados (11-10, boceto 20, F4-01 bloques 1 y 2): dispensaciones con el paciente y el registro del médico
+// enmascarados, libro de movimientos por grupo con su cierre por periodo, saldos contra el conteo físico (RN-CTR-05) y directorio
+// de médicos prescriptores. Ver la fórmula completa o su foto es ver un dato sensible: solo con ver.datos_sensibles, y cada
+// consulta queda en la auditoría.
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const { busy, run, attempt, quiet } = useAction()
 
-const PESTANAS = [['dispensaciones', 'Dispensaciones'], ['medicos', 'Médicos prescriptores']]
+const PESTANAS = [['dispensaciones', 'Dispensaciones'], ['libro', 'Libro de movimientos'], ['saldos', 'Saldos por producto'], ['medicos', 'Médicos prescriptores']]
+const ESTADOS_PERIODO = { en_curso: 'en curso', por_cerrar: 'por cerrar', cerrado: 'cerrado', sin_libro: 'sin libro' }
+const ESTADOS_SALDO = { coincide: ['verde', 'Coincide'], diferencia: ['rojo', 'Diferencia'], conteo_vencido: ['ambar', 'Conteo vencido'], sin_conteo: ['', 'Sin conteo'] }
 const ESTADOS_MEDICO = [['activos', 'Activos'], ['inactivos', 'Inactivos'], ['todos', 'Todos']]
 
 const pestana = computed(() => (PESTANAS.some(([p]) => p === route.query.t) ? route.query.t : 'dispensaciones'))
 const sedeId = ref(auth.usuario?.sedes?.[0]?.id || null)
 const q = ref('')
-const grupo = ref('controlados')
+const grupo = ref(route.query.grupo || 'controlados')
 const desde = ref('')
 const hasta = ref('')
 const resumen = ref(null)
@@ -31,10 +35,19 @@ const medicos = ref(null)
 const estadoMedico = ref('activos')
 const medicoForm = ref(null)
 const detalle = ref(null) // { fila, formulas, foto }
-const exportando = ref(null) // { formato, completo, motivo }
+const exportando = ref(null) // { tipo: dispensaciones | libro, formato, completo, motivo }
+const libro = ref(null)
+const periodo = ref('') // desde del periodo del libro ('' = el abierto)
+const libroProducto = ref('')
+const saldos = ref(null)
+const panel = ref(null) // libro del producto elegido en Dispensaciones (boceto 20)
+const panelProducto = ref(null)
+const cerrando = ref(null) // { periodo, nota }
 
 const puedeEditar = computed(() => auth.can('controlados.editar'))
 const puedeExportar = computed(() => auth.can('controlados.exportar'))
+const puedeRegistrarEntrada = computed(() => auth.can('compras.registrar'))
+const puedeContar = computed(() => auth.can('inventario.contar'))
 const veSensibles = computed(() => auth.can('ver.datos_sensibles'))
 const grupoActual = computed(() => resumen.value?.grupos.find((g) => g.clave === grupo.value) || { nombre: 'Controlados' })
 const mes = computed(() => {
@@ -59,6 +72,14 @@ function plural(n, uno, varios) {
   return `${n} ${n === 1 ? uno : varios}`
 }
 
+function conSigno(n, unidad) {
+  return n > 0 ? `+${unidades(n, unidad)}` : n < 0 ? `−${unidades(-n, unidad)}` : unidades(0, unidad)
+}
+
+function diaCorto(valor) {
+  return new Date(valor).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }).replace('.', '')
+}
+
 function filtros() {
   return { sede_id: sedeId.value, grupo: grupo.value, ...(q.value.trim() ? { q: q.value.trim() } : {}),
            ...(desde.value ? { desde: desde.value } : {}), ...(hasta.value ? { hasta: hasta.value } : {}) }
@@ -78,8 +99,28 @@ async function cargarMedicos() {
   medicos.value = await quiet(() => postData('/controlado/medicos', { estado: estadoMedico.value, ...(q.value.trim() ? { q: q.value.trim() } : {}) }))
 }
 
+async function cargarLibro() {
+  libro.value = await quiet(() => postData('/controlado/libro', { sede_id: sedeId.value, grupo: grupo.value,
+    ...(periodo.value ? { desde: periodo.value } : {}), ...(libroProducto.value ? { producto_id: libroProducto.value } : {}) }))
+}
+
+async function cargarSaldos() {
+  saldos.value = await quiet(() => postData('/controlado/saldos', { sede_id: sedeId.value, grupo: grupo.value }))
+}
+
+async function cargarPanel() {
+  if (!panelProducto.value) {
+    panel.value = null
+    return
+  }
+  const r = await quiet(() => postData('/controlado/libro', { sede_id: sedeId.value, grupo: grupo.value, producto_id: panelProducto.value, detalle: false }))
+  panel.value = r ? { periodo: r.periodo, producto: r.productos[0] || null } : null
+}
+
+const CARGAS = { dispensaciones: () => cargarLista(), libro: () => cargarLibro(), saldos: () => cargarSaldos(), medicos: () => cargarMedicos() }
+
 async function cargar() {
-  await Promise.all([cargarResumen(), pestana.value === 'medicos' ? cargarMedicos() : cargarLista()])
+  await Promise.all([cargarResumen(), CARGAS[pestana.value]()])
 }
 
 function irA(p) {
@@ -91,17 +132,45 @@ watch(q, () => {
   clearTimeout(espera)
   espera = setTimeout(() => (pestana.value === 'medicos' ? cargarMedicos() : cargarLista()), 300)
 })
-watch([grupo, desde, hasta], cargarLista)
+watch([desde, hasta], cargarLista)
+watch(grupo, () => {
+  periodo.value = ''
+  libroProducto.value = ''
+  panelProducto.value = null
+  CARGAS[pestana.value]()
+})
+watch([periodo, libroProducto], cargarLibro)
 watch(estadoMedico, cargarMedicos)
 watch(pestana, () => { q.value = ''; cargar() })
+// El panel muestra el libro del primer producto de la lista, o del que se elija
+watch(lista, (l) => {
+  const productos = (l?.dispensaciones || []).map((d) => d.producto_id)
+  if (!productos.includes(panelProducto.value)) panelProducto.value = productos[0] || null
+})
+watch(panelProducto, cargarPanel)
+
+function verLibro(productoId = null) {
+  libroProducto.value = productoId || ''
+  irA('libro')
+}
 
 // ---------- Detalle de la fórmula (dato sensible) ----------
 
 async function verFormula(fila) {
   if (!veSensibles.value) return
   const formulas = await attempt(() => postData('/formula/de_venta', { venta_id: fila.venta_id }))
-  if (!formulas) return
-  detalle.value = { fila, formula: formulas.find((f) => f.id === fila.formula_id) || formulas[0], foto: null }
+  if (!formulas?.length) return
+  detalle.value = { fila, formula: formulas.find((f) => f.id === fila.formula_id) || formulas.find((f) => f.lineas.some((l) => l.producto_id === fila.producto_id)) || formulas[0], foto: null }
+}
+
+// Cada línea del libro enlaza a su documento de origen
+function enlaceDocumento(m) {
+  if (m.documento_tipo === 'compra' && auth.can('compras.ver')) return { name: 'compras', query: { c: m.documento_id } }
+  return null
+}
+
+function abreFormula(m) {
+  return m.documento_tipo === 'venta' && veSensibles.value && m.documento.startsWith('Fórmula')
 }
 
 async function verFoto() {
@@ -126,13 +195,46 @@ async function guardarMedico() {
   await Promise.all([cargarResumen(), pestana.value === 'medicos' ? cargarMedicos() : Promise.resolve()])
 }
 
+// ---------- Cierre del libro y conteo ----------
+
+async function cerrarPeriodo() {
+  const c = cerrando.value
+  const r = await attempt(() => postData('/controlado/cerrar_libro', { sede_id: sedeId.value, grupo: grupo.value, desde: c.periodo.desde,
+    ...(c.nota.trim() ? { nota: c.nota.trim() } : {}) }, { headers: { 'Idempotency-Key': c.clave } }), { success: (d) => `Libro de ${c.periodo.etiqueta.toLowerCase()} cerrado: ${plural(d.productos, 'producto', 'productos')}.` })
+  if (r === undefined) return
+  cerrando.value = null
+  periodo.value = c.periodo.desde
+  await cargarLibro()
+}
+
+async function contar(u) {
+  const r = await attempt(() => postData('/conteo/abrir', { ubicacion_id: u.id }))
+  if (r) router.push({ name: 'conteo', params: { id: r.conteo_id } })
+}
+
+async function registrarEntrada() {
+  // Una entrada de controlados es una compra: se abre el borrador y la ubicación se valida al recibir (RN-CTR-02)
+  const b = await attempt(() => postData('/compra/guardar', { sede_id: sedeId.value, datos: { fecha_factura: new Date().toLocaleDateString('en-CA'), forma_pago: 'contado', lineas: [] } }))
+  if (b) router.push({ name: 'compras', query: { b: b.id } })
+}
+
 // ---------- Exportar ----------
+
+function abrirExportar() {
+  exportando.value = { tipo: pestana.value === 'libro' ? 'libro' : 'dispensaciones', formato: pestana.value === 'libro' ? 'pdf' : 'xlsx', completo: false, motivo: '' }
+}
 
 async function exportar() {
   const e = exportando.value
   try {
-    await run(() => descargar('/controlado/exportar', { ...filtros(), formato: e.formato,
-      ...(e.completo ? { completo: true, motivo: e.motivo.trim() } : {}) }), { success: 'Dispensaciones exportadas.' })
+    if (e.tipo === 'libro') {
+      await run(() => descargar('/controlado/exportar_libro', { sede_id: sedeId.value, grupo: grupo.value, formato: e.formato,
+        ...(periodo.value || libro.value?.periodo ? { desde: periodo.value || libro.value.periodo.desde } : {}),
+        ...(libroProducto.value ? { producto_id: libroProducto.value } : {}) }), { success: 'Libro exportado.' })
+    } else {
+      await run(() => descargar('/controlado/exportar', { ...filtros(), formato: e.formato,
+        ...(e.completo ? { completo: true, motivo: e.motivo.trim() } : {}) }), { success: 'Dispensaciones exportadas.' })
+    }
     exportando.value = null
   } catch {
     // el aviso ya se mostró; el diálogo queda abierto con lo escrito
@@ -144,13 +246,13 @@ onMounted(cargar)
 
 <template>
   <div>
-    <PageHeader contexto="Farmacia" titulo="Medicamentos controlados" subtitulo="Registro de cada dispensación y médicos prescriptores">
+    <PageHeader contexto="Farmacia" titulo="Medicamentos controlados" subtitulo="Registro de cada dispensación, libro de movimientos y médicos prescriptores">
       <select v-if="auth.usuario?.sedes?.length > 1" v-model="sedeId" class="input" aria-label="Sede" @change="cargar">
         <option v-for="s in auth.usuario.sedes" :key="s.id" :value="s.id">{{ s.nombre }}</option>
       </select>
-      <button v-if="puedeExportar && pestana === 'dispensaciones'" class="btn btn-secundario" type="button"
-              @click="exportando = { formato: 'xlsx', completo: false, motivo: '' }">Exportar</button>
-      <button v-if="puedeEditar" class="btn" type="button" @click="abrirMedico()">+ Agregar médico</button>
+      <button v-if="puedeExportar && (pestana === 'dispensaciones' || pestana === 'libro')" class="btn btn-secundario" type="button"
+              @click="abrirExportar">{{ pestana === 'libro' ? 'Exportar libro' : 'Exportar' }}</button>
+      <button v-if="puedeRegistrarEntrada" class="btn" type="button" :disabled="busy" @click="registrarEntrada">Registrar entrada</button>
     </PageHeader>
 
     <p class="aviso banner-norma" role="note">
@@ -174,8 +276,8 @@ onMounted(cargar)
                :detalle="resumen.formulas_mes ? `${plural(resumen.formulas_mes, 'fórmula', 'fórmulas')}, todas registradas en la venta` : 'Sin dispensaciones este mes'" />
       <KpiCard etiqueta="Fórmulas con foto" :valor="resumen.formulas_con_foto_pct === null ? '—' : `${resumen.formulas_con_foto_pct} %`"
                :tono="resumen.formulas_con_foto_pct === null || resumen.formulas_con_foto_pct === 100 ? 'verde' : 'ambar'" detalle="Adjunta en la venta" />
-      <KpiCard etiqueta="Médicos en el directorio" :valor="String(resumen.medicos)"
-               :detalle="resumen.medicos_mes ? `${plural(resumen.medicos_mes, 'agregado', 'agregados')} este mes` : 'Ninguno nuevo este mes'" />
+      <KpiCard etiqueta="Diferencias en conteo" :valor="String(resumen.conteo.productos)" :tono="resumen.conteo.productos ? 'rojo' : 'verde'"
+               :detalle="resumen.conteo.ultimo_conteo ? `Último conteo ${diaCorto(resumen.conteo.ultimo_conteo)}` : 'Sin conteos aún'" />
     </div>
 
     <!-- ===== Dispensaciones ===== -->
@@ -199,7 +301,8 @@ onMounted(cargar)
               <tr v-for="d in lista.dispensaciones" :key="d.formula_linea_id" :class="{ anulado: d.venta_anulada }">
                 <td class="nowrap">{{ fecha(d.fecha).dia }}<small class="sub">{{ fecha(d.fecha).hora }}</small></td>
                 <td>
-                  <strong>{{ d.producto }}</strong>
+                  <button class="enlace producto" type="button" :aria-pressed="panelProducto === d.producto_id" :aria-label="`Ver el libro de ${d.producto}`"
+                          @click="panelProducto = d.producto_id">{{ d.producto }}</button>
                   <small class="sub">{{ d.lotes.length ? `Lote ${d.lotes.join(', ')}` : 'Sin lote' }}</small>
                   <small v-if="d.venta_anulada" class="sub rojo">Venta anulada</small>
                   <small v-else-if="d.devueltas" class="sub ambar">Devueltas {{ d.devueltas }}</small>
@@ -223,7 +326,23 @@ onMounted(cargar)
       </section>
 
       <aside v-if="resumen" class="tarjeta panel" aria-labelledby="t-panel">
-        <h2 id="t-panel">Control especial</h2>
+        <template v-if="panel?.producto">
+          <h2 id="t-panel">Libro · {{ panel.producto.producto }}</h2>
+          <p class="etiqueta-seccion">{{ panel.periodo.etiqueta }}</p>
+          <ul class="lista-datos">
+            <li><span>Saldo inicial</span><strong>{{ unidades(panel.producto.inicial, panel.producto.unidad) }}</strong></li>
+            <li><span>Entradas</span><strong>{{ conSigno(panel.producto.entradas, panel.producto.unidad) }}</strong></li>
+            <li><span>Dispensaciones</span><strong>{{ conSigno(-panel.producto.dispensaciones, panel.producto.unidad) }}</strong></li>
+            <li v-if="panel.producto.salidas > panel.producto.dispensaciones"><span>Otras salidas</span>
+              <strong>{{ conSigno(panel.producto.dispensaciones - panel.producto.salidas, panel.producto.unidad) }}</strong></li>
+            <li><span>Saldo en sistema</span><strong>{{ unidades(panel.producto.final, panel.producto.unidad) }}</strong></li>
+            <li><span>{{ panel.producto.conteo ? `Conteo físico ${diaCorto(panel.producto.conteo.fecha)}` : 'Conteo físico' }}</span>
+              <span v-if="!panel.producto.conteo" class="badge">Sin conteo</span>
+              <span v-else-if="panel.producto.conteo.diferencia" class="badge rojo">Diferencia {{ conSigno(panel.producto.conteo.diferencia, panel.producto.unidad) }}</span>
+              <span v-else class="badge verde">Coincide</span></li>
+          </ul>
+        </template>
+        <h2 v-else id="t-panel">Control especial</h2>
         <template v-if="resumen.fuera_de_control.length">
           <p class="etiqueta-seccion">Fuera de su ubicación</p>
           <ul class="lista-datos">
@@ -249,10 +368,132 @@ onMounted(cargar)
 
         <p class="sensible">Datos de pacientes y fórmulas: información sensible. Solo el regente y el administrador ven los documentos completos; cada consulta queda en la auditoría.</p>
         <div class="acciones">
-          <button class="btn btn-secundario" type="button" @click="irA('medicos')">Ver médicos</button>
+          <button v-if="puedeEditar" class="btn btn-secundario" type="button" @click="abrirMedico()">Agregar médico</button>
+          <button class="btn" type="button" @click="verLibro(panel?.producto?.producto_id)">Ver libro completo</button>
         </div>
       </aside>
     </div>
+
+    <!-- ===== Libro de movimientos ===== -->
+    <section v-else-if="pestana === 'libro'" class="tarjeta tarjeta-tabla" aria-label="Libro de movimientos">
+      <div class="sub-filtros">
+        <label class="campo-corto">Libro
+          <select v-model="grupo" class="input" aria-label="Libro">
+            <option v-for="g in resumen?.grupos || [{ clave: 'controlados', nombre: 'Controlados' }]" :key="g.clave" :value="g.clave">{{ g.nombre }}</option>
+          </select>
+        </label>
+        <label class="campo-corto">Periodo
+          <select v-model="periodo" class="input" aria-label="Periodo">
+            <option value="">{{ libro?.periodos.find((p) => p.estado !== 'cerrado')?.etiqueta || 'Actual' }} · abierto</option>
+            <option v-for="p in (libro?.periodos || []).filter((x) => x.estado !== 'en_curso')" :key="p.desde" :value="p.desde">{{ p.etiqueta }} · {{ ESTADOS_PERIODO[p.estado] }}</option>
+          </select>
+        </label>
+        <label class="campo-corto">Medicamento
+          <select v-model="libroProducto" class="input" aria-label="Medicamento">
+            <option value="">Todos</option>
+            <option v-for="p in libro?.todos || libro?.productos || []" :key="p.producto_id" :value="p.producto_id">{{ p.producto }}</option>
+          </select>
+        </label>
+      </div>
+      <div v-if="libro" class="estado-periodo" :class="libro.periodo.estado" role="status">
+        <template v-if="libro.periodo.estado === 'cerrado'">
+          <strong>{{ libro.periodo.etiqueta }}: cerrado</strong>
+          <span>el {{ diaCorto(libro.periodo.cierre.cerrado_en) }} por {{ libro.periodo.cierre.cerrado_por }} · huella {{ libro.periodo.cierre.huella.slice(0, 12) }}</span>
+          <span v-if="libro.integro === false" class="rojo">El kardex ya no coincide con lo cerrado: revisa la auditoría.</span>
+          <span v-if="libro.periodo.cierre.nota" class="muted">«{{ libro.periodo.cierre.nota }}»</span>
+        </template>
+        <template v-else-if="libro.periodo.estado === 'por_cerrar'">
+          <strong>{{ libro.periodo.etiqueta }}: terminó y está por cerrar</strong>
+          <span>Al cerrarlo, los saldos quedan firmados y no cambian; lo que llegue después con fecha de este periodo entra en el siguiente, con nota.</span>
+          <button v-if="puedeEditar && libro.periodo.puede_cerrar" class="btn" type="button"
+                  @click="cerrando = { periodo: libro.periodo, nota: '', clave: nuevaClave() }">Cerrar {{ libro.periodo.etiqueta.toLowerCase() }}</button>
+          <span v-else-if="!libro.periodo.puede_cerrar" class="muted">Cierra primero los periodos anteriores.</span>
+        </template>
+        <template v-else-if="libro.periodo.estado === 'en_curso'">
+          <strong>{{ libro.periodo.etiqueta }}: en curso</strong>
+          <span>Se cierra cuando termine el periodo{{ libro.periodos.some((p) => p.estado === 'por_cerrar') ? '. Hay periodos anteriores por cerrar: elígelos en «Periodo».' : '.' }}</span>
+        </template>
+        <template v-else>
+          <strong>{{ libro.periodo.etiqueta }}</strong><span>Anterior al primer cierre del libro.</span>
+        </template>
+      </div>
+      <div v-if="libro?.productos.length" class="libro">
+        <article v-for="p in libro.productos" :key="p.producto_id" class="libro-producto" :aria-label="`Libro de ${p.producto}`">
+          <header>
+            <h3>{{ p.producto }}</h3>
+            <ul class="saldos-producto">
+              <li>Saldo inicial <strong>{{ unidades(p.inicial, p.unidad) }}</strong></li>
+              <li>Entradas <strong>{{ conSigno(p.entradas, p.unidad) }}</strong></li>
+              <li>Salidas <strong>{{ conSigno(-p.salidas, p.unidad) }}</strong></li>
+              <li>Saldo <strong>{{ unidades(p.final, p.unidad) }}</strong></li>
+            </ul>
+            <RouterLink v-if="auth.can('inventario.ver')" class="enlace" :to="{ name: 'kardex', params: { id: p.producto_id } }">Kardex</RouterLink>
+          </header>
+          <div class="tabla-envoltura">
+            <table class="tabla">
+              <thead>
+                <tr><th>Fecha</th><th>Concepto</th><th>Documento</th><th>Detalle</th><th>Lote</th><th class="num">Entrada</th><th class="num">Salida</th><th class="num">Saldo</th><th>Registró</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="m in p.movimientos" :key="m.id">
+                  <td class="nowrap">{{ fecha(m.fecha).dia }}<small class="sub">{{ fecha(m.fecha).hora }}</small></td>
+                  <td>{{ m.concepto }}</td>
+                  <td>
+                    <RouterLink v-if="enlaceDocumento(m)" class="enlace" :to="enlaceDocumento(m)">{{ m.documento }}</RouterLink>
+                    <button v-else-if="abreFormula(m)" class="enlace" type="button" @click="verFormula({ venta_id: m.documento_id, producto_id: p.producto_id })">{{ m.documento }}</button>
+                    <span v-else>{{ m.documento || '—' }}</span>
+                  </td>
+                  <td>{{ m.detalle || '—' }}<small v-if="m.nota" class="sub ambar">{{ m.nota }}</small></td>
+                  <td>{{ m.lote }}</td>
+                  <td class="num">{{ m.entrada || '' }}</td>
+                  <td class="num">{{ m.salida || '' }}</td>
+                  <td class="num"><strong>{{ m.saldo }}</strong></td>
+                  <td>{{ m.usuario || '—' }}</td>
+                </tr>
+                <tr v-if="!p.movimientos.length"><td colspan="9" class="muted">Sin movimientos en el periodo.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+      <p v-else class="vacio">{{ !libro ? 'Cargando…' : `No hay movimientos de ${grupoActual.nombre.toLowerCase()} en ${libro.periodo.etiqueta.toLowerCase()}.` }}</p>
+    </section>
+
+    <!-- ===== Saldos por producto ===== -->
+    <section v-else-if="pestana === 'saldos'" class="tarjeta tarjeta-tabla" aria-label="Saldos por producto">
+      <div class="sub-filtros">
+        <label class="campo-corto">Libro
+          <select v-model="grupo" class="input" aria-label="Libro">
+            <option v-for="g in resumen?.grupos || [{ clave: 'controlados', nombre: 'Controlados' }]" :key="g.clave" :value="g.clave">{{ g.nombre }}</option>
+          </select>
+        </label>
+        <p v-if="saldos" class="muted nota">Conteo físico cada {{ saldos.conteo_dias }} días ·
+          {{ saldos.ultimo_cierre ? `último cierre del libro: ${saldos.ultimo_cierre.etiqueta.toLowerCase()}` : 'el libro aún no tiene cierres' }}</p>
+        <div v-if="puedeContar && saldos?.ubicaciones_control.length" class="acciones derecha">
+          <button v-for="u in saldos.ubicaciones_control" :key="u.id" class="btn btn-secundario" type="button" :disabled="busy" @click="contar(u)">Contar {{ u.nombre }}</button>
+        </div>
+      </div>
+      <div class="tabla-envoltura">
+        <table v-if="saldos?.productos.length" class="tabla">
+          <thead>
+            <tr><th>Medicamento</th><th class="num">Saldo en sistema</th><th>Último conteo</th><th class="num">Contado</th><th class="num">Diferencia</th><th>Estado</th><th><span class="visually-hidden">Libro</span></th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in saldos.productos" :key="p.producto_id">
+              <td><strong>{{ p.producto }}</strong><small v-if="p.fuera_de_control" class="sub rojo">{{ unidades(p.fuera_de_control, p.unidad) }} fuera de control especial</small></td>
+              <td class="num">{{ unidades(p.sistema, p.unidad) }}</td>
+              <td>{{ p.conteo ? `${diaCorto(p.conteo.fecha)} · ${p.conteo.ubicacion}` : '—' }}<small v-if="p.conteo?.motivo" class="sub">«{{ p.conteo.motivo }}»</small></td>
+              <td class="num">{{ p.conteo ? p.conteo.contado : '—' }}</td>
+              <td class="num" :class="{ rojo: p.conteo?.diferencia }">{{ p.conteo ? (p.conteo.diferencia > 0 ? `+${p.conteo.diferencia}` : p.conteo.diferencia) : '—' }}</td>
+              <td><span class="badge" :class="ESTADOS_SALDO[p.estado][0]">{{ ESTADOS_SALDO[p.estado][1] }}</span>
+                <small v-if="p.estado === 'conteo_vencido'" class="sub">Hace {{ p.dias_conteo }} días</small></td>
+              <td><button class="enlace" type="button" :aria-label="`Libro de ${p.producto}`" @click="verLibro(p.producto_id)">Libro</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="vacio">{{ !saldos ? 'Cargando…' : `No hay productos en el libro de ${grupoActual.nombre.toLowerCase()}.` }}</p>
+      </div>
+    </section>
 
     <!-- ===== Médicos ===== -->
     <section v-else class="tarjeta tarjeta-tabla" aria-label="Médicos prescriptores">
@@ -261,6 +502,7 @@ onMounted(cargar)
           <button v-for="[valor, nombre] in ESTADOS_MEDICO" :key="valor" class="chip" :class="{ activo: estadoMedico === valor }" type="button"
                   :aria-pressed="estadoMedico === valor" @click="estadoMedico = valor">{{ nombre }}</button>
         </div>
+        <button v-if="puedeEditar" class="btn derecha" type="button" @click="abrirMedico()">+ Agregar médico</button>
       </div>
       <div class="tabla-envoltura">
         <table v-if="medicos?.length" class="tabla">
@@ -336,14 +578,16 @@ onMounted(cargar)
     </AppModal>
 
     <!-- ===== Exportar ===== -->
-    <AppModal :open="Boolean(exportando)" title="Exportar dispensaciones" width="28rem" @close="exportando = null">
+    <AppModal :open="Boolean(exportando)" :title="exportando?.tipo === 'libro' ? 'Exportar libro' : 'Exportar dispensaciones'" width="28rem" @close="exportando = null">
       <form v-if="exportando" class="form-dialogo" @submit.prevent="exportar">
-        <p>{{ grupoActual.nombre }} del periodo elegido, con los mismos filtros de la tabla.</p>
+        <p v-if="exportando.tipo === 'libro'">Libro de {{ grupoActual.nombre.toLowerCase() }} de {{ libro?.periodo.etiqueta.toLowerCase() }}{{ libroProducto ? ', solo el medicamento elegido' : '' }}.
+          El formato (título, columnas y firma) se cambia en Configuración → Empresa mientras se verifica el oficial.</p>
+        <p v-else>{{ grupoActual.nombre }} del periodo elegido, con los mismos filtros de la tabla.</p>
         <div class="chips" role="radiogroup" aria-label="Formato">
           <button v-for="[f, nombre] in [['xlsx', 'Excel'], ['pdf', 'PDF']]" :key="f" type="button" role="radio" class="chip"
                   :class="{ activo: exportando.formato === f }" :aria-checked="exportando.formato === f" @click="exportando.formato = f">{{ nombre }}</button>
         </div>
-        <template v-if="veSensibles">
+        <template v-if="veSensibles && exportando.tipo !== 'libro'">
           <label class="check"><input v-model="exportando.completo" type="checkbox"> Incluir los datos completos del paciente y del médico</label>
           <div v-if="exportando.completo" class="field">
             <label for="exp-motivo">¿Para qué los necesitas?</label>
@@ -355,6 +599,22 @@ onMounted(cargar)
         <div class="form-actions">
           <button class="btn btn-secundario" type="button" @click="exportando = null">Cancelar</button>
           <button class="btn" type="submit" :disabled="busy || (exportando.completo && exportando.motivo.trim().length < 5)">Exportar</button>
+        </div>
+      </form>
+    </AppModal>
+
+    <!-- ===== Cerrar periodo del libro ===== -->
+    <AppModal :open="Boolean(cerrando)" :title="`Cerrar ${cerrando?.periodo.etiqueta.toLowerCase() || ''}`" width="30rem" @close="cerrando = null">
+      <form v-if="cerrando" class="form-dialogo" @submit.prevent="cerrarPeriodo">
+        <p>Se guardan los saldos de cada medicamento del libro de {{ grupoActual.nombre.toLowerCase() }} con una huella del contenido.
+          Un periodo cerrado ya no cambia: lo que se registre después con fecha de este periodo entra en el siguiente, con nota.</p>
+        <div class="field">
+          <label for="cierre-nota">Nota (opcional)</label>
+          <input id="cierre-nota" v-model="cerrando.nota" class="input" maxlength="300" placeholder="Por ejemplo: revisado contra el conteo del 30">
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-secundario" type="button" @click="cerrando = null">Cancelar</button>
+          <button class="btn" type="submit" :disabled="busy">Cerrar periodo</button>
         </div>
       </form>
     </AppModal>
@@ -402,6 +662,80 @@ onMounted(cargar)
   gap: 4px;
   color: var(--texto-secundario);
   font-size: 13px;
+}
+
+.derecha {
+  margin-left: auto;
+}
+
+.enlace.producto {
+  padding: 0;
+  color: var(--texto);
+  font-weight: 600;
+  text-align: left;
+}
+
+.enlace.producto[aria-pressed='true'] {
+  color: var(--verde);
+}
+
+.estado-periodo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 14px 16px 0;
+  padding: 12px 14px;
+  border-radius: var(--radio-campo);
+  background: var(--fondo);
+  font-size: 14px;
+}
+
+.estado-periodo.cerrado {
+  background: var(--verde-fondo);
+}
+
+.estado-periodo.por_cerrar {
+  background: var(--ambar-fondo);
+}
+
+.estado-periodo .btn {
+  margin-left: auto;
+}
+
+.libro {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 0 4px;
+}
+
+.libro-producto header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+  padding: 0 16px 8px;
+}
+
+.libro-producto h3 {
+  margin: 0;
+  font: 600 16px var(--fuente-titulo);
+}
+
+.saldos-producto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--texto-secundario);
+  font-size: 13px;
+}
+
+.saldos-producto strong {
+  color: var(--texto);
 }
 
 .panel {

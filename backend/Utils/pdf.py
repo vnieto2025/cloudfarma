@@ -27,14 +27,17 @@ def _ancho(t: str, tamano: float) -> float:
     return len(t) * tamano * PROPORCION
 
 
-def generar_pdf(titulo: str, subtitulo: str, columnas: list, filas: list, anchos: list = None, numericas: set = None) -> bytes:
-    """ columnas: títulos; anchos: proporciones (por defecto iguales); numericas: índices que se alinean a la derecha """
+def generar_pdf(titulo: str, subtitulo: str, columnas: list, filas: list, anchos: list = None, numericas: set = None,
+                vacio: str = "Nada para pedir.", notas: list = None) -> bytes:
+    """ columnas: títulos; anchos: proporciones (por defecto iguales); numericas: índices que se alinean a la derecha;
+        notas: líneas al final de la tabla en la última página (por ejemplo, la firma del libro de controlados) """
     numericas = numericas or set()
+    notas = notas or []
     util = ANCHO - 2 * MARGEN
     proporciones = anchos or [1] * len(columnas)
     total = sum(proporciones)
     anchos_pt = [util * p / total for p in proporciones]
-    por_pagina = int((ALTO - 2 * MARGEN - 70) / FILA)
+    por_pagina = int((ALTO - 2 * MARGEN - 70) / FILA) - (len(notas) + 1 if notas else 0)
     paginas = [filas[i:i + por_pagina] for i in range(0, len(filas), por_pagina)] or [[]]
     contenidos = []
     for n, pagina in enumerate(paginas, start=1):
@@ -64,7 +67,13 @@ def generar_pdf(titulo: str, subtitulo: str, columnas: list, filas: list, anchos
                 c.append(f"BT /F1 9 Tf 0.1 0.1 0.1 rg {dx:.1f} {y} Td ({_texto(t)}) Tj ET")
                 x += anchos_pt[i]
         if not filas:
-            c.append(f"BT /F1 10 Tf {MARGEN} {y - FILA} Td ({_texto('Nada para pedir.')}) Tj ET")
+            c.append(f"BT /F1 10 Tf {MARGEN} {y - FILA} Td ({_texto(vacio)}) Tj ET")
+            y -= FILA
+        if n == len(paginas):
+            y -= FILA
+            for nota in notas:
+                y -= FILA
+                c.append(f"BT /F1 9 Tf 0.1 0.1 0.1 rg {MARGEN} {y} Td ({_texto(nota)}) Tj ET")
         contenidos.append("\n".join(c).encode("cp1252", "replace"))
 
     objetos = []  # (número, bytes)

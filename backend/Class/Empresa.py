@@ -32,6 +32,10 @@ NOMBRES_PARAMETRO = {
     "promocion_margen_minimo_pct": "Margen mínimo que respetan las promociones",
     "tratamiento_cronico_dias": "Tratamiento típico de uso crónico",
     "alertas_inteligentes": "Umbrales de «Para revisar esta semana»",
+    "libro_cierre_meses": "Cierre del libro de controlados",
+    "controlados_conteo_dias": "Conteo físico de controlados cada",
+    "controlados_devolucion_cliente": "Recibir devoluciones de controlados",
+    "libro_plantilla": "Formato del libro de controlados",
 }
 
 CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
@@ -118,6 +122,32 @@ def validar_parametro(clave: str, valor):
         if not isinstance((valor or {}).get("activo"), bool):
             raise CustomException("Indica si se cobra interés en los créditos.")
         return {"activo": valor["activo"]}
+    if clave == "libro_cierre_meses":
+        meses = entero((valor or {}).get("valor"), 1, 12, "Los meses del periodo")
+        if meses not in (1, 2, 3, 4, 6, 12):
+            raise CustomException("El libro se cierra cada 1, 2, 3, 4, 6 o 12 meses.")
+        return {"valor": meses}
+    if clave == "controlados_conteo_dias":
+        return {"valor": entero((valor or {}).get("valor"), 1, 365, "Los días entre conteos")}
+    if clave == "controlados_devolucion_cliente":
+        if not isinstance((valor or {}).get("valor"), bool):
+            raise CustomException("Indica si se reciben devoluciones de controlados.")
+        return {"valor": valor["valor"]}
+    if clave == "libro_plantilla":
+        from Class.LibroControlado import COLUMNAS_LIBRO
+        v = valor or {}
+        titulo = clean_text(v.get("titulo"))
+        if not titulo or not 5 <= len(titulo) <= 120:
+            raise CustomException("El título del libro debe tener entre 5 y 120 caracteres.")
+        columnas = v.get("columnas")
+        if not isinstance(columnas, list) or not columnas or any(c not in COLUMNAS_LIBRO for c in columnas) or len(set(columnas)) != len(columnas):
+            raise CustomException("Elige las columnas del libro, sin repetir.")
+        if "saldo" not in columnas:
+            raise CustomException("El libro siempre lleva la columna Saldo.")
+        pie = clean_text(v.get("pie")) or ""
+        if len(pie) > 200:
+            raise CustomException("El pie del libro admite hasta 200 caracteres.")
+        return {"titulo": titulo, "columnas": columnas, "pie": pie}
     if clave == "compra_costo_con_iva":
         if not isinstance((valor or {}).get("valor"), bool):
             raise CustomException("Indica si el IVA de las compras se suma al costo.")

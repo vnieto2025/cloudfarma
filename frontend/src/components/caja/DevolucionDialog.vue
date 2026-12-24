@@ -36,6 +36,11 @@ function restringida(l) {
   return l.refrigerado || l.controlado
 }
 
+// Devolución de controlados: apagada por defecto hasta verificar la norma (Configuración → Empresa). La anulación sí se permite
+function bloqueada(l) {
+  return l.controlado && !venta.value?.controlados_devolucion
+}
+
 function valorLinea(l) {
   const u = pedido.value[l.id]?.unidades || 0
   if (!u) return 0
@@ -269,7 +274,7 @@ function lotesTexto(l) {
                     <div class="paso" role="group" :aria-label="`Devolver ${l.producto}`">
                       <button type="button" :aria-label="`Menos ${l.producto}`" @click="cambiar(l, -1)">−</button>
                       <strong :aria-label="`Cantidad a devolver de ${l.producto}`">{{ cantidadTexto(l, pedido[l.id].unidades) }}</strong>
-                      <button type="button" :aria-label="`Más ${l.producto}`" :disabled="pedido[l.id].unidades >= l.disponible" @click="cambiar(l, 1)">+</button>
+                      <button type="button" :aria-label="`Más ${l.producto}`" :disabled="bloqueada(l) || pedido[l.id].unidades >= l.disponible" @click="cambiar(l, 1)">+</button>
                     </div>
                     <label v-if="l.factor > 1" class="en-unidades"><input v-model="pedido[l.id].enUnidades" type="checkbox"> por unidad</label>
                   </td>
@@ -278,7 +283,8 @@ function lotesTexto(l) {
                       <button type="button" role="radio" :aria-checked="pedido[l.id].apto" :class="{ apto: pedido[l.id].apto }" @click="pedido[l.id].apto = true">Apto · al lote</button>
                       <button type="button" role="radio" :aria-checked="!pedido[l.id].apto" :class="{ merma: !pedido[l.id].apto }" @click="pedido[l.id].apto = false">No apto · merma</button>
                     </div>
-                    <small v-if="restringida(l)" class="aviso-linea">{{ l.refrigerado ? 'Cadena de frío' : 'Controlado' }}: no apto por defecto</small>
+                    <small v-if="bloqueada(l)" class="aviso-linea">Controlado: la droguería no recibe devoluciones de controlados</small>
+                    <small v-else-if="restringida(l)" class="aviso-linea">{{ l.refrigerado ? 'Cadena de frío' : 'Controlado' }}: no apto por defecto</small>
                   </td>
                   <td class="der"><strong>{{ formatMoney(valorLinea(l)) }}</strong></td>
                 </tr>

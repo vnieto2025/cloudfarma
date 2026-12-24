@@ -14,6 +14,11 @@ def val_exportar(p):
                              campo("string", "motivo", p.get("motivo"), False, limite={"min": 5, "max": 200})]
 
 
+def val_libro(p):
+    return [campo("uuid", "sede", p.get("sede_id"), False), campo("string", "grupo", p.get("grupo"), False, limite={"min": 2, "max": 40}),
+            campo("date", "periodo", p.get("desde"), False), campo("uuid", "producto", p.get("producto_id"), False)]
+
+
 RULES = {
     "/controlado/resumen": lambda p: [campo("uuid", "sede", p.get("sede_id"), False)],
     "/controlado/list": val_filtros,
@@ -26,4 +31,10 @@ RULES = {
                                              campo("string", "registro profesional", p["registro_profesional"], limite={"min": 3, "max": 30}),
                                              campo("string", "especialidad", p.get("especialidad"), False, limite={"min": 2, "max": 60}),
                                              campo("bool", "activo", p.get("activo"), False)],
+    "/controlado/libro": lambda p: val_libro(p) + [campo("bool", "detalle", p.get("detalle"), False)],
+    "/controlado/periodos": val_libro,
+    "/controlado/saldos": val_libro,
+    "/controlado/cerrar_libro": lambda p: val_libro(p) + [campo("date", "periodo", p["desde"]),
+                                                           campo("string", "nota", p.get("nota"), False, limite={"min": 3, "max": 300})],
+    "/controlado/exportar_libro": lambda p: val_libro(p) + [campo("opcion", "formato", p.get("formato"), False, opciones=["xlsx", "pdf"])],
 }

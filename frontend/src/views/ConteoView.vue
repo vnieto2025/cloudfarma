@@ -14,7 +14,7 @@ import ProductoBuscador from '@/components/ProductoBuscador.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const { busy, attempt, quiet } = useAction()
+const { busy, run, attempt, quiet } = useAction()
 
 const conteo = ref(null)
 const producto = ref(null)
@@ -24,6 +24,9 @@ const resultado = ref(null)
 const confirmar = ref(false)
 const anular = ref(null)
 const claveCierre = nuevaClave()
+// Medicamentos con libro (controlados u otro grupo): una diferencia pide motivo al cerrar (RN-CTR-05)
+const motivo = ref('')
+const pideMotivo = ref(false)
 
 const abierto = computed(() => conteo.value?.estado === 'abierto')
 
@@ -61,10 +64,17 @@ async function quitar(l) {
 }
 
 async function cerrar() {
+  const cuerpo = { conteo_id: conteo.value.id, ...(motivo.value.trim() ? { motivo: motivo.value.trim() } : {}) }
+  let r
+  try {
+    r = await run(() => postData('/conteo/cerrar', cuerpo, { headers: { 'Idempotency-Key': claveCierre }, entidad: 'conteo', entidadId: conteo.value.id }))
+  } catch (error) {
+    // Diferencia en un medicamento con libro sin motivo: el diálogo sigue abierto y pide el motivo
+    if (error.data?.codigo === 'motivo_libro') pideMotivo.value = true
+    else confirmar.value = false
+    return
+  }
   confirmar.value = false
-  const r = await attempt(() => postData('/conteo/cerrar', { conteo_id: conteo.value.id },
-    { headers: { 'Idempotency-Key': claveCierre }, entidad: 'conteo', entidadId: conteo.value.id }))
-  if (r === undefined) return
   resultado.value = r
   await load()
 }
@@ -140,9 +150,15 @@ onMounted(load)
     <AppModal :open="confirmar" title="Cerrar el conteo" width="28rem" @close="confirmar = false">
       <p>Se compara lo contado con el sistema y se ajusta el inventario por las diferencias. Lo que el sistema tenga en
         {{ conteo.ubicacion.nombre }} y no se haya contado queda en cero.</p>
+      <div v-if="conteo.con_libro || pideMotivo" class="field">
+        <label for="ct-motivo">{{ pideMotivo ? 'Hay diferencias en medicamentos con libro: ¿qué pasó?' : 'Si hay diferencias en medicamentos con libro, ¿qué pasó?' }}</label>
+        <textarea id="ct-motivo" v-model="motivo" class="input" rows="2" maxlength="300" :required="pideMotivo"
+                  placeholder="Por ejemplo: dos tabletas rotas en el gabinete" />
+        <small class="muted">Queda en el libro de controlados y en la auditoría.</small>
+      </div>
       <div class="form-actions">
         <button class="btn btn-secundario" type="button" @click="confirmar = false">Seguir contando</button>
-        <button class="btn" type="button" :disabled="busy" @click="cerrar">Cerrar y ajustar</button>
+        <button class="btn" type="button" :disabled="busy || (pideMotivo && motivo.trim().length < 5)" @click="cerrar">Cerrar y ajustar</button>
       </div>
     </AppModal>
 

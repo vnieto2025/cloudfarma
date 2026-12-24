@@ -56,7 +56,7 @@ PERMISOS = {
     "gastos.configurar": ("gastos", "accion", False, "Categorías de gasto, fondo y reembolso de la caja menor"),
     # Controlados (11-10, F4-01 bloque 1): la lista muestra al paciente enmascarado; verlo completo pide ver.datos_sensibles
     "controlados.ver": ("controlados", "modulo", False, "Ver dispensaciones de controlados y el directorio de médicos"),
-    "controlados.editar": ("controlados", "accion", False, "Crear, editar e inactivar médicos prescriptores"),
+    "controlados.editar": ("controlados", "accion", False, "Médicos prescriptores y cierre del libro de controlados"),
     "controlados.exportar": ("controlados", "accion", False, "Exportar dispensaciones y libros de controlados"),
     "ver.costos": ("visibilidad", "visibilidad", False, "Ver costos y márgenes"),
     "ver.utilidad": ("visibilidad", "visibilidad", False, "Ver utilidad en tablero y reportes"),
@@ -166,6 +166,14 @@ PARAMETROS_EMPRESA = {
     # del documento [POR VERIFICAR con las droguerías piloto]
     "alertas_inteligentes": {"mermas_pct": 30, "descuadres_turnos": 3, "dejo_de_venderse_pct": 20, "dejo_de_venderse_minimo": 5,
                              "descuentos_veces": 2, "ventas_perdidas_minimo": 5},
+    # Libro de controlados (11-10, F4-01 bloque 2): cada cuántos meses se cierra, cada cuántos días se cuentan, si se reciben
+    # devoluciones de clientes y el formato del libro en PDF y Excel. Todo [POR VERIFICAR P-03 con un asesor farmacéutico]
+    "libro_cierre_meses": {"valor": 1},
+    "controlados_conteo_dias": {"valor": 30},
+    "controlados_devolucion_cliente": {"valor": False},
+    "libro_plantilla": {"titulo": "Libro de registro de medicamentos de control especial",
+                        "columnas": ["fecha", "producto", "concepto", "documento", "detalle", "lote", "entradas", "salidas", "saldo"],
+                        "pie": "Firma del director técnico: ______________________"},
 }
 
 

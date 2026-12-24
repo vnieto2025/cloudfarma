@@ -137,7 +137,7 @@ RULES = {
     "/conteo/get": val_conteo,
     "/conteo/linea": val_conteo_linea,
     "/conteo/quitar_linea": lambda p: val_conteo(p) + [uuid("lote", p["lote_id"])],
-    "/conteo/cerrar": val_conteo,
+    "/conteo/cerrar": lambda p: val_conteo(p) + [campo("string", "motivo", p.get("motivo"), False, limite={"min": 5, "max": 300})],
     "/conteo/anular": val_conteo,
     "/inventario/kardex": val_kardex,
     "/inventario/kardex_exportar": val_kardex,

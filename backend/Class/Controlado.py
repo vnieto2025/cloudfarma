@@ -159,6 +159,7 @@ class Controlado:
     # ---------- Indicadores y panel (boceto 20) ----------
 
     def resumen(self, data: dict):
+        from Class.LibroControlado import LibroControlado
         sede = self.sede_de(data.get("sede_id"))
         hoy = fecha_local()
         mes = hoy.replace(day=1)
@@ -187,6 +188,7 @@ class Controlado:
             "formulas_con_foto_pct": round(con_foto * 100 / len(formulas)) if formulas else None,
             "medicos": medicos.count(), "medicos_mes": medicos.filter(MedicoModel.creado_en >= inicio_dia(mes)).count(),
             "grupos": self.grupos_de_libro(),
+            "conteo": LibroControlado(self.db, self.ctx).diferencias(sede.id),
             "ve_datos_sensibles": self.sensible(),
         })
 

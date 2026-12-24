@@ -285,6 +285,9 @@ class ServicioAlertas:
                             "titulo": f"{len(mora)} {'crédito' if len(mora) == 1 else 'créditos'} de clientes en mora",
                             "detalle": f"Suman ${sum(f['saldo'] for f in mora):,}.".replace(",", "."), "accion": "Ver créditos",
                             "ruta": "creditos", "consulta": {"filtro": "en_mora"}, "datos": {"creditos": len(mora)}, "permiso": "creditos.ver"})
+        # Controlados y demás grupos de libro (F4-01 tarea 2.7): diferencia en conteo, conteo vencido y periodo sin cerrar
+        from Class.LibroControlado import LibroControlado
+        alertas += LibroControlado(self.db, self.ctx).alertas(sede)
         for a in alertas:
             a["clase"] = "operativa"
             sede_id = None if "sede" in a else sede.id

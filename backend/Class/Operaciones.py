@@ -270,8 +270,15 @@ class Operaciones:
             for lote_id, numero, nombre, unidades in sistema:
                 if lote_id not in contados:
                     lineas.append({"lote_id": lote_id, "lote": numero, "producto": nombre, "contadas": None, "sistema": unidades})
+        # Si hay medicamentos con libro, el cierre pide motivo cuando hay diferencia (RN-CTR-05)
+        con_libro = bool(self.db.execute(text("""
+            SELECT 1 FROM producto p WHERE (p.tipo_venta = 'controlado' OR coalesce(p.libro_grupo, '') <> '') AND p.id IN (
+              SELECT l.producto_id FROM conteo_linea cl JOIN lote l ON l.id = cl.lote_id WHERE cl.conteo_id = :c
+              UNION SELECT e.producto_id FROM existencia e WHERE e.ubicacion_id = :u AND e.unidades <> 0) LIMIT 1"""),
+                                         {"c": conteo.id, "u": ubicacion.id}).first())
         return self.tools.output(200, "Conteo.", {
             "id": conteo.id, "estado": conteo.estado, "ciego": conteo.ciego, "abierto_en": conteo.abierto_en, "cerrado_en": conteo.cerrado_en,
+            "con_libro": con_libro, "motivo_diferencia": conteo.motivo_diferencia,
             "ubicacion": {"id": ubicacion.id, "nombre": ubicacion.nombre, "codigo": ubicacion.codigo}, "lineas": lineas,
         })
 
@@ -324,11 +331,18 @@ class Operaciones:
         conteo = self.querys.get_own(ConteoModel, data["conteo_id"], "conteo", lock=True)
         if conteo.estado != "abierto":
             raise CustomException("El conteo ya está cerrado.")
-        autorizacion_id = consumir(self.db, self.ctx, "inventario.cerrar_conteo", "conteo", conteo.id)
         ubicacion = self.servicio.ubicacion(conteo.ubicacion_id)
         lineas = {l.lote_id: l for l in self.db.query(ConteoLineaModel).filter(ConteoLineaModel.conteo_id == conteo.id).all()}
         sistema = dict(self.db.execute(text("SELECT lote_id, unidades FROM existencia WHERE ubicacion_id = :u AND unidades <> 0"),
                                        {"u": ubicacion.id}).all())
+        # RN-CTR-05: una diferencia en un medicamento con libro (controlados u otro grupo) pide motivo. No se dice cuál ni cuánto
+        # (el conteo es ciego): se ve al cerrar
+        motivo = clean_text(data.get("motivo"))
+        con_libro = self.diferencia_con_libro(lineas, sistema)
+        if con_libro and (not motivo or len(motivo) < 5):
+            raise CustomException("Hay diferencias en medicamentos con libro de control. Escribe qué pasó para cerrar el conteo: "
+                                  "el motivo queda en el libro y en la auditoría.", 409, {"codigo": "motivo_libro"})
+        autorizacion_id = consumir(self.db, self.ctx, "inventario.cerrar_conteo", "conteo", conteo.id)
         for lote_id, unidades in sistema.items():
             if lote_id not in lineas:
                 linea = ConteoLineaModel({"empresa_id": self.ctx["empresa_id"], "conteo_id": conteo.id, "lote_id": lote_id, "unidades_sistema": 0,
@@ -338,6 +352,7 @@ class Operaciones:
         self.db.flush()
         ajuste = None
         diferencias = []
+        texto_motivo = "Error de conteo" + (f": {motivo}" if motivo else "")
         for lote_id, linea in lineas.items():
             linea.unidades_sistema = sistema.get(lote_id, 0)
             diferencia = linea.unidades_contadas - linea.unidades_sistema
@@ -345,26 +360,38 @@ class Operaciones:
                 continue
             if ajuste is None:
                 ajuste = AjusteModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "sede_id": ubicacion.sede_id, "tipo": "ajuste",
-                                      "motivo_codigo": "error_conteo", "observacion": f"Conteo de {ubicacion.codigo}",
+                                      "motivo_codigo": "error_conteo",
+                                      "observacion": f"Conteo de {ubicacion.codigo}" + (f" · {motivo}" if motivo else ""),
                                       "autorizacion_id": autorizacion_id, "usuario_id": self.ctx["usuario_id"]})
                 self.db.add(ajuste)
                 self.db.flush()
             lote = self.db.get(LoteModel, lote_id)
             producto = self.servicio.producto(lote.producto_id)
             if diferencia > 0:
-                self.servicio.registrar_entrada(producto, lote, ubicacion, diferencia, "ajuste_positivo", "ajuste", ajuste.id, motivo="Error de conteo")
+                self.servicio.registrar_entrada(producto, lote, ubicacion, diferencia, "ajuste_positivo", "ajuste", ajuste.id, motivo=texto_motivo)
             else:
-                self.servicio.salida_de(producto, lote, ubicacion, -diferencia, "ajuste_negativo", "ajuste", ajuste.id, "Error de conteo")
+                self.servicio.salida_de(producto, lote, ubicacion, -diferencia, "ajuste_negativo", "ajuste", ajuste.id, texto_motivo)
             diferencias.append({"producto": producto.nombre, "lote": lote.numero, "sistema": linea.unidades_sistema,
                                 "contado": linea.unidades_contadas, "diferencia": diferencia})
         conteo.estado, conteo.cerrado_por, conteo.cerrado_en = "cerrado", self.ctx["usuario_id"], now()
+        conteo.motivo_diferencia = motivo if diferencias else None
         self.querys.audit("inventario.conteo.cerrar", "conteo", conteo.id, despues={"diferencias": diferencias, "ajuste_id": str(ajuste.id) if ajuste else None},
-                          autorizacion_id=autorizacion_id, commit=False)
+                          motivo=motivo if diferencias else None, autorizacion_id=autorizacion_id, commit=False)
         respuesta = idempotencia.guardar(self.db, self.ctx, 200, "Conteo cerrado sin diferencias." if not diferencias
                                          else f"Conteo cerrado con {len(diferencias)} diferencia{'s' if len(diferencias) != 1 else ''}; se ajustó el inventario.",
                                          {"diferencias": diferencias, "ajuste_id": ajuste.id if ajuste else None})
         self.db.commit()
         return respuesta
+
+    def diferencia_con_libro(self, lineas: dict, sistema: dict) -> bool:
+        """ ¿Algún lote de un producto con libro (controlado o con grupo de libro) quedaría con diferencia? """
+        lotes = [lote_id for lote_id in set(lineas) | set(sistema)
+                 if (lineas[lote_id].unidades_contadas if lote_id in lineas else 0) != sistema.get(lote_id, 0)]
+        if not lotes:
+            return False
+        return bool(self.db.execute(text("""
+            SELECT 1 FROM lote l JOIN producto p ON p.id = l.producto_id
+            WHERE l.id = ANY(:lotes) AND (p.tipo_venta = 'controlado' OR coalesce(p.libro_grupo, '') <> '') LIMIT 1"""), {"lotes": lotes}).first())
 
     def anular_conteo(self, data: dict):
         conteo = self.querys.get_own(ConteoModel, data["conteo_id"], "conteo", lock=True)

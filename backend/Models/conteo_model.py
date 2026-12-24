@@ -19,3 +19,4 @@ class ConteoModel(Constructor, BASE):
     abierto_en = Column(DateTime(timezone=True), nullable=False, default=now, server_default=text("now()"))
     cerrado_por = Column(Uuid)
     cerrado_en = Column(DateTime(timezone=True))
+    motivo_diferencia = Column(Text)  # lo pide el cierre cuando hay diferencia en un producto con libro (RN-CTR-05)
