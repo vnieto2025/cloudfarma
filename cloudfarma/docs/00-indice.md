@@ -63,6 +63,9 @@
 | [fase-2/F2-03-cierre-de-fase.md](fase-2/F2-03-cierre-de-fase.md) | Cierre de la fase 2: evidencia, seguridad, rendimiento y pendientes |
 | [fase-3/README.md](fase-3/README.md) | Alcance de la fase 3 (operación) |
 | [fase-3/F3-01-plan-de-trabajo.md](fase-3/F3-01-plan-de-trabajo.md) | Plan por bloques de la fase 3: compras, XML, clientes y créditos, cartera, gastos, promociones, tablero |
+| [fase-3/F3-02-cierre-de-fase.md](fase-3/F3-02-cierre-de-fase.md) | Cierre de la fase 3: evidencia, seguridad, carga y pendientes |
+| [fase-4/README.md](fase-4/README.md) | Alcance de la fase 4 (farmacia y piloto) |
+| [fase-4/F4-01-plan-de-trabajo.md](fase-4/F4-01-plan-de-trabajo.md) | Plan por bloques de la fase 4: controlados, temperatura, SISMED, reportes, tablet, producción y piloto |
 
 ## Nota sobre referencias
 
