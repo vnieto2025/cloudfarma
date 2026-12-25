@@ -81,7 +81,7 @@ with sync_playwright() as p:
     expect(horas).to_contain_text("Pico de")
     expect(admin.get_by_role("region", name="Próximos 7 días")).to_be_visible()
     farmacia = admin.get_by_role("region", name="Farmacia y cumplimiento")
-    expect(farmacia).to_contain_text("llega en la fase 4")
+    expect(farmacia).to_contain_text("Tomas registradas")
     expect(farmacia).to_contain_text("Ventas con fórmula hoy")
     admin.wait_for_timeout(300)
     shot(admin, "t01-tablero")

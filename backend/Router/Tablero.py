@@ -24,7 +24,7 @@ def tablero_alerta_estado(request: Request, db: Session = Depends(get_db)):
     return response
 
 
-@tablero_router.post('/tablero/inicio', tags=["Tablero"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=['compras.ver', 'inventario.ver', 'reportes.ver']))])
+@tablero_router.post('/tablero/inicio', tags=["Tablero"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=['compras.ver', 'inventario.ver', 'reportes.ver', 'controlados.ver']))])
 @http_decorator
 def tablero_inicio(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})

@@ -36,6 +36,8 @@ NOMBRES_PARAMETRO = {
     "controlados_conteo_dias": "Conteo físico de controlados cada",
     "controlados_devolucion_cliente": "Recibir devoluciones de controlados",
     "libro_plantilla": "Formato del libro de controlados",
+    "temperatura_activa": "Registro de temperatura y humedad",
+    "temperatura_margen_minutos": "Aviso de toma pendiente después de",
 }
 
 CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
@@ -148,6 +150,12 @@ def validar_parametro(clave: str, valor):
         if len(pie) > 200:
             raise CustomException("El pie del libro admite hasta 200 caracteres.")
         return {"titulo": titulo, "columnas": columnas, "pie": pie}
+    if clave == "temperatura_activa":
+        if not isinstance((valor or {}).get("valor"), bool):
+            raise CustomException("Indica si se lleva el registro de temperatura y humedad.")
+        return {"valor": valor["valor"]}
+    if clave == "temperatura_margen_minutos":
+        return {"valor": entero((valor or {}).get("valor"), 0, 480, "Los minutos de gracia")}
     if clave == "compra_costo_con_iva":
         if not isinstance((valor or {}).get("valor"), bool):
             raise CustomException("Indica si el IVA de las compras se suma al costo.")

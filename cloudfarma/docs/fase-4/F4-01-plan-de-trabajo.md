@@ -73,6 +73,8 @@ Documento: [11-10](../modulos/11-10-controlados.md) · Boceto 20 (panel del libr
 
 ## Bloque 3 · Temperatura y humedad, e inicio del regente
 
+**Estado: listo (2026-12-24).** Decisiones en ADR-042; pruebas en `backend/tests/test_temperatura.py` y el recorrido `e2e/temperatura.py`. El módulo se activa en Configuración → Empresa (apagado por defecto; la demo lo trae activo con 14 días de tomas). Los rangos sugeridos y el margen de la alerta siguen [POR VERIFICAR]. El regente entra a su Inicio de farmacia.
+
 Documento: [11-11 Temperatura](../modulos/11-11-temperatura.md), [10 Tablero](../10-tablero.md) §10.3 · Boceto 21.
 
 | # | Tarea |

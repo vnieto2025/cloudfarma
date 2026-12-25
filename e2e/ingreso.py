@@ -14,6 +14,9 @@ with sync_playwright() as p:
     shot(page, "01-ingreso-error")
     page.get_by_label("Clave").fill("farmacia2026")
     page.get_by_role("button", name="Ingresar").click()
+    # La regente entra a su inicio de farmacia (F4-01 tarea 3.8); el tablero está justo debajo en el menú
+    expect(page.get_by_role("heading", name="Temperatura y humedad")).to_be_visible()
+    page.get_by_role("navigation", name="Menú principal").get_by_role("link", name="Tablero").click()
     expect(page.get_by_role("heading", name="así va tu droguería")).to_be_visible()
     shot(page, "02-tablero")
     # Recargar conserva la sesión con la cookie de refresh

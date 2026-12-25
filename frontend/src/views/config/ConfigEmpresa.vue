@@ -18,7 +18,7 @@ const editar = ref(null)
 
 const PLANTILLAS = { administrador: 'Administrador', regente: 'Regente', cajero: 'Cajero', bodega: 'Bodega', contador: 'Contador' }
 const CANALES = { impreso: 'Impreso', qr: 'QR en pantalla', whatsapp: 'WhatsApp', correo: 'Correo', ninguno: 'Ninguno' }
-const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion', 'compra_variacion_costo_pct', 'sugerencia_ventas_perdidas_dias', 'gasto_soporte_obligatorio_desde', 'promocion_margen_minimo_pct', 'tratamiento_cronico_dias', 'controlados_conteo_dias']
+const NUMERICOS = ['alerta_vencimiento_dias', 'descuento_manual_umbral_pct', 'arqueo_umbral_diferencia', 'ventas_espera_max', 'formula_antiguedad_dias', 'devolucion_plazo_dias', 'bloque_numeracion', 'compra_variacion_costo_pct', 'sugerencia_ventas_perdidas_dias', 'gasto_soporte_obligatorio_desde', 'promocion_margen_minimo_pct', 'tratamiento_cronico_dias', 'controlados_conteo_dias', 'temperatura_margen_minutos']
 // Umbrales de las alertas inteligentes (13.2): la semana contra el promedio de las 4 anteriores
 const CAMPOS_ALERTAS = [['mermas_pct', 'Mermas por vencimiento: % sobre el promedio'], ['descuadres_turnos', 'Descuadres: turnos seguidos'],
   ['dejo_de_venderse_pct', 'Dejó de venderse: menos del % de su promedio'], ['dejo_de_venderse_minimo', 'Dejó de venderse: unidades por semana mínimas'],
@@ -32,6 +32,7 @@ const ETIQUETAS_NUMERO = {
   gasto_soporte_obligatorio_desde: 'Valor del gasto en pesos (0 = siempre)',
   promocion_margen_minimo_pct: 'Margen mínimo sobre el costo (%)', tratamiento_cronico_dias: 'Días de un tratamiento',
   controlados_conteo_dias: 'Días entre conteos físicos',
+  temperatura_margen_minutos: 'Minutos después de la hora de la toma',
 }
 // Libro de controlados (F4-01 bloque 2): periodicidad del cierre y formato del PDF y del Excel [por verificar con la norma]
 const MESES_CIERRE = { 1: 'Cada mes', 2: 'Cada 2 meses', 3: 'Cada trimestre', 4: 'Cada 4 meses', 6: 'Cada semestre', 12: 'Cada año' }
@@ -76,6 +77,8 @@ function texto(p) {
     case 'libro_cierre_meses': return MESES_CIERRE[v.valor] || `${v.valor} meses`
     case 'controlados_conteo_dias': return `${v.valor} días`
     case 'controlados_devolucion_cliente': return v.valor ? 'Sí, entran al libro con su motivo' : 'No'
+    case 'temperatura_activa': return v.valor ? 'Activo' : 'Apagado'
+    case 'temperatura_margen_minutos': return `${v.valor} minutos`
     case 'libro_plantilla': return `${v.titulo} · ${v.columnas.length} columnas`
     default: return JSON.stringify(v)
   }
@@ -122,7 +125,8 @@ async function guardarParametro() {
     { success: 'Parámetro guardado.' })
   if (r === undefined) return
   editar.value = null
-  await load()
+  // Prender o apagar un módulo cambia el menú y los permisos de la sesión
+  await Promise.all([load(), clave === 'temperatura_activa' ? auth.recargar() : null])
 }
 
 onMounted(load)
@@ -229,6 +233,9 @@ onMounted(load)
           </div>
           <label v-else-if="editar.clave === 'controlados_devolucion_cliente'" class="check">
             <input v-model="editar.valor.valor" type="checkbox"> Recibir devoluciones de clientes de medicamentos controlados (por verificar con la norma; la anulación en el mismo turno siempre se permite)
+          </label>
+          <label v-else-if="editar.clave === 'temperatura_activa'" class="check">
+            <input v-model="editar.valor.valor" type="checkbox"> Llevar el registro de temperatura y humedad (planilla, alertas de tomas pendientes)
           </label>
           <template v-else-if="editar.clave === 'libro_plantilla'">
             <div class="field"><label for="p-titulo">Título del libro</label>

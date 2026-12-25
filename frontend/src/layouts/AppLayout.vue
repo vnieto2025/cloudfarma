@@ -56,7 +56,7 @@ async function salir() {
         <section v-for="grupo in grupos" :key="grupo.grupo" class="grupo">
           <h2>{{ grupo.grupo }}</h2>
           <RouterLink v-for="item in grupo.items" :key="item.ruta" :to="{ name: item.ruta }" class="item"
-                      active-class="activo">{{ item.nombre }}</RouterLink>
+                      :active-class="item.ruta === 'tablero' ? '' : 'activo'" exact-active-class="activo">{{ item.nombre }}</RouterLink>
         </section>
       </div>
 

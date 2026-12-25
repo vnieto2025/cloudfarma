@@ -16,6 +16,7 @@ from Models.usuario_sede_model import UsuarioSedeModel
 from Models.sede_model import SedeModel
 from Models.terminal_model import TerminalModel
 from Utils.tools import como_uuid, now
+from Utils.parametros import parametro
 from datetime import timedelta
 
 # Respuesta para la interfaz cuando la acción pide autorización del supervisor (F1-02 §4.3)
@@ -69,12 +70,22 @@ def terminal_de(db, sesion):
     return verificada, ({"id": terminal.id, "nombre": terminal.nombre, "caja_id": terminal.caja_id, "tipo": terminal.tipo} if verificada else None)
 
 
+# Módulos que la empresa activa (F4-01 tarea 3.7): apagados, sus permisos no cuentan (ni menú, ni API, ni alertas)
+MODULOS_OPCIONALES = {"temperatura": "temperatura_activa"}
+
+
+def modulos_de(db, empresa_id) -> dict:
+    return {modulo: bool((parametro(db, empresa_id, clave) or {}).get("valor")) for modulo, clave in MODULOS_OPCIONALES.items()}
+
+
 def datos_de_usuario(db, usuario, sesion=None) -> dict:
     """ Lo que la interfaz necesita para armar el menú y los botones (GET /yo, ingresar y renovar la sesión) """
     empresa = db.get(EmpresaModel, usuario.empresa_id)
     roles = db.query(RolModel).join(UsuarioRolModel, UsuarioRolModel.rol_id == RolModel.id).filter(
         UsuarioRolModel.usuario_id == usuario.id).order_by(RolModel.nombre).all()
     permisos = permisos_de_usuario(db, usuario.id)
+    modulos = modulos_de(db, usuario.empresa_id)
+    permisos = {c: m for c, m in permisos.items() if modulos.get(c.split(".")[0], True)}
     sedes = db.query(SedeModel).join(UsuarioSedeModel, UsuarioSedeModel.sede_id == SedeModel.id).filter(
         UsuarioSedeModel.usuario_id == usuario.id, SedeModel.activo.is_(True)).order_by(SedeModel.nombre).all()
     verificada, terminal = terminal_de(db, sesion)
@@ -96,6 +107,7 @@ def datos_de_usuario(db, usuario, sesion=None) -> dict:
             "estado": empresa.estado,
             "plan": empresa.plan,
             "logo_url": empresa.logo_url,
+            "modulos": modulos,
         },
         "sedes": [{"id": sede.id, "nombre": sede.nombre} for sede in sedes],
         # También al renovar la sesión (recargar la página): la interfaz sabe que sigue en una terminal verificada

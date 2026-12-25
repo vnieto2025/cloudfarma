@@ -4,9 +4,11 @@ export const MENU = [
   {
     grupo: 'INICIO',
     items: [
+      // Bodega y contador (F3-01 tarea 7.5): quien ve el tablero o vende no lo necesita, salvo el regente, que entra a su inicio
+      // de farmacia (F4-01 tarea 3.8) y tiene el tablero justo debajo
+      { nombre: 'Inicio', ruta: 'inicio', permisos: ['compras.ver', 'inventario.ver', 'reportes.ver'], salvo: ['tablero.ver', 'caja.vender'],
+        roles: ['regente'] },
       { nombre: 'Tablero', ruta: 'tablero', permisos: ['tablero.ver'] },
-      // Bodega y contador (F3-01 tarea 7.5): quien ve el tablero o vende no lo necesita
-      { nombre: 'Inicio', ruta: 'inicio', permisos: ['compras.ver', 'inventario.ver', 'reportes.ver'], salvo: ['tablero.ver', 'caja.vender'] },
     ],
   },
   {
@@ -39,7 +41,7 @@ export const MENU = [
     grupo: 'FARMACIA',
     items: [
       { nombre: 'Controlados', ruta: 'controlados', permisos: ['controlados.ver'] },
-      { nombre: 'Temperatura', ruta: 'temperatura', permisos: ['inventario.ver'] },
+      { nombre: 'Temperatura', ruta: 'temperatura', permisos: ['temperatura.ver'] },
       { nombre: 'SISMED', ruta: 'sismed', permisos: ['reportes.ver'] },
     ],
   },
@@ -54,5 +56,12 @@ export const MENU = [
 
 // Un ítem se ve si su pantalla existe, el rol tiene alguno de sus permisos y ninguno de los de `salvo`
 export function itemVisible(item, auth, router) {
-  return router.hasRoute(item.ruta) && auth.can(...item.permisos) && !(item.salvo || []).some((p) => auth.can(p))
+  if (!router.hasRoute(item.ruta) || !auth.can(...item.permisos)) return false
+  if ((item.roles || []).some((r) => esDeRol(auth, r))) return true
+  return !(item.salvo || []).some((p) => auth.can(p))
+}
+
+// Rol creado desde una plantilla (regente, bodega...): el inicio del regente depende de la plantilla, no de los permisos sueltos
+export function esDeRol(auth, plantilla) {
+  return (auth.usuario?.roles || []).some((r) => r.plantilla === plantilla)
 }

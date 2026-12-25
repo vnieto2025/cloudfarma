@@ -301,8 +301,27 @@ onMounted(() => cargar())
 
         <section class="tarjeta farmacia" aria-labelledby="t-farm">
           <h2 id="t-farm">Farmacia y cumplimiento</h2>
-          <h3 class="subtitulo">Temperatura y humedad · hoy</h3>
-          <p class="pronto">El registro de temperatura y humedad llega en la fase 4.</p>
+          <template v-if="datos.farmacia.temperatura">
+            <h3 class="subtitulo">Temperatura y humedad · hoy</h3>
+            <ul class="filas">
+              <li>
+                <span>Tomas registradas</span>
+                <RouterLink :to="{ name: 'temperatura' }" :class="datos.farmacia.temperatura.pendientes.length ? 'ambar-texto fuerte' : 'fuerte'">
+                  {{ datos.farmacia.temperatura.hechas }} de {{ datos.farmacia.temperatura.del_dia }}</RouterLink>
+              </li>
+              <li v-if="datos.farmacia.temperatura.pendientes.length">
+                <span>Pendientes</span>
+                <strong class="ambar-texto">{{ datos.farmacia.temperatura.pendientes.map((p) => `${p.area} ${p.nombre.toLowerCase()}`).join(', ') }}</strong>
+              </li>
+              <li v-if="datos.farmacia.temperatura.nevera?.texto">
+                <span>{{ datos.farmacia.temperatura.nevera.area }} (última toma)</span>
+                <strong :class="datos.farmacia.temperatura.nevera.fuera ? 'rojo-texto' : 'verde-texto'">{{ datos.farmacia.temperatura.nevera.texto }}</strong>
+              </li>
+              <li v-if="datos.farmacia.temperatura.fuera_hoy.length">
+                <span>Fuera de rango hoy</span><strong class="rojo-texto">{{ datos.farmacia.temperatura.fuera_hoy.length }}</strong>
+              </li>
+            </ul>
+          </template>
           <ul class="filas">
             <li><span>Controlados dispensados hoy</span><strong>{{ datos.farmacia.controlados_hoy.ventas }} · {{ datos.farmacia.controlados_hoy.unidades }} unid.</strong></li>
             <li><span>Ventas con fórmula hoy</span><strong>{{ datos.farmacia.formula_hoy.ventas }}</strong></li>

@@ -77,6 +77,19 @@ def promedio_texto(p: float) -> str:
 
 # ---------- Cálculo ----------
 
+def normalizar_operativa(a: dict, sede) -> dict:
+    """ Clase, sede (None si es de la empresa), clave estable, permiso y firma de una alerta operativa """
+    a["clase"] = "operativa"
+    sede_id = None if "sede" in a else sede.id
+    a["sede_id"] = sede_id
+    a["clave"] = f"op:{a['tipo']}:{sede_id or 'empresa'}" + (f":{a.pop('clave_extra')}" if "clave_extra" in a else "")
+    a.pop("sede", None)
+    if a.get("permiso"):
+        a["datos"]["permiso"] = a.pop("permiso")
+    a["datos"].setdefault("firma", str(sorted(a["datos"].items())))
+    return a
+
+
 class ServicioAlertas:
 
     def __init__(self, db, ctx: dict):
@@ -288,30 +301,18 @@ class ServicioAlertas:
         # Controlados y demás grupos de libro (F4-01 tarea 2.7): diferencia en conteo, conteo vencido y periodo sin cerrar
         from Class.LibroControlado import LibroControlado
         alertas += LibroControlado(self.db, self.ctx).alertas(sede)
+        # Temperatura y humedad (F4-01 tarea 3.4): toma pendiente pasada la hora más el margen y lecturas fuera de rango hoy
+        from Class.Temperatura import Temperatura
+        alertas += Temperatura(self.db, self.ctx).alertas(sede)
         for a in alertas:
-            a["clase"] = "operativa"
-            sede_id = None if "sede" in a else sede.id
-            a["sede_id"] = sede_id
-            a["clave"] = f"op:{a['tipo']}:{sede_id or 'empresa'}" + (f":{a.pop('clave_extra')}" if "clave_extra" in a else "")
-            a.pop("sede", None)
-            if a.get("permiso"):
-                a["datos"]["permiso"] = a.pop("permiso")
-            a["datos"].setdefault("firma", str(sorted(a["datos"].items())))
+            normalizar_operativa(a, sede)
         return alertas
 
     # ---------- Sincronización ----------
 
-    def sincronizar(self, sede, inventario: dict = None, forzar: bool = False) -> None:
-        """ Guarda las alertas vigentes y resuelve las que ya no aplican. Se hace al abrir el tablero, como mucho cada 5 minutos
-            por sede (el cálculo de las inteligentes mira 5 semanas de ventas) """
-        llave = (str(self.empresa_id), str(sede.id))
-        if not forzar and reloj.monotonic() - _ultima.get(llave, -REFRESCO_SEGUNDOS) < REFRESCO_SEGUNDOS:
-            return
-        vigentes = self.operativas(sede, inventario) + self.inteligentes(sede)
-        momento = now()
+    def guardar(self, vigentes: list, momento) -> set:
         claves = set()
         for a in vigentes:
-            a.setdefault("sede_id", sede.id)
             a["datos"].setdefault("firma", a["clave"])
             claves.add(a["clave"])
             campos = {k: a.get(k) for k in ("sede_id", "clase", "tipo", "nivel", "titulo", "detalle", "accion", "ruta", "consulta", "datos")}
@@ -327,6 +328,33 @@ class ServicioAlertas:
             for k, valor in campos.items():
                 setattr(alerta, k, valor)
             alerta.actualizado_en = momento
+        return claves
+
+    def reemplazar(self, sede, tipos: list, vigentes: list) -> None:
+        """ Actualiza solo las alertas operativas de esos tipos (por ejemplo, al registrar una toma de temperatura), sin esperar
+            la sincronización completa """
+        momento = now()
+        for a in vigentes:
+            normalizar_operativa(a, sede)
+        claves = self.guardar(vigentes, momento)
+        abiertas = self.db.query(AlertaModel).filter(AlertaModel.empresa_id == self.empresa_id, AlertaModel.estado != "resuelta",
+                                                     AlertaModel.sede_id == sede.id, AlertaModel.tipo.in_(tipos)).all()
+        for alerta in abiertas:
+            if alerta.clave not in claves:
+                alerta.estado, alerta.resuelta_en, alerta.resuelta_por, alerta.actualizado_en = "resuelta", momento, None, momento
+        self.db.commit()
+
+    def sincronizar(self, sede, inventario: dict = None, forzar: bool = False) -> None:
+        """ Guarda las alertas vigentes y resuelve las que ya no aplican. Se hace al abrir el tablero, como mucho cada 5 minutos
+            por sede (el cálculo de las inteligentes mira 5 semanas de ventas) """
+        llave = (str(self.empresa_id), str(sede.id))
+        if not forzar and reloj.monotonic() - _ultima.get(llave, -REFRESCO_SEGUNDOS) < REFRESCO_SEGUNDOS:
+            return
+        vigentes = self.operativas(sede, inventario) + self.inteligentes(sede)
+        for a in vigentes:
+            a.setdefault("sede_id", sede.id)
+        momento = now()
+        claves = self.guardar(vigentes, momento)
         # Lo que ya no aplica en esta sede (y lo de la empresa) lo resuelve el sistema
         abiertas = self.db.query(AlertaModel).filter(AlertaModel.empresa_id == self.empresa_id, AlertaModel.estado != "resuelta",
                                                      (AlertaModel.sede_id == sede.id) | AlertaModel.sede_id.is_(None)).all()

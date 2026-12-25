@@ -78,3 +78,5 @@ from Models.gasto_model import CategoriaGastoModel, CajaMenorModel, GastoModel, 
 from Models.promocion_model import PromocionModel  # noqa: F401
 from Models.alerta_model import AlertaModel  # noqa: F401
 from Models.libro_cierre_model import LibroCierreModel  # noqa: F401
+from Models.area_condicion_model import AreaCondicionModel  # noqa: F401
+from Models.toma_condicion_model import TomaCondicionModel, TomaAnulacionModel  # noqa: F401

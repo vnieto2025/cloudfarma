@@ -6,7 +6,7 @@ Fase 4 del roadmap («Farmacia MVP»): controlados con su libro, temperatura y h
 
 | Documento | Contenido | Estado |
 |---|---|---|
-| [F4-01-plan-de-trabajo.md](F4-01-plan-de-trabajo.md) | Plan por bloques propuesto por desarrollo, pruebas por bloque, criterio de salida, decisiones por resolver y lo que queda fuera | En curso: bloques 1 y 2 listos (2026-12-24) |
+| [F4-01-plan-de-trabajo.md](F4-01-plan-de-trabajo.md) | Plan por bloques propuesto por desarrollo, pruebas por bloque, criterio de salida, decisiones por resolver y lo que queda fuera | En curso: bloques 1 a 3 listos (2026-12-24) |
 
 ### Bocetos de la fase
 

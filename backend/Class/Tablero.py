@@ -226,7 +226,7 @@ class Tablero:
         return eventos[:12]
 
     def farmacia(self, sede, ahora) -> dict:
-        """ Lo que ya existe (7.6): productos sin INVIMA y controlados dispensados hoy. Temperatura y SISMED llegan en la fase 4 """
+        """ Productos sin INVIMA, controlados y fórmulas dispensados hoy y las tomas de temperatura. SISMED llega en el bloque 4 """
         hoy = ahora.astimezone(ZoneInfo(DEFAULT_TIMEZONE)).date()
         # Medicamento: categoría de un grupo de medicamentos o venta con fórmula o controlada (igual que el filtro de Productos)
         sin_invima = self.sql("""SELECT count(*) FROM producto p LEFT JOIN categoria c ON c.id = p.categoria_id
@@ -243,7 +243,17 @@ class Tablero:
         return {"sin_invima": int(sin_invima), "invima_vencido": int(invima_vencido),
                 "controlados_hoy": por_tipo.get("controlado", {"ventas": 0, "unidades": 0}),
                 "formula_hoy": por_tipo.get("formula", {"ventas": 0, "unidades": 0}),
-                "temperatura": None, "sismed": None}
+                "temperatura": self.temperatura(sede, ahora), "sismed": None}
+
+    def temperatura(self, sede, ahora):
+        """ Tomas de hoy (F4-01 tarea 3.8). None si el módulo no está activo o el usuario no lo ve """
+        if not self.permisos.get("temperatura.ver"):
+            return None
+        from Class.Temperatura import Temperatura
+        servicio = Temperatura(self.db, self.ctx)
+        if not servicio.activo():
+            return None
+        return servicio.hoy(sede.id, ahora)
 
     # ---------- Rutas ----------
 
@@ -313,4 +323,35 @@ class Tablero:
                 SELECT c.id, u.nombre, u.codigo, c.abierto_en FROM conteo c JOIN ubicacion u ON u.id = c.ubicacion_id
                 WHERE c.empresa_id = :e AND u.sede_id = :s AND c.estado = 'abierto' ORDER BY c.abierto_en""", {"s": sede.id}).all()
             resultado["conteos"] = [{"id": c[0], "ubicacion": c[1], "codigo": c[2], "abierto_en": c[3]} for c in conteos]
+        if data.get("farmacia") and self.permisos.get("controlados.ver"):
+            resultado["farmacia"] = self.inicio_regente(sede)
         return self.tools.output(200, "Inicio.", resultado)
+
+    def inicio_regente(self, sede) -> dict:
+        """ Inicio del regente (F4-01 tarea 3.8): vencimientos, controlados, temperatura, productos sin INVIMA y fórmulas con
+            entregas pendientes de su sede """
+        ahora, hoy = now(), fecha_local()
+        farmacia = self.farmacia(sede, ahora)
+        resultado = {"sin_invima": farmacia["sin_invima"], "invima_vencido": farmacia["invima_vencido"],
+                     "formula_hoy": farmacia["formula_hoy"], "temperatura": farmacia["temperatura"]}
+        if self.permisos.get("inventario.ver"):
+            resultado["vencimientos"] = self.vencimientos(sede, hoy)
+        if self.permisos.get("controlados.ver"):
+            from Class.LibroControlado import LibroControlado
+            resultado["controlados"] = {"hoy": farmacia["controlados_hoy"], **LibroControlado(self.db, self.ctx).diferencias(sede.id),
+                                        "alertas": [a for a in LibroControlado(self.db, self.ctx).alertas(sede)
+                                                    if a["tipo"] in ("controlados_conteo", "libro_sin_cerrar")]}
+        if self.permisos.get("controlados.ver") or self.permisos.get("ver.datos_sensibles"):
+            # Entregas parciales de fórmulas recientes (dentro de la vigencia de la fórmula): lo que falta por entregar. Sin datos
+            # del paciente (van cifrados): producto, unidades y fecha
+            dias = int((parametro(self.db, self.empresa_id, "formula_antiguedad_dias", defecto=PARAMETROS_EMPRESA["formula_antiguedad_dias"])
+                        or {}).get("valor") or 30)
+            filas = self.sql("""
+                SELECT f.id, f.fecha_expedicion, p.nombre, fl.formulada_unidades, fl.dispensada_unidades, fl.controlado, v.finalizada_en
+                FROM formula_linea fl JOIN formula f ON f.id = fl.formula_id JOIN venta v ON v.id = f.venta_id JOIN producto p ON p.id = fl.producto_id
+                WHERE fl.empresa_id = :e AND v.sede_id = :s AND fl.parcial AND v.estado IN ('finalizada', 'con_devolucion')
+                AND f.fecha_expedicion >= :desde ORDER BY v.finalizada_en DESC LIMIT 10""",
+                             {"s": sede.id, "desde": hoy - timedelta(days=dias)}).all()
+            resultado["formulas_pendientes"] = [{"formula_id": f[0], "expedida": f[1], "producto": f[2], "faltan": int(f[3]) - int(f[4]),
+                                                 "controlado": f[5], "dispensada_en": f[6]} for f in filas]
+        return filtrar(self.ctx, resultado)

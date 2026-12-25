@@ -150,6 +150,17 @@ Nadie se autoriza a sí mismo.
 - La periodicidad del cierre, los días entre conteos, si se reciben devoluciones de controlados (apagado) y el formato del
   libro están en Configuración → Empresa (todo por verificar con la norma).
 
+### Temperatura y humedad (regente o bodega)
+- El regente entra a **Inicio**: tomas de hoy, controlados, vencimientos, productos sin INVIMA y fórmulas con entrega
+  pendiente de su sede. El Tablero sigue justo debajo en el menú.
+- **Farmacia → Temperatura**: planilla del mes con 14 días de ejemplo (una toma de la nevera fuera de rango con su novedad),
+  gráficos de ambiente y nevera e indicadores. **Registrar toma** (también desde el celular): fuera de rango pide causa y
+  acción. Toca un valor para verlo y **anularlo** con motivo; después registra la correcta (la anulada sigue visible).
+- Una toma que no se registra 60 minutos después de su hora queda como alerta en el tablero hasta que se registre.
+- **Configuración del registro** (panel derecho): áreas, rangos y horarios (los sugeridos están por verificar).
+  **Descargar planilla PDF** o Excel por mes y área.
+- El módulo se prende o apaga en Configuración → Empresa («Registro de temperatura y humedad»); apagado, desaparece del menú.
+
 ### Configuración (admin)
 - Empresa (parámetros), sedes, terminales, impuestos, usuarios y roles (permisos por rol).
 - **Facturación**: cambiar de modo Básico a POS o factura electrónica con el proveedor simulado (pide el código de dos
@@ -165,7 +176,7 @@ Nadie se autoriza a sí mismo.
 
 ## 6. Aún no existe (fase 4)
 
-Temperatura y humedad, SISMED y reportes: todavía no están. El proveedor
+SISMED y reportes: todavía no están. El proveedor
 real de facturación electrónica tampoco está conectado.
 
 ## 7. Si algo no funciona

@@ -39,6 +39,7 @@ from Router.Cartera import cartera_router
 from Router.Gasto import gasto_router
 from Router.Promocion import promocion_router
 from Router.Tablero import tablero_router
+from Router.Temperatura import temperatura_router
 from Router.Caja import caja_router
 from Router.Cliente import cliente_router
 from Router.Formula import formula_router
@@ -118,6 +119,7 @@ app.include_router(cartera_router)
 app.include_router(gasto_router)
 app.include_router(promocion_router)
 app.include_router(tablero_router)
+app.include_router(temperatura_router)
 
 
 class Archivos(StaticFiles):

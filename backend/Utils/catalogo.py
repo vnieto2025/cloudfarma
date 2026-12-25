@@ -58,6 +58,10 @@ PERMISOS = {
     "controlados.ver": ("controlados", "modulo", False, "Ver dispensaciones de controlados y el directorio de médicos"),
     "controlados.editar": ("controlados", "accion", False, "Médicos prescriptores y cierre del libro de controlados"),
     "controlados.exportar": ("controlados", "accion", False, "Exportar dispensaciones y libros de controlados"),
+    # Temperatura y humedad (11-11, F4-01 bloque 3): módulo que se activa por empresa (temperatura_activa)
+    "temperatura.ver": ("temperatura", "modulo", False, "Ver la planilla de temperatura y humedad"),
+    "temperatura.registrar": ("temperatura", "accion", False, "Registrar y anular tomas de temperatura y humedad"),
+    "temperatura.configurar": ("temperatura", "accion", False, "Áreas, rangos y horarios del registro de temperatura"),
     "ver.costos": ("visibilidad", "visibilidad", False, "Ver costos y márgenes"),
     "ver.utilidad": ("visibilidad", "visibilidad", False, "Ver utilidad en tablero y reportes"),
     "ver.otras_sedes": ("visibilidad", "visibilidad", False, "Ver existencias de otras sedes"),
@@ -108,11 +112,12 @@ PLANTILLAS = {
         "catalogo.ver": D, "catalogo.editar": D, "inventario.ver": D, **_todos(INVENTARIO_SUPERVISABLE, S),
         **_todos(INVENTARIO_OPERAR), "ubicaciones.editar": D, "ver.otras_sedes": D,
         "compras.ver": D, "compras.registrar": D, "proveedores.editar": D, "compras.devolver": S,
+        "temperatura.ver": D, "temperatura.registrar": D,
     }},
     "contador": {"nombre": "Contador", "permisos": {
         "catalogo.ver": D, "inventario.ver": D, "ver.costos": D, "ver.utilidad": D, "ver.otras_sedes": D,
         "reportes.ver": D, "reportes.exportar": D, "compras.ver": D, "creditos.ver": D, "clientes.ver": D,
-        "cartera.ver": D, "gastos.ver": D, "promociones.ver": D,
+        "cartera.ver": D, "gastos.ver": D, "promociones.ver": D, "temperatura.ver": D,
     }},
 }
 
@@ -174,6 +179,10 @@ PARAMETROS_EMPRESA = {
     "libro_plantilla": {"titulo": "Libro de registro de medicamentos de control especial",
                         "columnas": ["fecha", "producto", "concepto", "documento", "detalle", "lote", "entradas", "salidas", "saldo"],
                         "pie": "Firma del director técnico: ______________________"},
+    # Temperatura y humedad (11-11, F4-01 bloque 3): apagado por defecto; minutos de gracia tras la hora de una toma antes de avisar
+    # que falta [POR VERIFICAR con el regente]
+    "temperatura_activa": {"valor": False},
+    "temperatura_margen_minutos": {"valor": 60},
 }
 
 

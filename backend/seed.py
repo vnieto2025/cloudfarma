@@ -340,6 +340,52 @@ def caja_menor_demo(db, empresa_id, sede_id, usuario_id):
     db.flush()
 
 
+def temperatura_demo(db, empresa_id, sede_id, usuario_id):
+    """ Registro de temperatura activo con ambiente y nevera y 14 días de tomas hasta ayer, con una fuera de rango y su novedad
+        (F4-01 bloque 3, solo --demo). Las de hoy se registran en la demostración """
+    import random
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    from Models.parametro_model import ParametroModel
+    from Models.area_condicion_model import AreaCondicionModel
+    from Models.toma_condicion_model import TomaCondicionModel
+    from Class.Temperatura import AREAS_SUGERIDAS, HORARIOS_DEFECTO, texto_rango
+    from Utils.tools import fecha_local
+    # Después de la fila de la empresa nueva (misma fecha): gana la más reciente
+    db.add(ParametroModel({"id": nuevo_id(), "empresa_id": empresa_id, "clave": "temperatura_activa", "valor": {"valor": True},
+                           "vigente_desde": fecha_local(), "creado_en": datetime.now(timezone.utc) + timedelta(seconds=1)}))
+    hoy = fecha_local()
+    azar = random.Random(11)
+    # El registro empezó hace 14 días: antes no hay tomas que exigir
+    inicio_historia = datetime.combine(hoy - timedelta(days=14), datetime.min.time(), tzinfo=ZoneInfo("America/Bogota"))
+    areas = []
+    for i, s in enumerate(AREAS_SUGERIDAS):
+        area = AreaCondicionModel({"id": nuevo_id(), "empresa_id": empresa_id, "sede_id": sede_id, "orden": i, "horarios": HORARIOS_DEFECTO,
+                                   "activo": True, "creado_en": inicio_historia, **s})
+        db.add(area)
+        areas.append(area)
+    db.flush()
+    for dias in range(14, 0, -1):
+        fecha = hoy - timedelta(days=dias)
+        for area in areas:
+            for h in HORARIOS_DEFECTO:
+                if dias == 3 and area.tipo == "ambiente" and h["hora"] == "16:00":
+                    continue  # una toma que no se hizo
+                fuera = dias == 5 and area.tipo == "nevera" and h["hora"] == "12:00"
+                if area.tipo == "nevera":
+                    temperatura = 91 if fuera else azar.randint(35, 65)
+                    humedad = None
+                else:
+                    temperatura, humedad = azar.randint(210, 275), azar.randint(48, 62)
+                db.add(TomaCondicionModel({
+                    "id": nuevo_id(), "empresa_id": empresa_id, "sede_id": sede_id, "area_id": area.id, "fecha": fecha, "momento": h["hora"],
+                    "temperatura": temperatura, "humedad": humedad, "rango": texto_rango(area), "fuera_de_rango": fuera,
+                    "novedad_causa": "Puerta de la nevera mal cerrada al guardar un pedido" if fuera else None,
+                    "novedad_accion": "Se cerró y se volvió a medir a los 30 minutos: 5,2 °C. Productos revisados" if fuera else None,
+                    "origen": "manual", "usuario_id": usuario_id}))
+    db.flush()
+
+
 def demo():
     """ Dos droguerías de ejemplo. Se crean con el rol de la aplicación: prueba de punta a punta que RLS deja crear """
     db = SessionLocal()
@@ -369,6 +415,8 @@ def demo():
                 medicos_demo(db, creada["empresa_id"])
                 bancos_demo(db, creada["empresa_id"], admin_id)
                 caja_menor_demo(db, creada["empresa_id"], creada["sede_id"], admin_id)
+                regente_id = db.execute(text("SELECT id FROM usuario WHERE correo = 'regente@lasalud.demo'")).scalar()
+                temperatura_demo(db, creada["empresa_id"], creada["sede_id"], regente_id)
             db.commit()
             print("creada", empresa["nombre_comercial"], "- clave de los usuarios:", DEMO_CLAVE)
     finally:
