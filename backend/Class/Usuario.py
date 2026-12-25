@@ -5,6 +5,7 @@ from Utils import correo as correos
 from Querys.plataforma import PlataformaQuerys
 from Models.usuario_model import UsuarioModel
 from Models.sede_model import SedeModel
+from Class.Llave import borrar_llaves
 
 
 class Usuario:
@@ -71,7 +72,7 @@ class Usuario:
         self.db.commit()
         # En desarrollo no hay correo real: el enlace se devuelve para poder probarlo
         return self.tools.output(201, f"Usuario creado. Le enviamos a {correo} el enlace para definir su clave.",
-                                 {"id": usuario.id, **({"enlace": url} if correos.modo() == "consola" else {})})
+                                 {"id": usuario.id, **({"enlace": url} if correos.muestra_enlaces() else {})})
 
     def update(self, data: dict):
         usuario = self.querys.get_own(UsuarioModel, data["usuario_id"], "usuario", lock=True)
@@ -124,7 +125,7 @@ class Usuario:
         url = enviar_enlace(self.db, usuario, tipo)
         self.querys.audit("plataforma.usuario.enviar_enlace", "usuario", usuario.id, despues={"tipo": tipo}, commit=False)
         self.db.commit()
-        return self.tools.output(200, f"Enlace enviado a {usuario.correo}.", {**({"enlace": url} if correos.modo() == "consola" else {})})
+        return self.tools.output(200, f"Enlace enviado a {usuario.correo}.", {**({"enlace": url} if correos.muestra_enlaces() else {})})
 
     # Si perdió el celular: quita el 2FA y cierra sus sesiones; al entrar lo vuelve a configurar
     def restablecer_2fa(self, data: dict):
@@ -134,6 +135,7 @@ class Usuario:
         usuario.mfa_activo = False
         usuario.mfa_totp_secreto = None
         usuario.mfa_ultimo_paso = None
+        borrar_llaves(self.db, usuario.id)
         self.querys.cerrar_sesiones(usuario_id=usuario.id, motivo="restablecer_2fa", ahora=now())
         self.querys.audit("plataforma.2fa.restablecer", "usuario", usuario.id, motivo=clean_text(data["motivo"]), commit=False)
         self.db.commit()

@@ -27,6 +27,8 @@ def make_engine(user, passwd, database=None):
         connect_url,
         pool_pre_ping=True,
         connect_args={"options": "-c timezone=UTC"},
+        # Un error de SQL no lleva los valores (pueden ser datos de pacientes) a los registros del servidor
+        hide_parameters=os.getenv("APP_ENV", "production") == "production",
     )
 
 

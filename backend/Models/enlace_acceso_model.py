@@ -2,7 +2,7 @@ from Config.db import BASE
 from Models.base import DeEmpresa
 from sqlalchemy import Column, Text, DateTime, Uuid, ForeignKey, CheckConstraint
 
-TIPOS_ENLACE = ["definir_clave", "recuperar"]
+TIPOS_ENLACE = ["definir_clave", "recuperar", "rescate_2fa"]
 
 
 # Enlace de un solo uso que llega por correo para definir o recuperar la clave (F1-02 §3).
@@ -10,7 +10,7 @@ TIPOS_ENLACE = ["definir_clave", "recuperar"]
 class EnlaceAccesoModel(DeEmpresa, BASE):
 
     __tablename__ = "enlace_acceso"
-    __table_args__ = (CheckConstraint("tipo IN ('definir_clave','recuperar')", name="ck_enlace_tipo"),)
+    __table_args__ = (CheckConstraint("tipo IN ('definir_clave','recuperar','rescate_2fa')", name="ck_enlace_tipo"),)
 
     usuario_id = Column(Uuid, ForeignKey("usuario.id"), nullable=False)
     tipo = Column(Text, nullable=False)

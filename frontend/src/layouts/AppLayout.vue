@@ -16,8 +16,8 @@ const grupos = computed(() => MENU.map((grupo) => ({
   items: grupo.items.filter((item) => itemVisible(item, auth, router)),
 })).filter((grupo) => grupo.items.length))
 
-// Canal de soporte (WhatsApp o correo) definido al desplegar
-const soporte = import.meta.env.VITE_SOPORTE_URL || '#'
+// Canal de soporte (WhatsApp o correo) definido al desplegar; mientras no exista, abre el estado del servicio
+const soporte = import.meta.env.VITE_SOPORTE_URL || '/estado'
 const sede = computed(() => auth.usuario?.sedes?.[0]?.nombre || 'Sin sede asignada')
 
 watch(() => route.fullPath, () => { abierto.value = false })

@@ -1,0 +1,14 @@
+# Nada de esto entra a la imagen: secretos, datos y pruebas
+.env
+.env.*
+env/
+media/
+privado/
+correos_dev.jsonl
+tests/
+probar.py
+reiniciar_demo.py
+requirements-dev.txt
+__pycache__/
+*.pyc
+.pytest_cache/

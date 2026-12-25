@@ -48,11 +48,19 @@ from Router.Formula import formula_router
 from Router.Devolucion import devolucion_router
 from Router.Compra import compra_router
 from Router.Controlado import controlado_router
+from Router.Llave import llave_router
+from Router.Soporte import soporte_router
+from Router.Estado import estado_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
 if EN_PRODUCCION and len(os.getenv("MY_SECRET_KEY") or "") < 32:
     raise SystemExit("MY_SECRET_KEY debe tener mínimo 32 caracteres en producción.")
+# La cookie de la sesión va con Secure: por http el navegador no la guarda y nadie podría seguir dentro
+if EN_PRODUCCION and not (os.getenv("PUBLIC_URL") or "").startswith("https://"):
+    raise SystemExit("PUBLIC_URL debe empezar por https:// en producción.")
+if EN_PRODUCCION and not os.getenv("SMTP_HOST"):
+    print("AVISO: sin SMTP_HOST no sale ningún correo (claves, recuperación, registro).", flush=True)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -63,6 +71,9 @@ async def lifespan(app: FastAPI):
     if os.getenv("FACTURACION_TRABAJADOR", "1") != "0":
         from Utils.emision import trabajador
         tareas.append(asyncio.create_task(trabajador()))
+        # Avisos de cola atrasada, errores y lentitud (F4-01 tarea 7.8)
+        from Utils.monitoreo import trabajador as monitor
+        tareas.append(asyncio.create_task(monitor()))
     yield
     for tarea in tareas:
         tarea.cancel()
@@ -124,6 +135,9 @@ app.include_router(tablero_router)
 app.include_router(temperatura_router)
 app.include_router(sismed_router)
 app.include_router(reportes_router)
+app.include_router(llave_router)
+app.include_router(soporte_router)
+app.include_router(estado_router)
 
 
 class Archivos(StaticFiles):

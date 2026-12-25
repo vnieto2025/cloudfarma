@@ -1,0 +1,118 @@
+# CloudFarma en producción. Uso: copie .env.produccion.example a .env, complételo y ejecute
+#   docker compose up -d --build --wait
+# Solo «web» publica puertos (80 y 443). Guía: cloudfarma/docs/fase-4/F4-02-despliegue-y-respaldos.md
+
+x-comun: &comun
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+
+x-base: &base
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: cloudfarma
+  DB_USER: cf_migraciones
+  DB_PASS: ${DB_PASS:?Falta DB_PASS en .env}
+
+x-correo: &correo
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PUERTO: ${SMTP_PUERTO:-587}
+  SMTP_SEGURIDAD: ${SMTP_SEGURIDAD:-starttls}
+  SMTP_USUARIO: ${SMTP_USUARIO:-}
+  SMTP_CLAVE: ${SMTP_CLAVE:-}
+  SMTP_REMITENTE: ${SMTP_REMITENTE:-}
+  PUBLIC_URL: https://${DOMINIO:?Falta DOMINIO en .env}
+
+services:
+  db:
+    <<: *comun
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: cf_migraciones
+      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: cloudfarma
+      POSTGRES_INITDB_ARGS: --encoding=UTF8
+    volumes:
+      - datos_db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cf_migraciones -d cloudfarma"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    <<: *comun
+    build:
+      context: ./backend
+      target: app
+    environment:
+      <<: [*base, *correo]
+      APP_ENV: production
+      DB_APP_USER: cf_app
+      DB_APP_PASS: ${DB_APP_PASS:?Falta DB_APP_PASS en .env}
+      MY_SECRET_KEY: ${MY_SECRET_KEY:?Falta MY_SECRET_KEY en .env}
+      CLAVE_CIFRADO: ${CLAVE_CIFRADO:?Falta CLAVE_CIFRADO en .env}
+      CONFIAR_PROXY: "1"
+      MONITOREO_CORREO: ${MONITOREO_CORREO:-}
+    volumes:
+      - datos_media:/datos/media
+      - datos_privado:/datos/privado
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/salud', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # Al arrancar aplica las migraciones
+      start_period: 90s
+
+  respaldos:
+    <<: *comun
+    build:
+      context: ./backend
+      target: respaldos
+    environment:
+      <<: [*base, *correo]
+      RESPALDO_CLAVE: ${RESPALDO_CLAVE:?Falta RESPALDO_CLAVE en .env}
+      RESPALDO_HORA: ${RESPALDO_HORA:-3}
+      RESPALDO_DIAS: ${RESPALDO_DIAS:-30}
+      RESPALDO_REMOTO: ${RESPALDO_REMOTO:-}
+      RESPALDO_AVISO_CORREO: ${MONITOREO_CORREO:-}
+    volumes:
+      - datos_media:/datos/media
+      - datos_privado:/datos/privado
+      - ${RESPALDOS_DIR:-./respaldos}:/respaldos
+      # Configuración de rclone (destino fuera del servidor): ./rclone/rclone.conf
+      - ./rclone:/root/.config/rclone
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  web:
+    <<: *comun
+    build:
+      context: ./frontend
+      args:
+        VITE_SOPORTE_URL: ${VITE_SOPORTE_URL:-}
+    environment:
+      DOMINIO: ${DOMINIO}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - datos_caddy:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  datos_db:
+  datos_media:
+  datos_privado:
+  datos_caddy:

@@ -61,7 +61,7 @@ async function guardar() {
       <RouterLink :to="{ name: 'ingresar' }" class="btn btn-secundario btn-bloque">Ir al ingreso</RouterLink>
     </template>
 
-    <SegundoPaso v-else-if="paso" :paso="paso.paso" :reto="paso.reto" @listo="entrar" @cancelar="router.replace({ name: 'ingresar' })" />
+    <SegundoPaso v-else-if="paso" :paso="paso.paso" :reto="paso.reto" :llave="paso.llave" @listo="entrar" @cancelar="router.replace({ name: 'ingresar' })" />
 
     <template v-else-if="enlace">
       <h1>{{ enlace.tipo === 'definir_clave' ? 'Crea tu clave' : 'Crea una clave nueva' }}</h1>

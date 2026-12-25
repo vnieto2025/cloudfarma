@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { configureApi, enviar, post } from '@/services/api'
+import { usarLlave } from '@/utils/llaves'
 
 // Terminal emparejada en este navegador (F1-02 §6.2): su token se guarda aquí y se presenta al ingresar
 const LLAVE_TERMINAL = 'cf_terminal'
@@ -128,15 +129,24 @@ export const useAuthStore = defineStore('auth', () => {
   // Si este navegador es una terminal emparejada, la sesión queda con terminal verificada (RN-PLA-02)
   async function verificarTerminal() {
     const terminal = terminalGuardada()
-    if (!terminal) return
+    if (!terminal) return false
     try {
-      await post('/terminal/verificar', { terminal_id: terminal.terminal_id, token: terminal.token })
+      const terminalId = terminal.terminal_id
+      if (terminal.metodo === 'webauthn') {
+        const { data } = await post('/terminal/llave/reto', { terminal_id: terminalId })
+        const credencial = await usarLlave(data.opciones)
+        await post('/terminal/llave/verificar', { terminal_id: terminalId, reto_id: data.reto_id, credencial })
+      } else {
+        await post('/terminal/verificar', { terminal_id: terminalId, token: terminal.token })
+      }
       const { data } = await post('/auth/yo')
       usuario.value = data
       guardarSesionLocal(data)
+      return true
     } catch (error) {
-      // Revocada o de otra droguería: este navegador deja de ser terminal
+      // Si se cancela la huella se entra igual, sin caja: la pantalla de caja permite intentarlo de nuevo. Revocada o de otra droguería: este navegador deja de ser terminal
       if (error.status === 403 || error.status === 404) guardarTerminal(null)
+      return false
     }
   }
 

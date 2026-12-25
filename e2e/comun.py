@@ -13,7 +13,7 @@ from playwright.sync_api import expect
 APP = os.getenv("E2E_APP", "http://localhost:5180")
 OUT = Path(__file__).resolve().parent / "capturas"
 OUT.mkdir(exist_ok=True)
-BANDEJA = Path(__file__).resolve().parent.parent / "backend" / "correos_dev.jsonl"
+BANDEJA = Path(os.getenv("BANDEJA_DEV") or Path(__file__).resolve().parent.parent / "backend" / "correos_dev.jsonl")
 CLAVE = "farmacia2026"
 SECRETOS = {}
 errores = []
@@ -34,7 +34,8 @@ def revisar_accesibilidad(page, nombre, dentro=None, ignorar=()):
     """ Revisión automática con axe-core (WCAG 2.1 A y AA): falla con cualquier problema serio o crítico """
     import axe_playwright_python
     if not page.evaluate("Boolean(window.axe)"):
-        page.add_script_tag(path=str(Path(axe_playwright_python.__file__).parent / "axe.min.js"))
+        # evaluate y no una etiqueta <script>: la política de contenido de producción la bloquearía
+        page.evaluate((Path(axe_playwright_python.__file__).parent / "axe.min.js").read_text(encoding="utf-8") + ";0")
     resultado = page.evaluate("""([dentro, ignorar]) => axe.run({ include: [dentro || 'html'], exclude: [['#__vue-devtools-container__'], ['.panel-entry-btn'], ['vite-error-overlay']] }, {
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
         rules: Object.fromEntries(ignorar.map((r) => [r, { enabled: false }])),
@@ -53,7 +54,7 @@ def revisar_accesibilidad(page, nombre, dentro=None, ignorar=()):
 def contexto(browser, ancho=1440, alto=900, tactil=False):
     """ Pestaña nueva con su propio contexto (cookies). tactil=True emula una pantalla táctil (tablet) """
     page = browser.new_context(viewport={"width": ancho, "height": alto}, has_touch=tactil).new_page()
-    page.on("console", lambda m: errores.append(m.text) if m.type == "error" else None)
+    page.on("console", lambda m: errores.append(f"{m.text} [{m.location.get('url', '')}]") if m.type == "error" else None)
     return page
 
 

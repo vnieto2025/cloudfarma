@@ -1,4 +1,5 @@
 from Rules.campo import campo
+from Utils.tools import CustomException
 
 
 def val_ingresar(params):
@@ -43,7 +44,31 @@ def val_recuperar(params):
     return [campo("email", "correo", params["correo"], limite={"min": 6, "max": 120})]
 
 
+def val_credencial(params):
+    if not isinstance(params["credencial"], dict) or len(str(params["credencial"])) > 20000:
+        raise CustomException("La llave de acceso no se pudo leer.")
+    return [campo("uuid", "reto", params["reto_id"])]
+
+
+def val_llave_opciones(params):
+    return [campo("string", "clave", params["clave"], limite={"min": 1, "max": 200})]
+
+
+def val_llave_registrar(params):
+    return val_credencial(params) + [campo("string", "nombre", params["nombre"], limite={"min": 2, "max": 60})]
+
+
+def val_llave_quitar(params):
+    return val_llave_opciones(params) + [campo("uuid", "llave", params["llave_id"])]
+
+
 RULES = {
+    "/llave/opciones": val_llave_opciones,
+    "/llave/registrar": val_llave_registrar,
+    "/llave/quitar": val_llave_quitar,
+    "/auth/2fa/llave/opciones": val_reto,
+    "/auth/2fa/llave": lambda p: val_reto(p) + val_credencial(p),
+    "/auth/rescate": lambda p: val_token(p) + val_llave_opciones(p),
     "/auth/ingresar": val_ingresar,
     "/auth/2fa": val_codigo,
     "/auth/2fa/preparar_ingreso": val_reto,

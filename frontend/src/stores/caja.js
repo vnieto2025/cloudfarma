@@ -113,7 +113,7 @@ export const useCajaStore = defineStore('caja', () => {
       recibirCatalogo(cat)
       if (!desdeCopia.value) {
         guardarCopia()
-        reservarNumeros()
+        if (ctx.caja) reservarNumeros()
       }
       await leerCola()
       if (enLinea.value && cola.value.length) sincronizar()

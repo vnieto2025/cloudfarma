@@ -26,6 +26,7 @@ import DevolucionDialog from '@/components/caja/DevolucionDialog.vue'
 import { imprimirDevolucion } from '@/utils/tiquete'
 import { postData } from '@/services/api'
 import AppModal from '@/components/AppModal.vue'
+import { terminalGuardada, useAuthStore } from '@/stores/auth'
 import TecladoNumerico from '@/components/caja/TecladoNumerico.vue'
 import CamaraDialog from '@/components/caja/CamaraDialog.vue'
 import AbonoDialog from '@/components/creditos/AbonoDialog.vue'
@@ -104,6 +105,13 @@ const conexion = computed(() => {
 })
 
 const ctx = computed(() => caja.contexto)
+
+// Terminal emparejada con la huella del equipo: si se canceló al ingresar, se puede verificar desde aquí
+const conLlave = terminalGuardada()?.metodo === 'webauthn'
+async function verificarEquipo() {
+  if (await useAuthStore().verificarTerminal()) await caja.recargarContexto()
+  else toast.error('No se verificó el equipo. Intenta de nuevo con la huella o el PIN.')
+}
 // Documentos sin transmitir a la DIAN y tiempo restante del más antiguo (F2-00 §6.2, solo en modos con DIAN)
 const contingencia = computed(() => ctx.value?.facturacion?.contingencia)
 const contextoTexto = computed(() => {
@@ -488,6 +496,7 @@ onBeforeUnmount(() => {
     <header class="barra">
       <strong class="marca">CloudFarma</strong>
       <span class="contexto">{{ contextoTexto }}</span>
+      <button v-if="ctx && !ctx.terminal.autorizada && conLlave" type="button" class="pildora" @click="verificarEquipo">Verificar este equipo</button>
       <span class="pildora" :class="ctx?.terminal.autorizada ? 'borde' : 'alerta'">{{ ctx ? (ctx.terminal.autorizada ? 'Terminal autorizada' : 'Terminal no autorizada') : '…' }}</span>
       <span class="pildora" :class="lectorVisto ? 'menta' : 'borde'" :title="lectorVisto ? 'Se detectó el lector de códigos' : 'Aún no se ha escaneado en esta sesión'">
         {{ lectorVisto ? 'Lector listo' : 'Lector: esperando escaneo' }}

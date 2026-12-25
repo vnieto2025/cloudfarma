@@ -34,7 +34,7 @@ export async function enviar(path, body = {}, headersExtra = {}) {
   // El backend solo procesa la petición si el header accept es exactamente application/json
   const headers = { accept: 'application/json', 'Content-Type': 'application/json', ...headersExtra }
   const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  if (token && headers.Authorization === undefined) headers.Authorization = `Bearer ${token}`
   try {
     return await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin' })
   } catch {
@@ -42,7 +42,7 @@ export async function enviar(path, body = {}, headersExtra = {}) {
   }
 }
 
-function revisar(response, json) {
+export function revisar(response, json) {
   // 401/403 vienen de FastAPI con detail = { codigo, mensaje }
   if ((response.status === 401 || response.status === 403) && json.detail) {
     const detail = typeof json.detail === 'object' ? json.detail : { mensaje: json.detail }

@@ -12,6 +12,7 @@ sys.path.insert(0, str(BASE))
 load_dotenv(BASE / ".env")
 os.environ["DB_NAME"] = os.environ.get("DB_NAME_TEST", "cloudfarma_test")
 os.environ["APP_ENV"] = "development"
+os.environ["PUBLIC_URL"] = "http://localhost:5174"
 # Las pruebas ingresan muchas veces desde la misma IP: el límite por IP se prueba aparte
 os.environ["LIMITE_PUBLICO"] = "100000"
 # La facturación se procesa a mano en las pruebas (sin hilos que compitan)

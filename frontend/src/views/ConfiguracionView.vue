@@ -16,6 +16,7 @@ const PESTANAS = [
   { nombre: 'Usuarios y roles', ruta: 'config-usuarios', permisos: ['config.usuarios'] },
   { nombre: 'Impuestos y precios', ruta: 'config-impuestos', permisos: ['config.empresa', 'catalogo.precios'] },
   { nombre: 'Facturación', ruta: 'config-facturacion', permisos: ['facturacion.ver'] },
+  { nombre: 'Diagnóstico', ruta: 'config-diagnostico', permisos: ['config.terminales'] },
 ]
 const pestanas = computed(() => PESTANAS.filter((p) => router.hasRoute(p.ruta) && auth.can(...p.permisos)))
 </script>

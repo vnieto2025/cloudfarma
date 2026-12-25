@@ -17,6 +17,7 @@ from Models.enlace_acceso_model import EnlaceAccesoModel
 from Models.empresa_model import EmpresaModel
 from Models.rol_model import RolModel
 from Models.usuario_rol_model import UsuarioRolModel
+from Models.usuario_webauthn_model import UsuarioWebauthnModel
 
 BLOQUEO_INTENTOS = 5
 BLOQUEO_MINUTOS = 15
@@ -90,9 +91,10 @@ class Auth:
     # Después de la clave: 2FA si lo tiene, configurarlo si su rol lo exige, o la sesión
     def continuar(self, usuario, ip=None, agente=None):
         if usuario.mfa_activo:
+            tiene_llave = self.db.query(UsuarioWebauthnModel.id).filter(UsuarioWebauthnModel.usuario_id == usuario.id).first() is not None
             self.db.commit()
             return self.tools.output(200, "Escribe el código de tu aplicación de autenticación.", {
-                "paso": "2fa", "reto": crear_reto(usuario.id, usuario.empresa_id)})
+                "paso": "2fa", "reto": crear_reto(usuario.id, usuario.empresa_id), "llave": tiene_llave})
         if self.exige_2fa(usuario):
             self.db.commit()
             return self.tools.output(200, "Tu rol exige verificación en dos pasos. Configúrala para entrar.", {
@@ -216,6 +218,7 @@ class Auth:
         self.comprobar_codigo(usuario, data["codigo"])
         usuario.mfa_activo = False
         usuario.mfa_totp_secreto = None
+        self.db.query(UsuarioWebauthnModel).filter(UsuarioWebauthnModel.usuario_id == usuario.id).delete()
         self.querys.audit("plataforma.2fa.desactivar", "usuario", usuario.id, commit=False)
         self.db.commit()
         return self.tools.output(200, "Verificación en dos pasos desactivada.")
@@ -257,6 +260,8 @@ class Auth:
     # Define la clave con el enlace. Cierra las demás sesiones del usuario y sigue al segundo paso
     def definir_clave(self, data: dict, ip=None, agente=None):
         enlace, usuario = self.enlace(data["token"])
+        if enlace.tipo not in ("definir_clave", "recuperar"):
+            raise CustomException("El enlace no es válido.", 404)
         problema = problema_clave(data["clave"])
         if problema:
             raise CustomException(problema)
@@ -272,6 +277,30 @@ class Auth:
                           "usuario", usuario.id, commit=False)
         self.db.flush()
         return self.continuar(usuario, ip, agente)
+
+    # Rescate del segundo factor (F4-01 tarea 7.6): soporte verificó a la persona y la inició; aquí la confirma su dueño con el
+    # enlace que llegó a su correo y su clave. Son dos comprobaciones de personas distintas: soporte solo no puede quitarlo
+    def confirmar_rescate(self, data: dict, ip=None):
+        enlace, usuario = self.enlace(data["token"])
+        if enlace.tipo != "rescate_2fa":
+            raise CustomException("El enlace no es válido.", 404)
+        bloqueo = bloqueo_de(usuario)
+        if bloqueo:
+            raise CustomException(bloqueo, 401)
+        if not verificar_clave(usuario.hash_clave, data["clave"]):
+            mensaje = self.fallo(usuario, ip)
+            self.db.commit()
+            raise CustomException(mensaje or "La clave no es correcta.", 401)
+        enlace.usado_en = now()
+        usuario.intentos_fallidos = 0
+        usuario.mfa_activo, usuario.mfa_totp_secreto, usuario.mfa_ultimo_paso = False, None, None
+        self.db.query(UsuarioWebauthnModel).filter(UsuarioWebauthnModel.usuario_id == usuario.id).delete()
+        for sesion in self.db.query(SesionModel).filter(SesionModel.usuario_id == usuario.id, SesionModel.fin.is_(None)).all():
+            sesion.fin, sesion.motivo_fin = now(), "rescate_2fa"
+        self.querys.ctx["ip"] = ip
+        self.querys.audit("plataforma.2fa.rescate_confirmar", "usuario", usuario.id, sensible=True, commit=False)
+        self.db.commit()
+        return self.tools.output(200, "Listo. Ingresa con tu correo y clave: te pediremos configurar la verificación de nuevo.")
 
     # Siempre la misma respuesta, exista o no el correo
     def recuperar(self, data: dict):

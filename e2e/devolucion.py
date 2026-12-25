@@ -3,7 +3,7 @@ un blíster apto vuelve al mismo lote y un protector no apto sale como merma; el
 sale proporcional por Nequi y efectivo; se imprime el comprobante de devolución. Después se anula una venta del turno."""
 import re
 from playwright.sync_api import sync_playwright, expect
-from comun import contexto, shot, abrir_navegador, terminar, consulta, emparejar_caja, entrar_a_caja
+from comun import APP, contexto, shot, abrir_navegador, terminar, consulta, emparejar_caja, entrar_a_caja
 
 CODIGOS = {f"{n}|{p}": c for n, p, c in consulta(
     "SELECT pr.nombre, pe.nombre, c.codigo FROM codigo_barras c JOIN presentacion pe ON pe.id = c.presentacion_id "
@@ -56,7 +56,7 @@ with sync_playwright() as p:
     page.keyboard.press("Control+d")
     dialogo = page.get_by_role("dialog", name="Devolución")
     expect(dialogo.get_by_label(re.compile("^Buscar venta"))).to_be_focused()
-    escanear(page, f"http://localhost:5180/c/{token}")
+    escanear(page, f"{APP}/c/{token}")
     expect(dialogo).to_contain_text("Genera: Comprobante de devolución")
     expect(dialogo).to_contain_text("Dentro de 30 días")
     dialogo.get_by_role("button", name="Más Ibuprofeno 400 mg").click()

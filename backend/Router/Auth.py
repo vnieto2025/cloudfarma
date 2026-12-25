@@ -87,6 +87,12 @@ def definir_clave(request: Request, db: Session = Depends(get_db)):
     return response
 
 
+@auth_router.post('/auth/rescate', tags=["Auth"], response_model=dict)
+@http_decorator
+def confirmar_rescate(request: Request, db: Session = Depends(get_db)):
+    return Auth(db).confirmar_rescate(getattr(request.state, "json_data", {}), ip_de(request))
+
+
 @auth_router.post('/auth/recuperar', tags=["Auth"], response_model=dict)
 @http_decorator
 def recuperar(request: Request, db: Session = Depends(get_db)):

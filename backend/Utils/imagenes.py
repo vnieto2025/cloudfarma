@@ -43,7 +43,7 @@ def decodificar(archivo, nombre="El archivo") -> bytes:
 
 def abrir_imagen(contenido: bytes):
     try:
-        imagen = Image.open(io.BytesIO(contenido))
+        imagen = Image.open(io.BytesIO(contenido), formats=tuple(FORMATOS))
         if imagen.format not in FORMATOS:
             raise CustomException("La foto debe ser JPG, PNG o WebP.")
         if imagen.width * imagen.height > MAX_PIXELES:

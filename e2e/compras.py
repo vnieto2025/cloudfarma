@@ -94,7 +94,7 @@ with sync_playwright() as p:
                     "WHERE e.nit = '900123456' AND p.nombre = 'Ibuprofeno 400 mg' AND pe.nombre = 'Caja x50'")[0][0] == "13000"
     page.evaluate("window.print = () => { window.__etiquetas = document.querySelectorAll('.etiquetas-impresion .etiqueta').length }")
     detalle.get_by_role("button", name="Imprimir etiquetas de lo recibido").click()
-    page.wait_for_function("window.__etiquetas > 0")
+    page.wait_for_function("() => window.__etiquetas > 0")
     shot(page, "f3-compra-confirmada")
 
     # Bodega devuelve una insulina al proveedor; su rol lo hace con supervisor

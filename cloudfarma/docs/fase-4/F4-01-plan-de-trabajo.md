@@ -167,6 +167,8 @@ Documento: [09 Caja](../09-caja.md), [F2-01 §12](../fase-2/F2-01-flujos-caja.md
 
 ## Bloque 7 · Preparación para producción
 
+**Estado: construido (2026-12-25); falta contratar el hosting y probar en él.** Decisiones en ADR-046; guía en [F4-02](F4-02-despliegue-y-respaldos.md) y revisión de seguridad en [F4-03](F4-03-revision-de-seguridad.md). Pruebas en `test_llaves.py`, `test_produccion.py`, `test_respaldo.py` y el recorrido `e2e/produccion.py`. El arranque desde cero con Docker lo prueba el flujo `produccion.yml` de GitHub Actions.
+
 Documento: [15 Arquitectura](../15-arquitectura.md), [19 Requisitos](../19-requisitos-no-funcionales.md) · Pendientes heredados de [F1-06](../fase-1/F1-06-cierre-de-fase.md) y [F2-03](../fase-2/F2-03-cierre-de-fase.md).
 
 | # | Tarea |

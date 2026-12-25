@@ -3,14 +3,16 @@ from Utils.tools import Tools, CustomException, clean_text, como_uuid, now, nuev
 from Utils.seguridad import verificar_clave, nuevo_secreto, sha256, HASH_FALSO
 from Utils.contexto import permisos_de_usuario
 from Utils.cifrado import descifrar
-from Utils import totp
+from Utils import llaves, totp
 from Querys.base import Querys
 from Models.usuario_model import UsuarioModel
 from Models.usuario_sede_model import UsuarioSedeModel
 from Models.permiso_model import PermisoModel
 from Models.autorizacion_supervisor_model import AutorizacionSupervisorModel
 from Models.auditoria_model import AuditoriaModel
+from Models.usuario_webauthn_model import UsuarioWebauthnModel
 from Class.Auth import bloqueo_de
+from Class.Llave import verificar_llave_de
 
 VIGENCIA = timedelta(minutes=2)
 FALLOS_ALERTA = 5
@@ -21,13 +23,26 @@ NO_AUTORIZADO = "El supervisor no pudo autorizar: revisa correo, clave y código
 class Autorizacion:
     """ Autorización del supervisor (F1-02 §5). Da un token de un solo uso, ligado al permiso y a la entidad,
         que vence en 2 minutos. La interfaz repite la acción con el encabezado X-Autorizacion.
-        La identificación con llave de acceso (WebAuthn) llega con las terminales WebAuthn (ADR-017). """
+        El supervisor se identifica con clave (y código si tiene 2FA) o con su llave de acceso (F4-01 tarea 7.1): la llave exige
+        huella, rostro o PIN, así que reemplaza a la clave y al código. """
 
     def __init__(self, db, ctx: dict):
         self.db = db
         self.ctx = ctx
         self.tools = Tools()
         self.querys = Querys(db, ctx)
+
+    def supervisor_de(self, correo: str):
+        return self.querys.scoped(UsuarioModel).filter(UsuarioModel.correo == correo.strip().lower(), UsuarioModel.activo.is_(True)).first()
+
+    def opciones_llave(self, data: dict):
+        supervisor = self.supervisor_de(data["correo"])
+        ids = [l.credencial_id for l in self.db.query(UsuarioWebauthnModel).filter(UsuarioWebauthnModel.usuario_id == supervisor.id)] if supervisor else []
+        if not ids:
+            raise CustomException("Ese supervisor no tiene llave de acceso. Usa su clave.")
+        r = llaves.opciones_firma(self.db, self.ctx["empresa_id"], "supervisor", ids, usuario_id=supervisor.id)
+        self.db.commit()
+        return self.tools.output(200, "El supervisor usa su llave de acceso.", r)
 
     def crear(self, data: dict):
         permiso = self.db.get(PermisoModel, data["permiso"])
@@ -39,8 +54,7 @@ class Autorizacion:
         if not motivo or len(motivo) < 3:
             raise CustomException("Escribe el motivo.")
 
-        supervisor = self.querys.scoped(UsuarioModel).filter(UsuarioModel.correo == data["correo"].strip().lower(),
-                                                             UsuarioModel.activo.is_(True)).first()
+        supervisor = self.supervisor_de(data["correo"])
         problema = self.problema(supervisor, data, permiso.codigo)
         if problema:
             self.fallida(permiso.codigo, motivo, problema)
@@ -63,16 +77,22 @@ class Autorizacion:
             "autorizacion": f"{autorizacion.id}.{secreto}", "supervisor": supervisor.nombre, "vence_en": autorizacion.vence_en})
 
     def problema(self, supervisor, data: dict, permiso: str):
+        con_llave = bool(data.get("credencial"))
         if not supervisor:
-            verificar_clave(HASH_FALSO, data["clave"])
+            verificar_clave(HASH_FALSO, data.get("clave") or "")
             return "credenciales"
         if supervisor.id == self.ctx["usuario_id"]:
             return "Nadie puede autorizarse a sí mismo: pide a otro supervisor."
         if bloqueo_de(supervisor):
             return "El usuario del supervisor está bloqueado."
-        if not verificar_clave(supervisor.hash_clave, data["clave"]):
+        if con_llave:
+            try:
+                verificar_llave_de(self.db, supervisor, "supervisor", data)
+            except CustomException:
+                return "credenciales"
+        elif not verificar_clave(supervisor.hash_clave, data.get("clave") or ""):
             return "credenciales"
-        if supervisor.mfa_activo:
+        if supervisor.mfa_activo and not con_llave:
             paso = totp.verificar(descifrar(supervisor.mfa_totp_secreto), data.get("codigo"), supervisor.mfa_ultimo_paso)
             if paso is None:
                 return "credenciales"

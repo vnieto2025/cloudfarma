@@ -473,17 +473,10 @@ class Venta:
 
     def enviar_correo(self, destino: str, url: str):
         """ El correo sale en segundo plano (F2-01 §3.6): la caja no espera al servidor de correo """
-        from threading import Thread
-        from Utils.correo import enviar
+        from Utils.correo import enviar_aparte
         from Models.empresa_model import EmpresaModel
         nombre = self.db.get(EmpresaModel, self.ctx["empresa_id"]).nombre_comercial
-
-        def tarea():
-            try:
-                enviar(destino, f"Tu comprobante de {nombre}", f"Hola. Gracias por tu compra en {nombre}.\n\nVe tu comprobante aquí: {url}\n")
-            except Exception as error:  # un correo que no sale no daña la venta
-                print(f"[correo] no se pudo enviar el comprobante: {error}")
-        Thread(target=tarea, daemon=True).start()
+        enviar_aparte(destino, f"Tu comprobante de {nombre}", f"Hola. Gracias por tu compra en {nombre}.\n\nVe tu comprobante aquí:\n\n{url}\n")
 
     # ---------- Comprobante ----------
 

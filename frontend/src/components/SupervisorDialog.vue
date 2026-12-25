@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { configurarSupervisor, post } from '@/services/api'
+import { llavesDisponibles, usarLlave } from '@/utils/llaves'
 import AppModal from '@/components/AppModal.vue'
 
 // Ventana "Autorización del supervisor" (F1-02 §5). Se monta una vez en App.vue; el cliente HTTP la abre
@@ -45,15 +46,37 @@ function cerrar(token = null) {
   resolver = null
 }
 
+// El supervisor pone su huella o su PIN en este equipo: reemplaza su clave y su código
+const formulario = ref(null)
+async function autorizarConLlave() {
+  const { motivo, correo } = formulario.value.elements
+  if (!motivo.reportValidity() || !correo.reportValidity()) return
+  error.value = ''
+  enviando.value = true
+  try {
+    const { data } = await post('/autorizacion/llave', { correo: form.value.correo.trim() })
+    const credencial = await usarLlave(data.opciones)
+    await enviarAutorizacion({ reto_id: data.reto_id, credencial })
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    enviando.value = false
+  }
+}
+
+async function enviarAutorizacion(identidad) {
+  const { data } = await post('/autorizacion/crear', {
+    permiso: pedido.value.permiso, entidad: pedido.value.entidad || null, entidad_id: pedido.value.entidadId || null,
+    motivo: form.value.motivo, correo: form.value.correo.trim(), ...identidad,
+  })
+  cerrar(data.autorizacion)
+}
+
 async function autorizar() {
   error.value = ''
   enviando.value = true
   try {
-    const { data } = await post('/autorizacion/crear', {
-      permiso: pedido.value.permiso, entidad: pedido.value.entidad || null, entidad_id: pedido.value.entidadId || null,
-      motivo: form.value.motivo, correo: form.value.correo.trim(), clave: form.value.clave, codigo: form.value.codigo || null,
-    })
-    cerrar(data.autorizacion)
+    await enviarAutorizacion({ clave: form.value.clave, codigo: form.value.codigo || null })
   } catch (e) {
     error.value = e.message
     form.value.clave = ''
@@ -68,20 +91,21 @@ configurarSupervisor(abrir)
 
 <template>
   <AppModal :open="!!pedido" title="Autorización del supervisor" width="28rem" @close="cerrar()">
-    <form class="formulario" @submit.prevent="autorizar">
+    <form ref="formulario" class="formulario" @submit.prevent="autorizar">
       <div class="accion">
         <span class="etiqueta-seccion">Acción</span>
         <strong>{{ accion }}</strong>
       </div>
       <div class="field">
         <label for="sup-motivo">Motivo</label>
-        <input id="sup-motivo" v-model="form.motivo" class="input" required minlength="3" maxlength="200" autofocus>
+        <input id="sup-motivo" name="motivo" v-model="form.motivo" class="input" required minlength="3" maxlength="200" autofocus>
       </div>
       <p class="etiqueta-seccion">Supervisor</p>
       <div class="field">
         <label for="sup-correo">Correo del supervisor</label>
-        <input id="sup-correo" v-model="form.correo" class="input" type="email" autocomplete="off" required>
+        <input id="sup-correo" name="correo" v-model="form.correo" class="input" type="email" autocomplete="off" required>
       </div>
+      <button v-if="llavesDisponibles()" class="btn btn-secundario" type="button" :disabled="enviando" @click="autorizarConLlave">Usar la llave de acceso del supervisor</button>
       <div class="field">
         <label for="sup-clave">Clave del supervisor</label>
         <input id="sup-clave" v-model="form.clave" class="input" type="password" autocomplete="off" required>

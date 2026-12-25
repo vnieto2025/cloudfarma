@@ -1,4 +1,5 @@
 from .tools import CustomException, Tools
+from Utils.errores import registrar_excepcion
 from Rules import Rules
 from functools import wraps
 from fastapi import Request, HTTPException
@@ -10,7 +11,7 @@ from urllib.parse import urlparse
 tool = Tools()
 
 # Campos que nunca se deben guardar en texto plano en los logs
-SENSITIVE_FIELDS = ["clave", "clave_actual", "clave_nueva", "token", "codigo", "secreto", "credencial", "archivo"]
+SENSITIVE_FIELDS = ["clave", "clave_actual", "clave_nueva", "token", "codigo", "secreto", "credencial", "archivo", "reto"]
 
 # Reemplaza los valores sensibles antes de guardar el log
 def mask_sensitive_data(obj):
@@ -70,6 +71,7 @@ def http_decorator(func):
                     message = f"Los datos enviados no son correctos o están incompletos. Verifique la información e inténtelo nuevamente. campo:{ke}"
                     resultado = tool.result(message, codigo, "KeyError")
                 except TypeError as te:
+                    registrar_excepcion(request.url.path, te, (getattr(request.state, 'user', None) or {}).get('empresa_id'))
                     print(str(te))
                     print(traceback.extract_tb(te.__traceback__))
                     codigo = 400
@@ -82,18 +84,21 @@ def http_decorator(func):
                     message = "Ha ocurrido un error al procesar los datos."
                     resultado = tool.result(message, codigo, "ValueError")
                 except exc.OperationalError as te:
+                    registrar_excepcion(request.url.path, te, (getattr(request.state, 'user', None) or {}).get('empresa_id'))
                     print(str(te))
                     print(traceback.extract_tb(te.__traceback__))
                     codigo = 500
                     message = "Hubo un error de conexión. Por favor intentelo más tarde."
                     resultado = tool.result(message, codigo, "OperationalError")
                 except UnboundLocalError as ul:
+                    registrar_excepcion(request.url.path, ul, (getattr(request.state, 'user', None) or {}).get('empresa_id'))
                     print(str(ul))
                     print(traceback.extract_tb(ul.__traceback__))
                     codigo = 500
                     message = "Hubo un problema interno del sistema. Por favor intentelo más tarde."
                     resultado = tool.result(message, codigo, "UnboundLocalError")
                 except Exception as ex:
+                    registrar_excepcion(request.url.path, ex, (getattr(request.state, 'user', None) or {}).get('empresa_id'))
                     print(str(ex))
                     print(traceback.extract_tb(ex.__traceback__))
                     codigo = 500

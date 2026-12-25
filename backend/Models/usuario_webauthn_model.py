@@ -1,6 +1,6 @@
 from Config.db import BASE
 from Models.base import DeEmpresa
-from sqlalchemy import Column, Text, BigInteger, LargeBinary, Uuid, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Text, BigInteger, LargeBinary, DateTime, Uuid, ForeignKey, UniqueConstraint
 
 
 # Llaves de acceso del usuario: 2FA y autorización del supervisor (F1-02 §5)
@@ -14,3 +14,4 @@ class UsuarioWebauthnModel(DeEmpresa, BASE):
     clave_publica = Column(LargeBinary, nullable=False)
     contador_firma = Column(BigInteger, nullable=False, default=0, server_default="0")
     nombre = Column(Text)
+    ultimo_uso = Column(DateTime(timezone=True))

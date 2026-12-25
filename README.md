@@ -12,6 +12,10 @@ reglas de trabajo en [CLAUDE.md](CLAUDE.md); decisiones en [21-decisiones.md](cl
 | `e2e/` | Recorridos de interfaz con Playwright |
 | `imagenes/` | Bocetos aprobados de la interfaz |
 
+## Producción
+
+Docker Compose con HTTPS y respaldos cifrados: [F4-02](cloudfarma/docs/fase-4/F4-02-despliegue-y-respaldos.md).
+
 ## Arranque en desarrollo
 
 Requiere PostgreSQL 16 o superior, Python 3.14 y Node 22.
@@ -48,8 +52,9 @@ y, si Windows lo pregunta, permite el acceso en redes privadas.
 ## Pruebas
 
 ```bash
+cd backend && env/Scripts/python probar.py              # todas, en partes al mismo tiempo
 cd backend && env/Scripts/python -m pytest tests -q     # usa la base DB_NAME_TEST, que se recrea en cada corrida
-cd e2e && python correr_todo.py                          # recrea la base cloudfarma_e2e y levanta todo solo
+cd e2e && python correr_todo.py                          # en 4 partes, cada una con su base; --compilado prueba la versión de producción
 cd e2e && python -m playwright install webkit             # una vez: el motor de Safari para tablet_webkit (iPad)
 cd backend && env/Scripts/python pruebas_carga.py         # 6.000 productos y 20.000 lotes en cloudfarma_carga; mide tiempos
 ```

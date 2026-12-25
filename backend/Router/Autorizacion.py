@@ -14,3 +14,9 @@ def autorizacion_crear(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
     response = Autorizacion(db, request.state.user).crear(data)
     return response
+
+
+@autorizacion_router.post('/autorizacion/llave', tags=["Autorizacion"], response_model=dict, dependencies=[Depends(JWTBearer())])
+@http_decorator
+def autorizacion_llave(request: Request, db: Session = Depends(get_db)):
+    return Autorizacion(db, request.state.user).opciones_llave(getattr(request.state, "json_data", {}))

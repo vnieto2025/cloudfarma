@@ -88,7 +88,7 @@ def test_indicadores_cuadran_con_las_ventas(t):
     assert d["rentabilidad"]["lineas"] - a["rentabilidad"]["lineas"] == 1
     assert d["efectivo_esperado"] - a["efectivo_esperado"] == 1500 and d["cajas_abiertas"] >= 1
     por_hora = {h["hora"]: h for h in despues["ventas_por_hora"]["horas"]}
-    assert por_hora[hora]["total"] - {h["hora"]: h for h in antes["ventas_por_hora"]["horas"]}[hora]["total"] == 1500
+    assert por_hora[hora]["total"] - {h["hora"]: h for h in antes["ventas_por_hora"]["horas"]}.get(hora, {"total": 0})["total"] == 1500
     assert not por_hora[hora]["futura"] and despues["primeros_pasos"] is False
     # Lo que el tablero muestra en sus tarjetas
     assert {"kpis", "lotes", "semaforo"} <= set(despues["vencimientos"])

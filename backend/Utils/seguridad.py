@@ -102,6 +102,15 @@ def validar_acceso(token: str) -> dict:
     return _leer(token, "acceso", "La sesión venció.")
 
 
+def crear_acceso_soporte(sesion_id, vence_en) -> str:
+    """ Consola de soporte de CloudFarma: otro tipo de token, que no sirve en las rutas de las droguerías """
+    return _firmar({"tipo": "soporte", "sesion_id": str(sesion_id), "exp": vence_en})
+
+
+def validar_soporte(token: str) -> dict:
+    return _leer(token, "soporte", "Tu sesión de soporte venció.")
+
+
 def validar_reto(token: str) -> dict:
     return _leer(token, "reto", "Pasó mucho tiempo. Ingresa de nuevo.")
 

@@ -2,11 +2,13 @@
 import { onMounted, ref } from 'vue'
 import { post } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { llavesDisponibles, usarLlave } from '@/utils/llaves'
 
 // Segundo paso del ingreso (F1-02 §3): escribir el código TOTP o, si el rol lo exige y aún no lo tiene, configurarlo
 const props = defineProps({
   paso: { type: String, required: true },
   reto: { type: String, required: true },
+  llave: { type: Boolean, default: false },
 })
 const emit = defineEmits(['listo', 'cancelar'])
 const auth = useAuthStore()
@@ -15,6 +17,23 @@ const codigo = ref('')
 const qr = ref(null)
 const error = ref('')
 const enviando = ref(false)
+
+// Con una llave registrada, huella, rostro o PIN en vez del código. El código siempre sigue sirviendo
+const conLlave = props.llave && llavesDisponibles()
+async function entrarConLlave() {
+  error.value = ''
+  enviando.value = true
+  try {
+    const { data } = await post('/auth/2fa/llave/opciones', { reto: props.reto })
+    const credencial = await usarLlave(data.opciones)
+    await auth.recibir((await post('/auth/2fa/llave', { reto: props.reto, reto_id: data.reto_id, credencial })).data)
+    emit('listo')
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    enviando.value = false
+  }
+}
 
 onMounted(async () => {
   if (props.paso !== 'configurar_2fa') return
@@ -56,7 +75,11 @@ async function confirmar() {
     </template>
     <template v-else>
       <h1>Verificación en dos pasos</h1>
-      <p class="muted">Escribe el código de 6 dígitos de tu aplicación de autenticación.</p>
+      <template v-if="conLlave">
+        <button class="btn btn-bloque" type="button" :disabled="enviando" @click="entrarConLlave">Usar mi llave de acceso</button>
+        <p class="muted">O escribe el código de 6 dígitos de tu aplicación de autenticación.</p>
+      </template>
+      <p v-else class="muted">Escribe el código de 6 dígitos de tu aplicación de autenticación.</p>
     </template>
 
     <form class="formulario" @submit.prevent="confirmar">

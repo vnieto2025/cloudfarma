@@ -102,6 +102,17 @@ export function imprimirAperturaCajon(caja, motivo) {
     <div class="sep"></div><div>${esc(motivo)}</div></body></html>`)
 }
 
+// Tiquete de prueba (Configuración → Diagnóstico): ancho del papel, tildes y tamaños
+export function imprimirPrueba({ empresa, terminal }, alTerminar = null) {
+  imprimirHtml(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Prueba de impresión</title><style>${ESTILO}</style></head><body>
+    <div class="c b g">PRUEBA DE IMPRESIÓN</div><div class="c">${esc(empresa)}</div><div class="c">${esc(terminal)} · ${fecha(new Date())}</div>
+    <div style="height:3mm;margin:4px 0;border:1px solid #000;border-top:0;background:repeating-linear-gradient(to right,#000 0 1px,transparent 1px 6mm)"></div>
+    <div>áéíóú ÁÉÍÓÚ ñ Ñ ü ¿? ¡! $ % °</div>
+    <div class="fila"><span>Texto a la izquierda</span><span>$1.850.000</span></div>
+    <div class="b">Letra en negrilla</div><div class="g">Letra grande</div><div class="enlace">Letra pequeña 0123456789</div>
+    <div class="sep"></div><div class="c">No es un comprobante de venta</div></body></html>`, alTerminar)
+}
+
 // Resumen del cierre de turno (Turnos y arqueos: "Imprimir")
 export function htmlCierre(r) {
   const metodos = (r.metodos || []).filter((m) => m.contado != null || m.esperado)

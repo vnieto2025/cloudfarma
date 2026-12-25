@@ -1,5 +1,6 @@
 from Rules.campo import campo
 from Models.terminal_model import TIPOS_TERMINAL
+from Rules.auth import val_credencial
 
 
 def lista_uuid(nombre, valores):
@@ -141,9 +142,9 @@ def val_autorizacion(params):
         campo("uuid", "registro", params.get("entidad_id"), False),
         campo("string", "motivo", params["motivo"], limite={"min": 3, "max": 200}),
         campo("email", "correo del supervisor", params["correo"], limite={"min": 6, "max": 120}),
-        campo("string", "clave del supervisor", params["clave"], limite={"min": 1, "max": 200}),
+        campo("string", "clave del supervisor", params.get("clave"), not params.get("credencial"), limite={"min": 1, "max": 200}),
         campo("string", "código", params.get("codigo"), False, limite={"min": 6, "max": 8}),
-    ]
+    ] + (val_credencial(params) if params.get("credencial") else [])
 
 
 RULES = {
@@ -170,4 +171,9 @@ RULES = {
     "/terminal/verificar": val_terminal_verificar,
     "/terminal/revocar": val_terminal_revocar,
     "/autorizacion/crear": val_autorizacion,
+    "/autorizacion/llave": lambda p: [campo("email", "correo del supervisor", p["correo"], limite={"min": 6, "max": 120})],
+    "/terminal/llave/opciones": val_terminal_emparejar,
+    "/terminal/llave/emparejar": lambda p: val_terminal_emparejar(p) + val_credencial(p),
+    "/terminal/llave/reto": val_terminal,
+    "/terminal/llave/verificar": lambda p: val_terminal(p) + val_credencial(p),
 }

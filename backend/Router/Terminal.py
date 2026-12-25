@@ -54,3 +54,27 @@ def terminal_revocar(request: Request, db: Session = Depends(get_db)):
     data = getattr(request.state, "json_data", {})
     response = Terminal(db, request.state.user).revocar(data)
     return response
+
+
+@terminal_router.post('/terminal/llave/opciones', tags=["Terminal"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=['config.terminales']))])
+@http_decorator
+def terminal_llave_opciones(request: Request, db: Session = Depends(get_db)):
+    return Terminal(db, request.state.user).llave_opciones(getattr(request.state, "json_data", {}))
+
+
+@terminal_router.post('/terminal/llave/emparejar', tags=["Terminal"], response_model=dict, dependencies=[Depends(JWTBearer(permisos=['config.terminales']))])
+@http_decorator
+def terminal_llave_emparejar(request: Request, db: Session = Depends(get_db)):
+    return Terminal(db, request.state.user).llave_emparejar(getattr(request.state, "json_data", {}))
+
+
+@terminal_router.post('/terminal/llave/reto', tags=["Terminal"], response_model=dict, dependencies=[Depends(JWTBearer())])
+@http_decorator
+def terminal_llave_reto(request: Request, db: Session = Depends(get_db)):
+    return Terminal(db, request.state.user).llave_reto(getattr(request.state, "json_data", {}))
+
+
+@terminal_router.post('/terminal/llave/verificar', tags=["Terminal"], response_model=dict, dependencies=[Depends(JWTBearer())])
+@http_decorator
+def terminal_llave_verificar(request: Request, db: Session = Depends(get_db)):
+    return Terminal(db, request.state.user).llave_verificar(getattr(request.state, "json_data", {}))

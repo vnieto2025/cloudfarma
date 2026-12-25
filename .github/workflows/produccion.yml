@@ -1,0 +1,88 @@
+# Arma las imágenes de producción, arranca desde cero, revisa salud y encabezados, y respalda y restaura de verdad (F4-01 tareas 7.2 y 7.3)
+name: Paquete de producción
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: produccion-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Variables de prueba
+        run: |
+          {
+            echo "DOMINIO=localhost"
+            for clave in DB_PASS DB_APP_PASS MY_SECRET_KEY CLAVE_CIFRADO RESPALDO_CLAVE; do echo "$clave=$(openssl rand -hex 32)"; done
+          } > .env
+
+      - name: Arrancar desde cero
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Salud, página y encabezados
+        run: |
+          set -eu
+          curl -fsSk --retry 10 --retry-all-errors --retry-delay 2 https://localhost/api/salud | grep '"ok"'
+          curl -fsSk -X POST -H 'accept: application/json' -H 'content-type: application/json' -d '{}' https://localhost/api/estado | grep operativo
+          curl -fsSkD - https://localhost/caja -o pagina.html | tee encabezados.txt
+          grep '<div id="app">' pagina.html
+          for e in strict-transport-security content-security-policy x-frame-options permissions-policy; do grep -i "^$e:" encabezados.txt; done
+          archivo=$(grep -o '/assets/[^"]*\.js' pagina.html | head -1)
+          curl -fsSkD - "https://localhost$archivo" -o /dev/null | grep -i immutable
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/assets/no-existe.js)" = 404
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/docs)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = 308
+
+      - name: Límite por IP aunque se falsifique X-Forwarded-For
+        run: |
+          for i in $(seq 1 31); do
+            codigo=$(curl -sk -o /dev/null -w '%{http_code}' -X POST -H "X-Forwarded-For: 10.0.0.$i" -H 'accept: application/json' \
+              -H 'content-type: application/json' -d '{"correo":"nadie@ejemplo.co"}' https://localhost/api/auth/recuperar)
+          done
+          test "$codigo" = 429
+
+      - name: Sin privilegios y solo el puerto web publicado
+        run: |
+          set -eu
+          test "$(docker compose exec -T backend sh -c "awk '/^Uid/{print \$2}' /proc/1/status")" = 1000
+          docker compose ps --format '{{.Service}} {{.Ports}}' | tee puertos.txt
+          ! grep -E '^(db|backend|respaldos) .*->' puertos.txt
+
+      - name: Respaldar y restaurar
+        run: |
+          set -eu
+          docker compose exec -T backend python seed.py --demo
+          docker compose exec -T -u 1000 backend sh -c 'echo prueba > /datos/privado/archivo.txt'
+          docker compose exec -T respaldos python respaldo.py ahora
+          docker compose exec -T respaldos python respaldo.py probar
+          # Restauración completa: se pierde un dato después del respaldo y vuelve
+          sql() { docker compose exec -T db psql -U cf_migraciones -d cloudfarma -tAc "$1"; }
+          antes=$(sql 'SELECT count(*) FROM usuario')
+          sql "UPDATE usuario SET nombre = 'dañado'"
+          docker compose stop backend web
+          archivo=$(docker compose exec -T respaldos sh -c 'ls /respaldos/*.cfr | tail -1' | tr -d '\r')
+          docker compose exec -T respaldos python respaldo.py restaurar "$archivo" --base cloudfarma --media /datos/media --privado /datos/privado --si
+          docker compose up -d --wait --wait-timeout 200
+          test "$(sql 'SELECT count(*) FROM usuario')" = "$antes"
+          test "$(sql "SELECT count(*) FROM usuario WHERE nombre = 'dañado'")" = 0
+          docker compose exec -T -u 1000 backend grep prueba /datos/privado/archivo.txt
+          curl -fsSk --retry 10 --retry-all-errors --retry-delay 2 https://localhost/api/salud | grep '"ok"'
+          # Ingreso real: el rol de la aplicación tiene sus permisos otra vez
+          curl -fsSk -X POST -H 'accept: application/json' -H 'content-type: application/json' \
+            -d '{"correo":"cajero@lasalud.demo","clave":"farmacia2026"}' -D ingreso.txt https://localhost/api/auth/ingresar | grep '"token"'
+          grep -i 'set-cookie: cf_refresh.*secure' ingreso.txt
+
+      - name: Registros si algo falló
+        if: failure()
+        run: docker compose logs --tail 150

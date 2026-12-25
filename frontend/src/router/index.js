@@ -9,6 +9,10 @@ const router = createRouter({
   routes: [
     { path: '/ingresar', name: 'ingresar', component: () => import('@/views/IngresarView.vue'), meta: { publica: true } },
     { path: '/clave', name: 'clave', component: () => import('@/views/ClaveView.vue'), meta: { publica: true, abierta: true } },
+    { path: '/rescate', name: 'rescate', component: () => import('@/views/RescateView.vue'), meta: { publica: true, abierta: true } },
+    { path: '/estado', name: 'estado', component: () => import('@/views/EstadoView.vue'), meta: { publica: true, abierta: true } },
+    // Consola del equipo de CloudFarma: tiene su propia sesión
+    { path: '/soporte', name: 'soporte', component: () => import('@/views/SoporteView.vue'), meta: { publica: true, abierta: true } },
     { path: '/registro', name: 'registro', component: () => import('@/views/RegistroView.vue'), meta: { publica: true } },
     // La caja ocupa toda la pantalla (09-caja §9.1): sin menú lateral
     { path: '/caja', name: 'caja', component: () => import('@/views/CajaView.vue'), meta: { permisos: ['caja.vender'] } },
@@ -31,6 +35,7 @@ const router = createRouter({
             { path: 'empresa', name: 'config-empresa', component: () => import('@/views/config/ConfigEmpresa.vue'), meta: { permisos: ['config.empresa'] } },
             { path: 'sedes', name: 'config-sedes', component: () => import('@/views/config/ConfigSedes.vue'), meta: { permisos: ['config.empresa'] } },
             { path: 'terminales', name: 'config-terminales', component: () => import('@/views/config/ConfigTerminales.vue'), meta: { permisos: ['config.terminales'] } },
+            { path: 'diagnostico', name: 'config-diagnostico', component: () => import('@/views/config/ConfigDiagnostico.vue'), meta: { permisos: ['config.terminales'] } },
             { path: 'impuestos', name: 'config-impuestos', component: () => import('@/views/config/ConfigImpuestos.vue'), meta: { permisos: ['config.empresa', 'catalogo.precios'] } },
             { path: 'facturacion', name: 'config-facturacion', component: () => import('@/views/config/ConfigFacturacion.vue'), meta: { permisos: ['facturacion.ver'] } },
             { path: 'usuarios', name: 'config-usuarios', component: () => import('@/views/config/ConfigUsuarios.vue'), meta: { permisos: ['config.usuarios'] } },

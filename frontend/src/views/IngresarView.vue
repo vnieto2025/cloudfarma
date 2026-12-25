@@ -85,6 +85,7 @@ function volver() {
       <div class="pie">
         <button class="enlace" type="button" @click="modo = 'recuperar'; error = ''">¿Olvidaste tu clave?</button>
         <RouterLink :to="{ name: 'registro' }" class="enlace-texto">Registrar mi droguería</RouterLink>
+        <RouterLink :to="{ name: 'estado' }" class="enlace-texto">Estado del servicio</RouterLink>
       </div>
     </template>
 
@@ -99,7 +100,7 @@ function volver() {
       <button class="enlace" type="button" @click="volver">Usar otro correo</button>
     </template>
 
-    <SegundoPaso v-else-if="modo === 'segundo'" :paso="paso.paso" :reto="paso.reto" @listo="entrar" @cancelar="volver" />
+    <SegundoPaso v-else-if="modo === 'segundo'" :paso="paso.paso" :reto="paso.reto" :llave="paso.llave" @listo="entrar" @cancelar="volver" />
 
     <template v-else-if="modo === 'recuperar'">
       <h1>Recupera tu clave</h1>

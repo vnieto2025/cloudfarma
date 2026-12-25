@@ -58,7 +58,7 @@ with sync_playwright() as p:
     # Etiquetas: se captura la impresión en vez de abrir el diálogo
     page.evaluate("window.print = () => { window.__etiquetas = document.querySelectorAll('.etiquetas-impresion svg').length }")
     ficha.get_by_role("button", name="Imprimir etiquetas").click()
-    page.wait_for_function("window.__etiquetas !== undefined")
+    page.wait_for_function("() => window.__etiquetas !== undefined")
     assert page.evaluate("window.__etiquetas") == 2  # caja y blíster tienen código; la unidad no
 
     # Nuevo producto escaneando un código del catálogo maestro

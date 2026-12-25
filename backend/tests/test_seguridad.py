@@ -13,6 +13,7 @@ EXCLUIDAS = {"/auth/salir"}
 # Rutas que se usan sin sesión a propósito
 PUBLICAS = {"/auth/ingresar", "/auth/2fa", "/auth/2fa/preparar_ingreso", "/auth/2fa/activar_ingreso", "/auth/enlace", "/auth/definir_clave",
             "/auth/recuperar", "/auth/refrescar", "/registro/solicitar", "/registro/verificar", "/registro/completar",
+            "/auth/rescate", "/auth/2fa/llave", "/auth/2fa/llave/opciones", "/soporte/ingresar", "/estado",
             "/comprobante/ver", "/comprobante/abono"}  # comprobante digital: lo abre el cliente con su token (F2-01 §3.6)
 TABLAS = {
     "producto_id": "producto", "equivalente_id": "producto", "presentacion_id": "presentacion", "costo_presentacion_id": "presentacion",

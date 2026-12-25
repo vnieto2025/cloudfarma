@@ -74,6 +74,12 @@ def rol_aplicacion(engine, usuario, clave):
         conn.execute(text(f'REVOKE DELETE ON categoria_gasto, caja_menor FROM "{usuario}"'))
         conn.execute(text(f'REVOKE DELETE ON promocion FROM "{usuario}"'))
         conn.execute(text(f'REVOKE DELETE ON alerta FROM "{usuario}"'))
+        # Consola de soporte: las personas se crean en el servidor (soporte.py); la API solo registra intentos y sesiones
+        conn.execute(text(f'REVOKE INSERT, DELETE ON soporte_usuario FROM "{usuario}"'))
+        conn.execute(text(f'REVOKE DELETE ON soporte_sesion, evento_error FROM "{usuario}"'))
+        conn.execute(text(f'REVOKE UPDATE, DELETE ON soporte_auditoria FROM "{usuario}"'))
+        conn.execute(text(f'GRANT EXECUTE ON FUNCTION soporte_empresas() TO "{usuario}"'))
+        conn.execute(text(f'GRANT EXECUTE ON FUNCTION cola_facturacion_atrasada(integer) TO "{usuario}"'))
         conn.execute(text(f'REVOKE ALL ON alembic_version FROM "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION ingreso_empresas(citext) TO "{usuario}"'))
         conn.execute(text(f'GRANT EXECUTE ON FUNCTION nit_registrado(text) TO "{usuario}"'))

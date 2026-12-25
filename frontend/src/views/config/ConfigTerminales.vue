@@ -4,6 +4,7 @@ import { postData } from '@/services/api'
 import { useAuthStore, terminalGuardada, guardarTerminal } from '@/stores/auth'
 import { useAction } from '@/composables/useAction'
 import { formatFechaHora } from '@/utils/format'
+import { crearLlave, llaveDelEquipo } from '@/utils/llaves'
 import AppModal from '@/components/AppModal.vue'
 
 // Configuración → Terminales (F1-02 §6). El equipo se empareja con un código de 8 caracteres que vence en 10 minutos;
@@ -46,10 +47,19 @@ async function generar(t) {
   await load()
 }
 
+// Con la llave del equipo (Windows Hello, huella) no queda nada que se pueda copiar a otro computador
+const equipoConLlave = ref(false)
+const usarLlaveEquipo = ref(false)
+
+async function emparejarConLlave() {
+  const { reto_id, opciones } = await postData('/terminal/llave/opciones', { codigo: codigoEquipo.value })
+  return postData('/terminal/llave/emparejar', { codigo: codigoEquipo.value, reto_id, credencial: await crearLlave(opciones) })
+}
+
 async function emparejar() {
-  const r = await attempt(() => postData('/terminal/emparejar', { codigo: codigoEquipo.value }), { success: (d) => `Este equipo quedó emparejado como «${d.nombre}».` })
+  const r = await attempt(() => (usarLlaveEquipo.value ? emparejarConLlave() : postData('/terminal/emparejar', { codigo: codigoEquipo.value })), { success: (d) => `Este equipo quedó emparejado como «${d.nombre}».` })
   if (!r) return
-  guardarTerminal({ terminal_id: r.terminal_id, nombre: r.nombre, token: r.token })
+  guardarTerminal({ terminal_id: r.terminal_id, nombre: r.nombre, ...(r.token ? { token: r.token } : { metodo: r.metodo }) })
   esteEquipo.value = terminalGuardada()
   codigoEquipo.value = ''
   await auth.recargar()
@@ -69,7 +79,17 @@ async function confirmarRevocar() {
   await load()
 }
 
-onMounted(load)
+async function verificar() {
+  if (await attempt(async () => {
+    if (!(await auth.verificarTerminal())) throw new Error('No se verificó el equipo. Intenta de nuevo.')
+    return true
+  }, { success: 'Equipo verificado.' })) await load()
+}
+
+onMounted(async () => {
+  equipoConLlave.value = await llaveDelEquipo()
+  await load()
+})
 </script>
 
 <template>
@@ -105,6 +125,7 @@ onMounted(load)
       <template v-if="esteEquipo">
         <p>Este navegador está emparejado como <strong>{{ esteEquipo.nombre }}</strong>.</p>
         <p class="muted">{{ auth.usuario?.terminal ? 'Tu sesión está verificada en esta terminal.' : 'Tu sesión aún no está verificada en esta terminal.' }}</p>
+        <button v-if="!auth.usuario?.terminal" class="btn" type="button" :disabled="busy" @click="verificar">Verificar ahora</button>
         <button class="btn btn-secundario" type="button" @click="olvidar">Olvidar en este navegador</button>
       </template>
       <form v-else @submit.prevent="emparejar">
@@ -113,6 +134,10 @@ onMounted(load)
           <label for="codigo-equipo">Código de emparejamiento</label>
           <input id="codigo-equipo" v-model="codigoEquipo" class="input codigo" required maxlength="9" autocomplete="off">
         </div>
+        <label v-if="equipoConLlave" class="opcion">
+          <input v-model="usarLlaveEquipo" type="checkbox">
+          <span>Pedir la huella, el rostro o el PIN de este equipo en cada ingreso. Es más seguro: todos los que usen esta caja deben poder desbloquearlo.</span>
+        </label>
         <div class="form-actions">
           <button class="btn" type="submit" :disabled="busy">Emparejar este equipo</button>
         </div>
@@ -209,6 +234,14 @@ onMounted(load)
   font: 700 34px var(--fuente-titulo);
   letter-spacing: 0.25em;
   text-align: center;
+}
+
+.opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: 14px;
 }
 
 .aviso-token {

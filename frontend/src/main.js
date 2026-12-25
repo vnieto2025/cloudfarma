@@ -5,11 +5,15 @@ import { createPinia } from 'pinia'
 
 import App from './App.vue'
 import router from './router'
+import { useAuthStore } from './stores/auth'
+import { vigilarErrores } from './utils/errores'
 
 const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
+
+vigilarErrores(app, useAuthStore())
 
 app.mount('#app')
 

@@ -17,3 +17,8 @@ e2e/env/
 
 # Fotos de fórmulas médicas (dato sensible, cifradas; nunca se sirven en /media)
 backend/privado/
+
+# Producción: respaldos (cifrados) y credenciales del destino externo
+respaldos/
+rclone/
+backend/.env.*

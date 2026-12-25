@@ -195,6 +195,14 @@ Nadie se autoriza a sí mismo.
   pasos). Desde ahí se ven documentos y numeraciones.
 - **Auditoría**: quién hizo qué, sesiones activas y cierre remoto.
 
+### Llaves, diagnóstico y soporte
+
+1. Las llaves solo funcionan si `PUBLIC_URL` en `backend/.env` es `http://localhost:5174` y abres esa misma dirección. Con una IP de la red no existen.
+2. Mi cuenta → Agregar llave: usa Windows Hello. Sal y entra con «Usar mi llave de acceso». El código sigue sirviendo.
+3. Configuración → Diagnóstico: escanea, imprime la prueba y mide la conexión.
+4. `/estado` muestra si todo funciona, sin ingresar.
+5. Consola: en `backend`, `env\Scripts\python soporte.py crear --correo tu@correo.com --nombre "Tu nombre"`; luego abre `/soporte`.
+
 ### Otras pruebas útiles
 - Entra como `contador@demo.co`: elige droguería, solo consulta y exporta; no ve la caja.
 - Entra como `admin@sanjorge.demo`: no ve nada de La Salud.

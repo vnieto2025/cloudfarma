@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright, expect
-from comun import (contexto, shot, abrir_navegador, terminar, consulta, ejecutar, emparejar_caja, entrar_a_caja, ingresar,
+from comun import (APP, contexto, shot, abrir_navegador, terminar, consulta, ejecutar, emparejar_caja, entrar_a_caja, ingresar,
                    revisar_accesibilidad, es_webkit)
 
 CODIGOS = {f"{n}|{p}": c for n, p, c in consulta(
@@ -237,7 +237,7 @@ with sync_playwright() as p:
     menu(page, "Devolución")
     devolucion = page.get_by_role("dialog", name="Devolución")
     ventana_abajo(page, devolucion)
-    escanear(page, f"http://localhost:5180/c/{token}")
+    escanear(page, f"{APP}/c/{token}")
     expect(devolucion).to_contain_text("Genera: Comprobante de devolución")
     devolucion.get_by_role("button", name="Más Ibuprofeno 400 mg").tap()
     devolucion.get_by_role("button", name="Más Protector solar FPS 50").tap()
