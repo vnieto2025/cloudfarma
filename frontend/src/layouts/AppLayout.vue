@@ -22,6 +22,12 @@ const sede = computed(() => auth.usuario?.sedes?.[0]?.nombre || 'Sin sede asigna
 
 watch(() => route.fullPath, () => { abierto.value = false })
 
+// Con teclado: el primer Tab ofrece saltar el menú e ir directo al contenido de la pantalla
+const contenido = ref(null)
+function saltar() {
+  contenido.value?.focus()
+}
+
 async function salir() {
   await auth.salir()
   router.replace({ name: 'ingresar' })
@@ -30,6 +36,7 @@ async function salir() {
 
 <template>
   <div class="app" :class="{ 'menu-abierto': abierto }">
+    <a class="saltar" href="#contenido" @click.prevent="saltar">Saltar al contenido</a>
     <header class="barra-movil">
       <button class="hamburguesa" type="button" :aria-expanded="abierto" aria-controls="menu-lateral" aria-label="Abrir menú"
               @click="abierto = !abierto">
@@ -75,13 +82,22 @@ async function salir() {
     </nav>
     <div v-if="abierto" class="velo" aria-hidden="true" @click="abierto = false" />
 
-    <main class="contenido">
+    <main id="contenido" ref="contenido" class="contenido" tabindex="-1">
       <RouterView />
     </main>
   </div>
 </template>
 
 <style scoped>
+.menu :focus-visible,
+.barra-movil :focus-visible {
+  outline-color: var(--menta);
+}
+
+.contenido:focus {
+  outline: none;
+}
+
 .app {
   display: grid;
   grid-template-columns: var(--menu-ancho) minmax(0, 1fr);

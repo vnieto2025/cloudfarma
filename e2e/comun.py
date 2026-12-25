@@ -20,7 +20,34 @@ errores = []
 
 
 def abrir_navegador(p):
+    """ Edge por defecto; E2E_MOTOR=webkit corre el mismo recorrido en el motor de Safari (iPad) """
+    if os.getenv("E2E_MOTOR") == "webkit":
+        return p.webkit.launch()
     return p.chromium.launch(channel=os.getenv("E2E_NAVEGADOR", "msedge"))
+
+
+def es_webkit():
+    return os.getenv("E2E_MOTOR") == "webkit"
+
+
+def revisar_accesibilidad(page, nombre, dentro=None, ignorar=()):
+    """ Revisión automática con axe-core (WCAG 2.1 A y AA): falla con cualquier problema serio o crítico """
+    import axe_playwright_python
+    if not page.evaluate("Boolean(window.axe)"):
+        page.add_script_tag(path=str(Path(axe_playwright_python.__file__).parent / "axe.min.js"))
+    resultado = page.evaluate("""([dentro, ignorar]) => axe.run({ include: [dentro || 'html'], exclude: [['#__vue-devtools-container__'], ['.panel-entry-btn'], ['vite-error-overlay']] }, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+        rules: Object.fromEntries(ignorar.map((r) => [r, { enabled: false }])),
+      }).then((r) => r.violations.filter((v) => ['serious', 'critical'].includes(v.impact))
+        .map((v) => ({ id: v.id, impacto: v.impact, ayuda: v.help, nodos: v.nodes.slice(0, 6).map((n) => n.target.join(' ') + ' :: ' + n.failureSummary.replace(/\\s+/g, ' ').slice(0, 160)) })))""",
+        [dentro, list(ignorar)])
+    for v in resultado:
+        print(f"AXE {nombre} · {v['id']} ({v['impacto']}): {v['ayuda']}")
+        for n in v["nodos"]:
+            print("   ", n)
+    if os.getenv("E2E_AXE_REPORTE"):
+        return resultado
+    assert not resultado, f"axe encontró {len(resultado)} problemas serios en {nombre}"
 
 
 def contexto(browser, ancho=1440, alto=900, tactil=False):

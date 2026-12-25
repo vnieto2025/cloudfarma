@@ -147,6 +147,8 @@ Documento: [11-13 Reportes](../modulos/11-13-reportes.md) · Boceto 23.
 
 ## Bloque 6 · Caja en tablet y accesibilidad
 
+**Estado: listo (2026-12-25).** Decisiones en ADR-045; recorridos `e2e/tablet_completo.py` (Edge), `e2e/tablet_webkit.py` (WebKit, el motor de Safari) y `e2e/accesibilidad.py`. Las 12 pruebas y lo de la fase 3 pasan en los dos motores con toques en 1280 × 800. Cada pantalla y ventana de la caja mide 44 px o más, y axe no encuentra problemas serios en tablero, productos, caja y cobro. La tarea 6.6 ya estaba corregida desde el bloque 3. Falta probar en un iPad físico y con VoiceOver [POR VERIFICAR].
+
 Documento: [09 Caja](../09-caja.md), [F2-01 §12](../fase-2/F2-01-flujos-caja.md), [19 Requisitos](../19-requisitos-no-funcionales.md) · Boceto 04.
 
 | # | Tarea |

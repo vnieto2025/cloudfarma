@@ -50,6 +50,7 @@ y, si Windows lo pregunta, permite el acceso en redes privadas.
 ```bash
 cd backend && env/Scripts/python -m pytest tests -q     # usa la base DB_NAME_TEST, que se recrea en cada corrida
 cd e2e && python correr_todo.py                          # recrea la base cloudfarma_e2e y levanta todo solo
+cd e2e && python -m playwright install webkit             # una vez: el motor de Safari para tablet_webkit (iPad)
 cd backend && env/Scripts/python pruebas_carga.py         # 6.000 productos y 20.000 lotes en cloudfarma_carga; mide tiempos
 ```
 

@@ -149,6 +149,8 @@ export const useAuthStore = defineStore('auth', () => {
   async function salir() {
     try {
       await post('/auth/salir')
+    } catch {
+      // Sin red (o si el servidor no responde) la sesión local se borra igual y se vuelve a ingresar
     } finally {
       limpiar()
     }

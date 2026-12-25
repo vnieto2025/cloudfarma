@@ -729,7 +729,8 @@ export const useCajaStore = defineStore('caja', () => {
   async function sincronizar() {
     if (sincronizando.value) return
     // La caja abrió sin internet con la sesión local: primero se renueva la sesión real
-    if (!auth.token && !(await auth.renovar())) return 0
+    // Sin red la renovación falla: se reintenta en el siguiente pulso, sin dejar errores sueltos en la página
+    if (!auth.token && !(await auth.renovar().catch(() => false))) return 0
     sincronizando.value = true
     let enviadas = 0
     try {

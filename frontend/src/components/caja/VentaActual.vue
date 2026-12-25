@@ -36,6 +36,14 @@ function quitarDeslizada(i) {
 const caja = useCajaStore()
 const lista = ref(null)
 
+// Lector de pantalla: cada cambio de la venta se anuncia sin mover el foco del lector de códigos (WCAG 4.1.3)
+const anuncio = computed(() => {
+  const n = caja.lineas.length
+  if (!n) return ''
+  const ultima = caja.detalle.at(-1)?.producto?.nombre
+  return `${ultima ? `${ultima}. ` : ''}${n} ${n === 1 ? 'línea' : 'líneas'} en la venta, total ${formatMoney(caja.totales.total)}`
+})
+
 const estado = computed(() => {
   const c = caja.contexto
   if (!c) return null
@@ -109,6 +117,7 @@ watch(() => caja.seleccion, async (i) => {
 
 <template>
   <section class="venta" :class="{ tablet }" aria-label="Venta actual">
+    <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ anuncio }}</p>
     <div class="cabecera">
       <button type="button" class="cliente" :class="{ falta: caja.faltanCliente.length }" data-prueba="cliente" @click="emit('cliente')">
         <small>Cliente<template v-if="!tablet"> (F4)</template></small>
@@ -192,8 +201,8 @@ watch(() => caja.seleccion, async (i) => {
 
         <div v-if="i === caja.seleccion" class="controles">
           <button type="button" class="paso" aria-label="Una menos" @click.stop="cantidad(i, -1)">−</button>
-          <button v-if="tablet" type="button" class="cant cant-boton" aria-label="Cantidad de la línea" @click.stop="emit('teclado', i)">{{ l.cantidad }}</button>
-          <span v-else class="cant" aria-label="Cantidad de la línea">{{ l.cantidad }}</span>
+          <button v-if="tablet" type="button" class="cant cant-boton" :aria-label="`Cantidad de la línea: ${l.cantidad}`" @click.stop="emit('teclado', i)">{{ l.cantidad }}</button>
+          <span v-else class="cant"><span class="visually-hidden">Cantidad de la línea: </span>{{ l.cantidad }}</span>
           <button type="button" class="paso" aria-label="Una más" @click.stop="cantidad(i, 1)">+</button>
           <button type="button" class="accion" @click.stop="emit('descuento', i)">Descuento</button>
           <button type="button" class="quitar" @click.stop="quitar(i)">Quitar <kbd v-if="!tablet">Supr</kbd></button>
@@ -653,7 +662,6 @@ watch(() => caja.seleccion, async (i) => {
 }
 
 .tecla {
-  opacity: 0.75;
   font-weight: 500;
 }
 </style>

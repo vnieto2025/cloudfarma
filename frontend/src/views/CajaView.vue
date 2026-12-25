@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCajaStore } from '@/stores/caja'
 import { useToastStore } from '@/stores/toast'
@@ -425,9 +425,25 @@ function onVisible() {
   if (document.visibilityState === 'visible') caja.recargarCatalogo().catch(() => {})
 }
 
+// Teclado en pantalla (F4-01 tarea 6.3): Chrome en Android achica la ventana (interactive-widget=resizes-content); Safari en iPad
+// solo achica la parte visible, así que se mide lo que tapa el teclado y las ventanas suben por encima. El campo con el foco
+// se desplaza a la vista para que el cobro no quede debajo del teclado.
+// Las áreas de toque de 44 px (main.css) valen también para las ventanas globales, como la del supervisor
+watch(esTablet, (v) => document.documentElement.classList.toggle('modo-tablet', v), { immediate: true })
+
+function ajustarTeclado() {
+  const vv = window.visualViewport
+  const tapa = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0
+  document.documentElement.style.setProperty('--teclado', `${tapa}px`)
+  const el = document.activeElement
+  if (el?.matches?.('input, textarea, select') && el.closest('dialog')) requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest' }))
+}
+
 onMounted(async () => {
   lector.iniciar()
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('resize', ajustarTeclado)
+  window.visualViewport?.addEventListener('resize', ajustarTeclado)
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
   document.addEventListener('visibilitychange', onVisible)
@@ -454,6 +470,10 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   lector.detener()
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', ajustarTeclado)
+  window.visualViewport?.removeEventListener('resize', ajustarTeclado)
+  document.documentElement.style.removeProperty('--teclado')
+  document.documentElement.classList.remove('modo-tablet')
   window.removeEventListener('online', onOnline)
   window.removeEventListener('offline', onOffline)
   document.removeEventListener('visibilitychange', onVisible)
@@ -740,6 +760,11 @@ button.pildora {
   min-height: 0;
 }
 
+.barra :focus-visible {
+  outline-color: var(--menta);
+  outline-offset: -3px;
+}
+
 /* ---------- Tablet (09-caja §9.15, boceto 04) ---------- */
 .pantalla-caja.tablet {
   grid-template-rows: 64px minmax(0, 1fr);
@@ -815,8 +840,8 @@ button.pildora {
 
 /* En tablet las ventanas suben desde abajo */
 .pantalla-caja.tablet :deep(dialog[open]) {
-  margin: auto auto 0;
-  max-height: 92dvh;
+  margin: auto auto var(--teclado, 0px);
+  max-height: calc(92dvh - var(--teclado, 0px));
   border-radius: 18px 18px 0 0;
 }
 

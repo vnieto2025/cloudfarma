@@ -78,6 +78,15 @@ El cajero solo vende en un equipo autorizado:
 
 Para probar en otro navegador o en una tablet, repite el emparejamiento allá (una terminal por equipo).
 
+**En tablet** (o iPad con Safari): al crear la terminal elige el tipo «Tablet». La caja cambia a botones grandes (44 px o más), sin atajos de teclado:
+
+- Toca un producto para ver su detalle y elige la presentación; **−** / **+** y el número de la línea abren el teclado numérico; desliza una línea a la izquierda para quitarla.
+- El menú **⋯** tiene Cliente, Consultar precio, Devolución, Abono a crédito, Registrar gasto (con la cámara para la foto del recibo), Reimprimir, Ingreso / retiro, Cerrar turno y Salir.
+- El comprobante sale por **QR en pantalla** por defecto: Safari no imprime en silencio.
+- Con el teclado en pantalla abierto, el cobro sube y se siguen viendo «Recibido» y «Finalizar venta».
+
+**Con teclado en escritorio**: el primer Tab muestra «Saltar al contenido»; el foco se ve con un borde verde.
+
 ### Atajos de la caja
 
 | Tecla | Acción | Tecla | Acción |

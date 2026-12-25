@@ -54,7 +54,7 @@ onBeforeUnmount(() => observador?.disconnect())
 </script>
 
 <template>
-  <div ref="caja" class="virtual" role="listbox" :aria-label="etiqueta" tabindex="-1" @scroll.passive="onScroll">
+  <div ref="caja" class="virtual" role="listbox" :aria-label="etiqueta" tabindex="0" @scroll.passive="onScroll">
     <div :style="{ height: `${filas * alto}px`, position: 'relative' }">
       <div v-for="f in trozo" :key="f.fila" class="fila" :style="{ top: `${f.fila * alto}px`, height: `${alto}px`, gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))`, columnGap: `${separacion}px`, paddingBottom: `${separacion}px` }">
         <slot v-for="x in f.items" :key="x.item.id" :item="x.item" :indice="x.i" />

@@ -458,7 +458,7 @@ function onKeydown(e) {
   padding: 16px 22px;
   background: #F4F7F6;
   overflow-y: auto;
-  max-height: calc(100dvh - 210px);
+  max-height: calc(100dvh - 210px - var(--teclado, 0px));
 }
 
 .col {
@@ -743,7 +743,7 @@ function onKeydown(e) {
 }
 
 .finalizar kbd {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.22);
   border-color: transparent;
   color: #fff;
 }
