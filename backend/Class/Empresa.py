@@ -38,6 +38,7 @@ NOMBRES_PARAMETRO = {
     "libro_plantilla": "Formato del libro de controlados",
     "temperatura_activa": "Registro de temperatura y humedad",
     "temperatura_margen_minutos": "Aviso de toma pendiente después de",
+    "sismed_plantilla": "Formato de los archivos SISMED",
 }
 
 CANALES_COMPROBANTE = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
@@ -156,6 +157,36 @@ def validar_parametro(clave: str, valor):
         return {"valor": valor["valor"]}
     if clave == "temperatura_margen_minutos":
         return {"valor": entero((valor or {}).get("valor"), 0, 480, "Los minutos de gracia")}
+    if clave == "sismed_plantilla":
+        from Class.Sismed import COLUMNAS_SISMED, SOLO_COMPRAS
+        v = valor or {}
+        meses = entero(v.get("periodicidad_meses"), 1, 12, "La periodicidad en meses")
+        if meses not in (1, 2, 3, 4, 6, 12):
+            raise CustomException("El reporte se genera cada 1, 2, 3, 4, 6 o 12 meses.")
+        separador = v.get("separador")
+        if separador not in (",", ";", "|", "\t"):
+            raise CustomException("El separador es coma, punto y coma, barra vertical o tabulador.")
+        nombre = clean_text(v.get("nombre")) or ""
+        if not 5 <= len(nombre) <= 80 or "/" in nombre or "\\" in nombre:
+            raise CustomException("El nombre del archivo debe tener entre 5 y 80 caracteres, sin barras.")
+        try:
+            nombre.format(tipo="ventas", nit="900", periodo="202611")
+        except (KeyError, IndexError, ValueError):
+            raise CustomException("El nombre del archivo solo admite {tipo}, {nit} y {periodo}.")
+        if not nombre.lower().endswith((".csv", ".txt")):
+            raise CustomException("El archivo es .csv o .txt.")
+        resultado = {"periodicidad_meses": meses, "separador": separador, "nombre": nombre,
+                     "decimales": entero(v.get("decimales"), 0, 4, "Los decimales"), "encabezado": v.get("encabezado") is not False,
+                     "compras_con_iva": v.get("compras_con_iva") is not False}
+        for tipo in ("ventas", "compras"):
+            columnas = v.get(f"columnas_{tipo}")
+            permitidas = [c for c in COLUMNAS_SISMED if tipo == "compras" or c not in SOLO_COMPRAS]
+            if not isinstance(columnas, list) or not columnas or any(c not in permitidas for c in columnas) or len(set(columnas)) != len(columnas):
+                raise CustomException(f"Elige las columnas del archivo de {tipo}, sin repetir.")
+            if "cum" not in columnas or "unidades" not in columnas:
+                raise CustomException(f"El archivo de {tipo} siempre lleva CUM y unidades.")
+            resultado[f"columnas_{tipo}"] = columnas
+        return resultado
     if clave == "compra_costo_con_iva":
         if not isinstance((valor or {}).get("valor"), bool):
             raise CustomException("Indica si el IVA de las compras se suma al costo.")

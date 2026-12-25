@@ -36,6 +36,11 @@ const ETIQUETAS_NUMERO = {
 }
 // Libro de controlados (F4-01 bloque 2): periodicidad del cierre y formato del PDF y del Excel [por verificar con la norma]
 const MESES_CIERRE = { 1: 'Cada mes', 2: 'Cada 2 meses', 3: 'Cada trimestre', 4: 'Cada 4 meses', 6: 'Cada semestre', 12: 'Cada año' }
+// SISMED (F4-01 bloque 4): formato de los archivos [por verificar con la norma]
+const COLUMNAS_SISMED = { nit: 'NIT', periodo: 'Periodo', cum: 'CUM', producto: 'Medicamento', presentacion: 'Presentación',
+  nit_proveedor: 'NIT proveedor', proveedor: 'Proveedor', unidades: 'Unidades', valor_total: 'Valor total', precio_minimo: 'Precio mínimo',
+  precio_maximo: 'Precio máximo', precio_promedio: 'Precio promedio', documentos: 'Documentos' }
+const SEPARADORES = { ',': 'Coma (,)', ';': 'Punto y coma (;)', '|': 'Barra vertical (|)', '\t': 'Tabulador' }
 const COLUMNAS_LIBRO = { fecha: 'Fecha', producto: 'Medicamento', concepto: 'Concepto', documento: 'Documento', detalle: 'Detalle',
   lote: 'Lote', entradas: 'Entradas', salidas: 'Salidas', saldo: 'Saldo', usuario: 'Registró' }
 
@@ -79,6 +84,7 @@ function texto(p) {
     case 'controlados_devolucion_cliente': return v.valor ? 'Sí, entran al libro con su motivo' : 'No'
     case 'temperatura_activa': return v.valor ? 'Activo' : 'Apagado'
     case 'temperatura_margen_minutos': return `${v.valor} minutos`
+    case 'sismed_plantilla': return `${MESES_CIERRE[v.periodicidad_meses] || `${v.periodicidad_meses} meses`} · ${SEPARADORES[v.separador] || v.separador} · ${v.nombre}`
     case 'libro_plantilla': return `${v.titulo} · ${v.columnas.length} columnas`
     default: return JSON.stringify(v)
   }
@@ -108,7 +114,8 @@ function abrir(p) {
   editar.value = {
     clave: p.clave, nombre: p.nombre, vigente_desde: '',
     valor: p.clave === 'denominaciones' ? v.join(', ') : p.clave === '2fa_obligatorio_roles' ? [...v]
-      : p.clave === 'libro_plantilla' ? { titulo: v.titulo, pie: v.pie || '', columnas: [...v.columnas] } : { ...v },
+      : p.clave === 'libro_plantilla' ? { titulo: v.titulo, pie: v.pie || '', columnas: [...v.columnas] }
+        : p.clave === 'sismed_plantilla' ? { ...v, columnas_ventas: [...v.columnas_ventas], columnas_compras: [...v.columnas_compras] } : { ...v },
   }
 }
 
@@ -120,6 +127,11 @@ async function guardarParametro() {
   if (clave === 'semaforo_vencimiento') enviar = { rojo_dias: Number(valor.rojo_dias), ambar_dias: Number(valor.ambar_dias) }
   if (clave === 'libro_cierre_meses') enviar = { valor: Number(valor.valor) }
   if (clave === 'libro_plantilla') enviar = { titulo: valor.titulo.trim(), pie: valor.pie.trim(), columnas: Object.keys(COLUMNAS_LIBRO).filter((c) => valor.columnas.includes(c)) }
+  if (clave === 'sismed_plantilla') {
+    const orden = Object.keys(COLUMNAS_SISMED)
+    enviar = { ...valor, periodicidad_meses: Number(valor.periodicidad_meses), decimales: Number(valor.decimales),
+               columnas_ventas: orden.filter((c) => valor.columnas_ventas.includes(c)), columnas_compras: orden.filter((c) => valor.columnas_compras.includes(c)) }
+  }
   if (clave === 'alertas_inteligentes') enviar = Object.fromEntries(CAMPOS_ALERTAS.map(([k]) => [k, Number(valor[k])]))
   const r = await attempt(() => postData('/empresa/guardar_parametro', { clave, valor: enviar, vigente_desde: desde || null }),
     { success: 'Parámetro guardado.' })
@@ -237,6 +249,30 @@ onMounted(load)
           <label v-else-if="editar.clave === 'temperatura_activa'" class="check">
             <input v-model="editar.valor.valor" type="checkbox"> Llevar el registro de temperatura y humedad (planilla, alertas de tomas pendientes)
           </label>
+          <template v-else-if="editar.clave === 'sismed_plantilla'">
+            <div class="field"><label for="p-sis-meses">Periodicidad</label>
+              <select id="p-sis-meses" v-model="editar.valor.periodicidad_meses" class="input">
+                <option v-for="(nombre, meses) in MESES_CIERRE" :key="meses" :value="Number(meses)">{{ nombre }}</option>
+              </select></div>
+            <div class="field"><label for="p-sis-sep">Separador</label>
+              <select id="p-sis-sep" v-model="editar.valor.separador" class="input">
+                <option v-for="(nombre, sep) in SEPARADORES" :key="sep" :value="sep">{{ nombre }}</option>
+              </select></div>
+            <div class="field"><label for="p-sis-dec">Decimales</label>
+              <input id="p-sis-dec" v-model="editar.valor.decimales" class="input" type="number" min="0" max="4" required></div>
+            <div class="field"><label for="p-sis-nombre">Nombre del archivo</label>
+              <input id="p-sis-nombre" v-model="editar.valor.nombre" class="input" maxlength="80" required>
+              <small class="muted">Admite {tipo}, {nit} y {periodo}.</small></div>
+            <label class="check"><input v-model="editar.valor.encabezado" type="checkbox"> Primera línea con los títulos</label>
+            <label class="check"><input v-model="editar.valor.compras_con_iva" type="checkbox"> Valores de compra con IVA</label>
+            <fieldset v-for="tipo in ['ventas', 'compras']" :key="tipo" class="roles">
+              <legend>Columnas de {{ tipo }}</legend>
+              <label v-for="(nombre, col) in COLUMNAS_SISMED" v-show="tipo === 'compras' || !['nit_proveedor', 'proveedor'].includes(col)" :key="col" class="check">
+                <input v-model="editar.valor[`columnas_${tipo}`]" type="checkbox" :value="col" :disabled="col === 'cum' || col === 'unidades'"> {{ nombre }}
+              </label>
+            </fieldset>
+            <small class="muted">Por verificar con la norma vigente del reporte SISMED.</small>
+          </template>
           <template v-else-if="editar.clave === 'libro_plantilla'">
             <div class="field"><label for="p-titulo">Título del libro</label>
               <input id="p-titulo" v-model="editar.valor.titulo" class="input" maxlength="120" required></div>

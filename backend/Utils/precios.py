@@ -175,6 +175,12 @@ class ServicioPrecios:
                 precio = manual
             if precio is None:
                 raise CustomException(f"«{producto.nombre} · {presentacion.nombre}» no tiene precio: defínelo en Productos.")
+            # RN-PRM-09: ni la lista ni el precio manual superan el máximo regulado. Una venta sin conexión ya cobrada no se
+            # rechaza: queda en las validaciones de SISMED
+            if presentacion.precio_maximo is not None and precio > presentacion.precio_maximo and not offline:
+                raise CustomException(f"«{producto.nombre} · {presentacion.nombre}» tiene precio máximo regulado de "
+                                      f"${presentacion.precio_maximo:,}: no se puede cobrar ${precio:,}.".replace(",", "."), 409,
+                                      {"codigo": "precio_sobre_maximo", "linea": i, "maximo": presentacion.precio_maximo})
             opciones = [] if manual not in (None, "") else [(p.factor_unidades, precio_de(p)) for p in presentaciones if precio_de(p) is not None]
             impuesto = self.db.get(ImpuestoModel, producto.impuesto_id) if producto.impuesto_id else None
             argumentos = (cantidad, presentacion.factor_unidades, precio, opciones, modo, entrada.get("descuento"),

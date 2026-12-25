@@ -226,7 +226,7 @@ class Tablero:
         return eventos[:12]
 
     def farmacia(self, sede, ahora) -> dict:
-        """ Productos sin INVIMA, controlados y fórmulas dispensados hoy y las tomas de temperatura. SISMED llega en el bloque 4 """
+        """ Productos sin INVIMA, controlados y fórmulas dispensados hoy las tomas de temperatura y el estado del reporte SISMED """
         hoy = ahora.astimezone(ZoneInfo(DEFAULT_TIMEZONE)).date()
         # Medicamento: categoría de un grupo de medicamentos o venta con fórmula o controlada (igual que el filtro de Productos)
         sin_invima = self.sql("""SELECT count(*) FROM producto p LEFT JOIN categoria c ON c.id = p.categoria_id
@@ -243,7 +243,14 @@ class Tablero:
         return {"sin_invima": int(sin_invima), "invima_vencido": int(invima_vencido),
                 "controlados_hoy": por_tipo.get("controlado", {"ventas": 0, "unidades": 0}),
                 "formula_hoy": por_tipo.get("formula", {"ventas": 0, "unidades": 0}),
-                "temperatura": self.temperatura(sede, ahora), "sismed": None}
+                "temperatura": self.temperatura(sede, ahora), "sismed": self.sismed()}
+
+    def sismed(self):
+        """ Último periodo terminado del reporte SISMED y si ya se generó (F4-01 bloque 4) """
+        if not self.permisos.get("sismed.ver"):
+            return None
+        from Class.Sismed import Sismed
+        return Sismed(self.db, self.ctx).estado_tablero()
 
     def temperatura(self, sede, ahora):
         """ Tomas de hoy (F4-01 tarea 3.8). None si el módulo no está activo o el usuario no lo ve """
@@ -333,7 +340,8 @@ class Tablero:
         ahora, hoy = now(), fecha_local()
         farmacia = self.farmacia(sede, ahora)
         resultado = {"sin_invima": farmacia["sin_invima"], "invima_vencido": farmacia["invima_vencido"],
-                     "formula_hoy": farmacia["formula_hoy"], "temperatura": farmacia["temperatura"]}
+                     "formula_hoy": farmacia["formula_hoy"], "temperatura": farmacia["temperatura"],
+                     "sismed": farmacia["sismed"]}
         if self.permisos.get("inventario.ver"):
             resultado["vencimientos"] = self.vencimientos(sede, hoy)
         if self.permisos.get("controlados.ver"):

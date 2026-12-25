@@ -325,7 +325,11 @@ onMounted(() => cargar())
           <ul class="filas">
             <li><span>Controlados dispensados hoy</span><strong>{{ datos.farmacia.controlados_hoy.ventas }} · {{ datos.farmacia.controlados_hoy.unidades }} unid.</strong></li>
             <li><span>Ventas con fórmula hoy</span><strong>{{ datos.farmacia.formula_hoy.ventas }}</strong></li>
-            <li><span>Reporte SISMED del periodo</span><span class="muted">Fase 4</span></li>
+            <li v-if="datos.farmacia.sismed">
+              <span>Reporte SISMED · {{ datos.farmacia.sismed.periodo }}</span>
+              <RouterLink :to="{ name: 'sismed' }" :class="datos.farmacia.sismed.generado_en ? 'verde-texto' : 'ambar-texto'">
+                {{ datos.farmacia.sismed.generado_en ? 'Generado' : 'Pendiente' }}</RouterLink>
+            </li>
             <li>
               <span>Productos sin registro INVIMA cargado</span>
               <RouterLink v-if="datos.farmacia.sin_invima" class="ambar-texto fuerte" :to="{ name: 'productos', query: { filtro: 'sin_invima' } }">

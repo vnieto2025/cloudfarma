@@ -42,6 +42,7 @@ export const MENU = [
     items: [
       { nombre: 'Controlados', ruta: 'controlados', permisos: ['controlados.ver'] },
       { nombre: 'Temperatura', ruta: 'temperatura', permisos: ['temperatura.ver'] },
+      { nombre: 'SISMED', ruta: 'sismed', permisos: ['sismed.ver'] },
       { nombre: 'SISMED', ruta: 'sismed', permisos: ['reportes.ver'] },
     ],
   },

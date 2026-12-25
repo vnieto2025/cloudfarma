@@ -16,7 +16,7 @@ from Models.presentacion_model import PresentacionModel
 from Models.producto_maestro_model import ProductoMaestroModel
 from Models.foto_producto_model import FotoProductoModel
 from Models.documento_producto_model import DocumentoProductoModel, TIPOS_DOCUMENTO
-from Class.Producto import Producto
+from Class.Producto import Producto, exigir_maximo
 
 MAX_FOTOS = 5
 REDONDEOS = [1, 50, 100, 500, 1000]
@@ -170,6 +170,7 @@ class Catalogo:
                 actual = self.db.query(PrecioListaModel).filter(PrecioListaModel.lista_precios_id == lista_id,
                                                                 PrecioListaModel.presentacion_id == presentacion.id).first()
                 valor = None if valor in (None, "") else int(valor)
+                exigir_maximo(self.db, presentacion, valor, "El precio de lista")
                 anterior = actual.precio if actual else None
                 if valor == anterior:
                     continue
@@ -223,6 +224,9 @@ class Catalogo:
         cambios = []
         for presentacion, nombre in filas:
             nuevo = int(round(presentacion.precio_base * (1 + porcentaje / 100) / redondeo) * redondeo)
+            # El precio máximo regulado es el techo (RN-PRM-09)
+            if presentacion.precio_maximo is not None:
+                nuevo = min(nuevo, presentacion.precio_maximo)
             if nuevo != presentacion.precio_base:
                 cambios.append((presentacion, nombre, nuevo))
         resumen = [{"producto": n, "presentacion": p.nombre, "antes": p.precio_base, "despues": nuevo} for p, n, nuevo in cambios]

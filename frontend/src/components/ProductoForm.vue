@@ -28,8 +28,9 @@ function vacio() {
     nombre: '', tipo: 'producto', categoria_id: '', laboratorio_nombre: '', marca: '', forma_farmaceutica: '', via: '', liberacion: '',
     tipo_venta: 'libre', poblacion_objetivo: '', refrigerado: false, uso_cronico: false, temp_min: '', temp_max: '', maneja_lote: true, fraccionable: false,
     unidad_minima: 'unidad', minimo: '', maximo: '', impuesto_id: '', precio_incluye_impuesto: true, registro_invima: '',
-    registro_invima_vence: '', info_cliente: '', libro_grupo: '', producto_maestro_id: null, principios: [], rapido: false,
-    presentaciones: [{ nombre: 'Unidad', factor: 1, es_venta: true, es_compra: false, precio: '', codigosTexto: '', cerrada: false, generar_interno: false }],
+    registro_invima_vence: '', info_cliente: '', libro_grupo: '', producto_maestro_id: null, principios: [], rapido: false, cum: '',
+    presentaciones: [{ nombre: 'Unidad', factor: 1, es_venta: true, es_compra: false, precio: '', precio_maximo: '', codigosTexto: '', cerrada: false,
+                       cum_reporte: false, generar_interno: false }],
   }
 }
 
@@ -41,7 +42,8 @@ function desdeFicha(f) {
     temp_min: f.temp_min ?? '', temp_max: f.temp_max ?? '', registro_invima_vence: f.registro_invima_vence || '', libro_grupo: f.libro_grupo || '',
     minimo: f.minimo_u != null ? f.minimo_u / compra : '', maximo: f.maximo_u != null ? f.maximo_u / compra : '',
     principios: f.principios.map((p) => ({ ...p, valor: String(Number(p.valor)) })),
-    presentaciones: f.presentaciones.map((p) => ({ ...p, precio: p.precio ?? '', codigosTexto: p.codigos.map((c) => c.codigo).join(', '),
+    cum: f.cum || '',
+    presentaciones: f.presentaciones.map((p) => ({ ...p, precio: p.precio ?? '', precio_maximo: p.precio_maximo ?? '', codigosTexto: p.codigos.map((c) => c.codigo).join(', '),
                                                    generar_interno: false })),
   }
 }
@@ -66,7 +68,7 @@ async function buscarCodigo() {
     const m = r.maestro
     Object.assign(f, {
       nombre: m.nombre, forma_farmaceutica: m.forma_farmaceutica || '', laboratorio_nombre: m.laboratorio || '', via: m.via || '',
-      liberacion: m.liberacion || '', tipo_venta: m.tipo_venta || 'libre', registro_invima: m.registro_invima || '',
+      liberacion: m.liberacion || '', tipo_venta: m.tipo_venta || 'libre', registro_invima: m.registro_invima || '', cum: m.cum || '',
       producto_maestro_id: m.id, principios: (m.principios || []).map((p) => ({ nombre: p.nombre, valor: String(p.valor), unidad: p.unidad })),
     })
   }
@@ -83,11 +85,17 @@ onMounted(() => {
 
 function agregarPresentacion() {
   const mayor = Math.max(...form.value.presentaciones.map((p) => Number(p.factor) || 1))
-  form.value.presentaciones.push({ nombre: '', factor: mayor * 10, es_venta: true, es_compra: false, precio: '', codigosTexto: '', cerrada: false, generar_interno: false })
+  form.value.presentaciones.push({ nombre: '', factor: mayor * 10, es_venta: true, es_compra: false, precio: '', precio_maximo: '', codigosTexto: '',
+                                   cerrada: false, cum_reporte: false, generar_interno: false })
 }
 
 function marcarCerrada(indice) {
   form.value.presentaciones.forEach((p, i) => { p.cerrada = i === indice })
+}
+
+// SISMED (F4-01 tarea 4.1): la presentación comercial a la que corresponde el CUM
+function marcarReporte(indice) {
+  form.value.presentaciones.forEach((p, i) => { p.cum_reporte = i === indice })
 }
 
 // RG-11: el sistema sugiere (no impone) el precio de una presentación a partir de otra que ya tenga precio
@@ -116,11 +124,12 @@ async function guardar() {
     fraccionable: f.fraccionable, unidad_minima: f.unidad_minima || 'unidad', minimo: f.minimo === '' ? null : Number(f.minimo),
     maximo: f.maximo === '' ? null : Number(f.maximo), impuesto_id: f.impuesto_id || null, precio_incluye_impuesto: f.precio_incluye_impuesto,
     registro_invima: f.registro_invima || null, registro_invima_vence: f.registro_invima_vence || null, info_cliente: f.info_cliente || null,
-    libro_grupo: f.libro_grupo || null, producto_maestro_id: f.producto_maestro_id || null, rapido: f.rapido === true,
+    libro_grupo: f.libro_grupo || null, producto_maestro_id: f.producto_maestro_id || null, rapido: f.rapido === true, cum: f.cum || null,
     principios: f.principios.filter((p) => p.nombre).map((p) => ({ nombre: p.nombre, valor: String(p.valor).replace(',', '.'), unidad: p.unidad })),
     presentaciones: f.presentaciones.map((p) => ({
       ...(p.id ? { id: p.id } : {}), nombre: p.nombre, factor: Number(p.factor), es_venta: p.es_venta, es_compra: p.es_compra,
       precio: p.precio === '' || p.precio == null ? null : Number(p.precio), cerrada: p.cerrada, generar_interno: p.generar_interno,
+      precio_maximo: p.precio_maximo === '' || p.precio_maximo == null ? null : Number(p.precio_maximo), cum_reporte: p.cum_reporte === true,
       codigos: String(p.codigosTexto || '').split(/[,\s]+/).filter(Boolean).map((codigo, i) => ({ codigo, principal: i === 0 })),
     })),
   }
@@ -214,6 +223,8 @@ async function guardar() {
             <input id="pf-invima" v-model="form.registro_invima" class="input" maxlength="40" :required="medicamento"></div>
           <div class="field"><label for="pf-invima-vence">Vence el registro</label>
             <input id="pf-invima-vence" v-model="form.registro_invima_vence" class="input" type="date"></div>
+          <div class="field"><label for="pf-cum">Código CUM</label>
+            <input id="pf-cum" v-model="form.cum" class="input" maxlength="20" placeholder="Expediente-consecutivo, ej. 19900427-1"></div>
           <div class="field"><label for="pf-libro">Libro de movimientos</label>
             <input id="pf-libro" v-model="form.libro_grupo" class="input" maxlength="40" list="pf-libros"
                    :placeholder="form.tipo_venta === 'controlado' ? 'Controlados (automático)' : 'Ninguno · por ejemplo, Antibióticos'">
@@ -253,7 +264,7 @@ async function guardar() {
         <p v-if="!puedePrecio" class="muted">Tu rol no cambia precios: las presentaciones nuevas quedan sin precio hasta que alguien los ponga.</p>
         <div class="tabla-envoltura">
           <table class="tabla presentaciones">
-            <thead><tr><th>Nombre</th><th>Unidades</th><th>Venta</th><th>Compra</th><th v-if="form.fraccionable">Cerrada</th><th>Precio</th><th>Códigos de barras</th><th /></tr></thead>
+            <thead><tr><th>Nombre</th><th>Unidades</th><th>Venta</th><th>Compra</th><th v-if="form.fraccionable">Cerrada</th><th v-if="form.cum">Del CUM</th><th>Precio</th><th>Precio máx. regulado</th><th>Códigos de barras</th><th /></tr></thead>
             <tbody>
               <tr v-for="(p, i) in form.presentaciones" :key="p.id || i">
                 <td><input v-model="p.nombre" class="input" :aria-label="`Nombre de la presentación ${i + 1}`" required placeholder="Caja x50"></td>
@@ -261,11 +272,16 @@ async function guardar() {
                 <td><input v-model="p.es_venta" type="checkbox" :aria-label="`Presentación ${i + 1} de venta`"></td>
                 <td><input v-model="p.es_compra" type="checkbox" :aria-label="`Presentación ${i + 1} de compra`"></td>
                 <td v-if="form.fraccionable"><input type="radio" name="cerrada" :checked="p.cerrada" :aria-label="`Presentación ${i + 1} es la caja cerrada`" @change="marcarCerrada(i)"></td>
+                <td v-if="form.cum"><input type="radio" name="cum-reporte" :checked="p.cum_reporte" :aria-label="`Presentación ${i + 1} es la del CUM`" @change="marcarReporte(i)"></td>
                 <td>
-                  <input v-model="p.precio" class="input precio" type="number" min="0" step="50" :disabled="!puedePrecio" :aria-label="`Precio de la presentación ${i + 1}`">
+                  <input v-model="p.precio" class="input precio" type="number" min="0" step="50" :disabled="!puedePrecio" :aria-label="`Precio de la presentación ${i + 1}`"
+                         :class="{ invalido: p.precio_maximo && Number(p.precio) > Number(p.precio_maximo) }">
                   <button v-if="puedePrecio && !p.precio && sugerido(p)" class="enlace sugerido" type="button" @click="p.precio = sugerido(p)">
                     Sugerido {{ formatMoney(sugerido(p)) }}</button>
+                  <small v-if="p.precio_maximo && Number(p.precio) > Number(p.precio_maximo)" class="rojo-texto pequeno">Supera el máximo regulado</small>
                 </td>
+                <td><input v-model="p.precio_maximo" class="input precio" type="number" min="1" step="1" :disabled="!puedePrecio" placeholder="Sin regulación"
+                           :aria-label="`Precio máximo regulado de la presentación ${i + 1}`"></td>
                 <td>
                   <input v-model="p.codigosTexto" class="input" :aria-label="`Códigos de la presentación ${i + 1}`" placeholder="Separados por coma">
                   <label v-if="!p.codigosTexto" class="check pequeno"><input v-model="p.generar_interno" type="checkbox"> Generar código interno</label>
@@ -381,6 +397,15 @@ legend {
 }
 
 .presentaciones .corto,
+.invalido {
+  border-color: var(--rojo-texto);
+}
+
+.rojo-texto {
+  display: block;
+  color: var(--rojo-texto);
+}
+
 .presentaciones .precio {
   width: 7rem;
 }

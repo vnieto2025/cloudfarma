@@ -127,6 +127,11 @@ onMounted(async () => {
           </li>
           <li v-if="farmacia.invima_vencido"><span>Registros INVIMA vencidos</span><strong class="rojo-texto">{{ farmacia.invima_vencido }}</strong></li>
           <li><span>Ventas con fórmula hoy</span><strong>{{ farmacia.formula_hoy.ventas }}</strong></li>
+          <li v-if="farmacia.sismed">
+            <span>Reporte SISMED · {{ farmacia.sismed.periodo }}</span>
+            <RouterLink :to="{ name: 'sismed' }" :class="farmacia.sismed.generado_en ? 'verde-texto' : 'ambar-texto fuerte'">
+              {{ farmacia.sismed.generado_en ? 'Generado' : 'Pendiente' }}</RouterLink>
+          </li>
         </ul>
         <template v-if="farmacia.formulas_pendientes">
           <h3 class="subtitulo">Fórmulas con entrega pendiente</h3>

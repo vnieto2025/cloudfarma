@@ -62,6 +62,9 @@ PERMISOS = {
     "temperatura.ver": ("temperatura", "modulo", False, "Ver la planilla de temperatura y humedad"),
     "temperatura.registrar": ("temperatura", "accion", False, "Registrar y anular tomas de temperatura y humedad"),
     "temperatura.configurar": ("temperatura", "accion", False, "Áreas, rangos y horarios del registro de temperatura"),
+    # SISMED (11-12, F4-01 bloque 4)
+    "sismed.ver": ("sismed", "modulo", False, "Ver el reporte SISMED del periodo y sus validaciones"),
+    "sismed.generar": ("sismed", "accion", False, "Generar los archivos SISMED y excluir documentos del reporte"),
     "ver.costos": ("visibilidad", "visibilidad", False, "Ver costos y márgenes"),
     "ver.utilidad": ("visibilidad", "visibilidad", False, "Ver utilidad en tablero y reportes"),
     "ver.otras_sedes": ("visibilidad", "visibilidad", False, "Ver existencias de otras sedes"),
@@ -117,7 +120,7 @@ PLANTILLAS = {
     "contador": {"nombre": "Contador", "permisos": {
         "catalogo.ver": D, "inventario.ver": D, "ver.costos": D, "ver.utilidad": D, "ver.otras_sedes": D,
         "reportes.ver": D, "reportes.exportar": D, "compras.ver": D, "creditos.ver": D, "clientes.ver": D,
-        "cartera.ver": D, "gastos.ver": D, "promociones.ver": D, "temperatura.ver": D,
+        "cartera.ver": D, "gastos.ver": D, "promociones.ver": D, "temperatura.ver": D, "sismed.ver": D,
     }},
 }
 
@@ -183,6 +186,14 @@ PARAMETROS_EMPRESA = {
     # que falta [POR VERIFICAR con el regente]
     "temperatura_activa": {"valor": False},
     "temperatura_margen_minutos": {"valor": 60},
+    # SISMED (11-12, F4-01 bloque 4): estructura, periodicidad y quién reporta están [POR VERIFICAR]. La plantilla permite ajustar
+    # el formato sin tocar código: columnas de cada archivo, separador, decimales, encabezado, nombre y si las compras van con IVA
+    "sismed_plantilla": {"periodicidad_meses": 1, "separador": ",", "decimales": 2, "encabezado": True,
+                         "nombre": "SISMED_{tipo}_{nit}_{periodo}.csv", "compras_con_iva": True,
+                         "columnas_ventas": ["nit", "periodo", "cum", "producto", "presentacion", "unidades", "valor_total",
+                                             "precio_minimo", "precio_maximo"],
+                         "columnas_compras": ["nit", "periodo", "cum", "producto", "presentacion", "nit_proveedor", "unidades",
+                                              "valor_total", "precio_minimo", "precio_maximo"]},
 }
 
 

@@ -93,8 +93,8 @@ def test_indicadores_cuadran_con_las_ventas(t):
     # Lo que el tablero muestra en sus tarjetas
     assert {"kpis", "lotes", "semaforo"} <= set(despues["vencimientos"])
     assert {"agotados", "bajo_minimo", "productos", "ventas_perdidas"} <= set(despues["inventario"])
-    # La demo lleva el registro de temperatura activo (F4-01 bloque 3); SISMED llega en el bloque 4
-    assert despues["farmacia"]["temperatura"]["areas"] >= 2 and despues["farmacia"]["sismed"] is None
+    # La demo lleva el registro de temperatura activo (F4-01 bloque 3) y el estado del reporte SISMED (bloque 4)
+    assert despues["farmacia"]["temperatura"]["areas"] >= 2 and despues["farmacia"]["sismed"]["periodo"]
 
 
 def test_sin_ver_costos_no_viaja_la_utilidad(t):

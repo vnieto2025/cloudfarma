@@ -12,6 +12,7 @@ from Utils.tools import CustomException
 
 TIPOS = {
     "csv": "text/csv; charset=utf-8",
+    "txt": "text/plain; charset=utf-8",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "pdf": "application/pdf",
 }

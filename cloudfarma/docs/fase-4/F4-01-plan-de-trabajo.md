@@ -99,6 +99,8 @@ Documento: [11-11 Temperatura](../modulos/11-11-temperatura.md), [10 Tablero](..
 
 ## Bloque 4 · SISMED y precio máximo regulado
 
+**Estado: listo (2026-12-24).** Decisiones en ADR-043; pruebas en `backend/tests/test_sismed.py` y el recorrido `e2e/sismed.py`. La estructura de los archivos va en la plantilla de Configuración → Empresa y, junto con la periodicidad y el formato del CUM, sigue [POR VERIFICAR]. Los CUM de la demo son inventados.
+
 Documento: [11-12 SISMED](../modulos/11-12-sismed.md), [17 Normativa](../17-normativa.md) · Boceto 22.
 
 | # | Tarea |

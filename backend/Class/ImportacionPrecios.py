@@ -104,6 +104,9 @@ class ImportacionPrecios(Importacion):
                 if llave in vistas:
                     falla("precio", f"Ese precio ya viene en la fila {vistas[llave]}.")
                 vistas.setdefault(llave, numero)
+                # RN-PRM-09: ningún precio supera el máximo regulado
+                if presentacion.precio_maximo is not None and precio is not None and precio > presentacion.precio_maximo:
+                    falla("precio", f"Supera el precio máximo regulado (${presentacion.precio_maximo:,}).".replace(",", "."))
             if not errores:
                 actual = presentacion.precio_base if lista.defecto else None
                 if actual is not None and precio != actual and abs(precio - actual) > actual * 0.5:

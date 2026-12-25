@@ -304,6 +304,9 @@ class ServicioAlertas:
         # Temperatura y humedad (F4-01 tarea 3.4): toma pendiente pasada la hora más el margen y lecturas fuera de rango hoy
         from Class.Temperatura import Temperatura
         alertas += Temperatura(self.db, self.ctx).alertas(sede)
+        # SISMED (F4-01 bloque 4): el último periodo terminado sin archivos generados
+        from Class.Sismed import Sismed
+        alertas += Sismed(self.db, self.ctx).alertas()
         for a in alertas:
             normalizar_operativa(a, sede)
         return alertas

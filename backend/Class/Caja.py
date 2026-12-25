@@ -185,7 +185,7 @@ class Caja:
                 "foto": (foto.miniatura_320 or foto.url) if foto else None, "miniatura": (foto.miniatura_96 or foto.url) if foto else None,
                 "ubicacion_defecto": ubicaciones[p.ubicacion_defecto_id].nombre if p.ubicacion_defecto_id in ubicaciones else None,
                 "presentaciones": [{
-                    "id": x.id, "nombre": x.nombre, "factor": x.factor_unidades, "precio": x.precio_base,
+                    "id": x.id, "nombre": x.nombre, "factor": x.factor_unidades, "precio": x.precio_base, "precio_maximo": x.precio_maximo,
                     "precios": {str(k): v for k, v in especiales.get(x.id, {}).items()},
                     "codigos": [c.codigo for c in codigos.get(x.id, [])]} for x in de_venta],
                 "existencias": existencias.get(p.id, []),

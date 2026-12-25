@@ -1,3 +1,5 @@
+import re
+from sqlalchemy import text
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from Utils.tools import Tools, CustomException, clean_text, como_uuid, now, nuevo_id
@@ -42,6 +44,24 @@ def decimas(valor, nombre):
     except InvalidOperation:
         raise CustomException(f"{nombre} no es una temperatura válida.")
 
+
+
+def cum_limpio(valor):
+    """ CUM: expediente y consecutivo ("19900427-1"); se guarda sin espacios. El formato exacto está [POR VERIFICAR] """
+    texto = "".join(str(valor or "").split())
+    if not texto:
+        return None
+    if not re.fullmatch(r"\d{3,12}(-\d{1,3})?", texto):
+        raise CustomException("El CUM es el número de expediente y el consecutivo, por ejemplo 19900427-1.")
+    return texto
+
+
+def exigir_maximo(db, presentacion, precio, que="El precio"):
+    """ RN-PRM-09: ningún precio (base, lista o importado) supera el precio máximo regulado de la presentación """
+    if precio is not None and presentacion.precio_maximo is not None and int(precio) > presentacion.precio_maximo:
+        producto = db.get(ProductoModel, presentacion.producto_id)
+        raise CustomException(f"{que} de {producto.nombre} · {presentacion.nombre} (${int(precio):,}) supera el precio máximo regulado "
+                              f"(${presentacion.precio_maximo:,}).".replace(",", "."), 409, {"codigo": "precio_sobre_maximo"})
 
 class Producto:
     """ Productos, presentaciones, códigos y precios (F1-03). Guardar crea o actualiza todo en una transacción y
@@ -133,11 +153,13 @@ class Producto:
             "impuesto_id": producto.impuesto_id, "precio_incluye_impuesto": producto.precio_incluye_impuesto,
             "registro_invima": producto.registro_invima, "registro_invima_vence": producto.registro_invima_vence,
             "info_cliente": producto.info_cliente, "libro_grupo": producto.libro_grupo, "rapido": producto.rapido,
+            "cum": producto.cum, "cum_presentacion_id": producto.cum_presentacion_id,
             "es_medicamento": self.es_medicamento(categoria, producto.tipo_venta),
             "principios": self.querys.principios_de([producto.id]).get(producto.id, []),
             "presentaciones": [{
                 "id": p.id, "nombre": p.nombre, "factor": p.factor_unidades, "es_venta": p.es_venta, "es_compra": p.es_compra,
                 "precio": p.precio_base, "cerrada": p.id == producto.presentacion_cerrada_id,
+                "precio_maximo": p.precio_maximo, "cum_reporte": p.id == producto.cum_presentacion_id,
                 "precios_lista": {str(k): v for k, v in listas.get(p.id, {}).items()},
                 "codigos": [{"id": c.id, "codigo": c.codigo, "tipo": c.tipo, "principal": c.principal} for c in codigos.get(p.id, [])],
             } for p in presentaciones],
@@ -263,6 +285,8 @@ class Producto:
             "registro_invima": clean_text(data.get("registro_invima")), "registro_invima_vence": vence,
             "info_cliente": clean_text(data.get("info_cliente")), "libro_grupo": clean_text(data.get("libro_grupo")),
             "rapido": data.get("rapido") is True,
+            # Código único de medicamento (F4-01 tarea 4.1), copiado del maestro si viene de ahí. Formato expediente-consecutivo
+            "cum": cum_limpio(data.get("cum")),
             "producto_maestro_id": como_uuid(data.get("producto_maestro_id")),
         }, principios
 
@@ -300,7 +324,7 @@ class Producto:
 
         puede_precio = self.ctx["permisos"].get("catalogo.precios") == "directo"
         existentes = {p.id: p for p in self.querys.scoped(PresentacionModel).filter(PresentacionModel.producto_id == producto.id).all()}
-        vistas, cerrada = set(), None
+        vistas, cerrada, reporte = set(), None, None
         for fila in filas:
             presentacion_id = como_uuid(fila.get("id"))
             presentacion = existentes.get(presentacion_id) if presentacion_id else None
@@ -310,6 +334,9 @@ class Producto:
             if not nombre:
                 raise CustomException("Cada presentación necesita nombre (Caja x50, Blíster x10, Unidad…).")
             precio = entero_o_none(fila.get("precio"), f"El precio de {nombre}")
+            maximo = entero_o_none(fila.get("precio_maximo"), f"El precio máximo regulado de {nombre}")
+            if maximo is not None and maximo <= 0:
+                raise CustomException(f"El precio máximo regulado de {nombre} debe ser mayor que cero.")
             valores = {"nombre": nombre, "factor_unidades": int(fila["factor"]), "es_venta": fila.get("es_venta") is not False,
                        "es_compra": fila.get("es_compra") is True, "activo": True}
             if presentacion:
@@ -319,6 +346,18 @@ class Producto:
                 presentacion = PresentacionModel({**valores, "id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "producto_id": producto.id})
                 self.db.add(presentacion)
                 self.db.flush()
+            # El precio máximo regulado (RN-PRM-09) también es un precio: necesita catalogo.precios
+            if maximo != presentacion.precio_maximo:
+                if not puede_precio:
+                    raise CustomException("No tienes permiso para cambiar precios.", 403)
+                if maximo is not None and not nuevo:
+                    sobre = self.db.execute(text("SELECT max(precio) FROM precio_lista WHERE presentacion_id = :p"), {"p": presentacion.id}).scalar()
+                    if sobre is not None and sobre > maximo:
+                        raise CustomException(f"{nombre} tiene un precio de lista de ${sobre:,} por encima de ese máximo: bájalo primero."
+                                              .replace(",", "."), 409, {"codigo": "precio_sobre_maximo"})
+                self.querys.audit("catalogo.precio_maximo.cambiar", "presentacion", presentacion.id, antes={"precio_maximo": presentacion.precio_maximo},
+                                  despues={"precio_maximo": maximo}, commit=False)
+                presentacion.precio_maximo = maximo
             # El precio necesita catalogo.precios; quien solo edita el catálogo no lo cambia
             if precio != presentacion.precio_base:
                 if not puede_precio:
@@ -330,15 +369,25 @@ class Producto:
             vistas.add(presentacion.id)
             if fila.get("cerrada"):
                 cerrada = presentacion
+            if fila.get("cum_reporte"):
+                reporte = presentacion
         for presentacion_id, presentacion in existentes.items():
             if presentacion_id not in vistas and presentacion.activo:
                 presentacion.activo = False
                 self.querys.scoped(CodigoBarrasModel).filter(CodigoBarrasModel.presentacion_id == presentacion_id).update({"activo": False})
         producto.presentacion_cerrada_id = cerrada.id if (cerrada and producto.fraccionable) else None
+        # Presentación comercial a la que corresponde el CUM: la del reporte SISMED (RN-SIS-02)
+        producto.cum_presentacion_id = reporte.id if reporte else None
+        if presentacion_sobre_maximo := next((p for p in self.querys.scoped(PresentacionModel).filter(
+                PresentacionModel.producto_id == producto.id, PresentacionModel.activo.is_(True)).all()
+                if p.precio_maximo is not None and p.precio_base is not None and p.precio_base > p.precio_maximo), None):
+            raise CustomException(f"El precio de {presentacion_sobre_maximo.nombre} supera su precio máximo regulado "
+                                  f"(${presentacion_sobre_maximo.precio_maximo:,}).".replace(",", "."), 409, {"codigo": "precio_sobre_maximo"})
         self.db.flush()
 
     def cambiar_precio(self, presentacion, precio, lista_id=None):
         """ Cada cambio de precio queda en historial_precio (solo inserción) y en la auditoría (F1-03 §5) """
+        exigir_maximo(self.db, presentacion, precio)
         anterior = presentacion.precio_base
         presentacion.precio_base = precio
         if precio is not None:

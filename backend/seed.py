@@ -189,19 +189,21 @@ def productos_demo(db, empresa_id, usuario_id):
                 "presentaciones": presentaciones, **extra}
     servicio = Producto(db, ctx)
     for datos in [
-        p("Ibuprofeno 400 mg", "popular", [{"nombre": "Caja x50", "factor": 50, "precio": 12500, "es_compra": True, "cerrada": True, "generar_interno": True},
+        # Los CUM y el precio máximo de la insulina son datos de ejemplo inventados (F4-01 bloque 4)
+        p("Ibuprofeno 400 mg", "popular", [{"nombre": "Caja x50", "factor": 50, "precio": 12500, "es_compra": True, "cerrada": True, "generar_interno": True,
+                                            "cum_reporte": True},
                                           {"nombre": "Blíster x10", "factor": 10, "precio": 2800, "generar_interno": True},
                                           {"nombre": "Unidad", "factor": 1, "precio": 300}],
-          [("Ibuprofeno", 400, "mg")], "tableta", fraccionable=True, unidad_minima="tableta", minimo=3, maximo=12, registro_invima_vence="2029-06-30"),
+          [("Ibuprofeno", 400, "mg")], "tableta", fraccionable=True, unidad_minima="tableta", minimo=3, maximo=12, registro_invima_vence="2029-06-30", cum="19934567-2"),
         p("Amoxicilina 500 mg", "etico", [{"nombre": "Caja x50", "factor": 50, "precio": 18000, "es_compra": True, "generar_interno": True}],
-          [("Amoxicilina", 500, "mg")], "cápsula", tipo_venta="formula", lab="Lab. Norte", registro_invima_vence="2028-03-31"),
-        p("Insulina glargina 100 UI/mL", "etico", [{"nombre": "Unidad", "factor": 1, "precio": 96000, "generar_interno": True}],
+          [("Amoxicilina", 500, "mg")], "cápsula", tipo_venta="formula", lab="Lab. Norte", registro_invima_vence="2028-03-31", cum="20001234-1"),
+        p("Insulina glargina 100 UI/mL", "etico", [{"nombre": "Unidad", "factor": 1, "precio": 96000, "precio_maximo": 105000, "generar_interno": True}],
           [("Insulina glargina", 100, "UI/mL")], "solución inyectable", tipo_venta="formula", refrigerado=True, temp_min=2, temp_max=8, lab="Lab. Andes",
-          registro_invima_vence="2027-01-31"),
+          registro_invima_vence="2027-01-31", cum="20045678-3"),
         p("Clonazepam 2 mg", "etico", [{"nombre": "Caja x30", "factor": 30, "precio": 21500, "generar_interno": True}],
-          [("Clonazepam", 2, "mg")], "tableta", tipo_venta="controlado", registro_invima_vence="2027-09-30"),
+          [("Clonazepam", 2, "mg")], "tableta", tipo_venta="controlado", registro_invima_vence="2027-09-30", cum="19912345-4"),
         p("Loratadina 10 mg", "popular", [{"nombre": "Caja x10", "factor": 10, "precio": 6900, "generar_interno": True}],
-          [("Loratadina", 10, "mg")], "tableta", lab="Lab. Andes", registro_invima_vence="2028-12-31"),
+          [("Loratadina", 10, "mg")], "tableta", lab="Lab. Andes", registro_invima_vence="2028-12-31", cum="19998765-1"),
         p("Vitamina C 1 g x 12", "popular", [{"nombre": "Tubo x12", "factor": 12, "precio": 9800, "generar_interno": True}],
           [("Ácido ascórbico", 1, "g")], "tableta", invima=None),
         p("Protector solar FPS 50", "cuidado_personal", [{"nombre": "Tubo 60 g", "factor": 1, "precio": 38500, "generar_interno": True}]),

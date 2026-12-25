@@ -29,6 +29,7 @@ def val_save(params):
         campo("string", "laboratorio", params.get("laboratorio_nombre"), False, limite={"min": 2, "max": 80}),
         uuid("impuesto", params.get("impuesto_id"), False),
         campo("string", "registro INVIMA", params.get("registro_invima"), False, limite={"min": 3, "max": 40}),
+        campo("string", "CUM", params.get("cum"), False, limite={"min": 3, "max": 20}),
         campo("date", "vencimiento del registro", params.get("registro_invima_vence"), False),
         campo("string", "información para el cliente", params.get("info_cliente"), False, limite={"min": 1, "max": 2000}),
         campo("list", "presentaciones", params["presentaciones"]),

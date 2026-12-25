@@ -161,6 +161,16 @@ Nadie se autoriza a sí mismo.
   **Descargar planilla PDF** o Excel por mes y área.
 - El módulo se prende o apaga en Configuración → Empresa («Registro de temperatura y humedad»); apagado, desaparece del menú.
 
+### SISMED y precio máximo (regente o admin)
+- **Farmacia → SISMED**: elige el periodo (el mes pasado por defecto). Muestra registros de venta y compra, validaciones
+  (sin CUM, excluidos, proveedor sin NIT, sobre el máximo, sin presentación) con enlace a donde se corrige, e historial.
+- **Vista previa** muestra las filas de cada archivo; **Generar archivos** guarda ventas y compras con su huella y se
+  descargan desde el historial. Si hay observaciones pide confirmar; el mes en curso no se puede generar.
+- **Excluir una venta/compra** con motivo; se vuelve a incluir desde la misma lista.
+- En la ficha del producto: **CUM**, la columna «Del CUM» (presentación del reporte) y «Precio máx. regulado». Un precio o
+  una lista por encima del máximo no se guarda y la caja no lo cobra (la Insulina de la demo tiene máximo de $105.000).
+- El formato de los archivos se ajusta en Configuración → Empresa («Formato de los archivos SISMED»), por verificar.
+
 ### Configuración (admin)
 - Empresa (parámetros), sedes, terminales, impuestos, usuarios y roles (permisos por rol).
 - **Facturación**: cambiar de modo Básico a POS o factura electrónica con el proveedor simulado (pide el código de dos
@@ -176,7 +186,7 @@ Nadie se autoriza a sí mismo.
 
 ## 6. Aún no existe (fase 4)
 
-SISMED y reportes: todavía no están. El proveedor
+Reportes: todavía no están. El proveedor
 real de facturación electrónica tampoco está conectado.
 
 ## 7. Si algo no funciona
