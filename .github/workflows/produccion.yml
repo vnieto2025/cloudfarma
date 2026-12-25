@@ -28,7 +28,9 @@ jobs:
           } > .env
 
       - name: Arrancar desde cero
-        run: docker compose up -d --build --wait --wait-timeout 300
+        run: |
+          set -o pipefail
+          docker compose up -d --build --wait --wait-timeout 300 2>&1 | tee arranque.txt
 
       - name: Salud, página y encabezados
         run: |
@@ -85,4 +87,9 @@ jobs:
 
       - name: Registros si algo falló
         if: failure()
-        run: docker compose logs --tail 150
+        # También como anotación: se puede leer sin entrar a los registros. Las claves son de esta corrida y no sirven en ningún lado
+        run: |
+          docker compose logs --no-color --tail 60 | tee registros.txt
+          for f in arranque.txt registros.txt; do
+            [ -s "$f" ] && echo "::error title=$f::$(tail -c 3500 "$f" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
+          done
