@@ -9,7 +9,7 @@ class ImportacionModel(DeEmpresa, BASE):
 
     __tablename__ = "importacion"
     __table_args__ = (
-        CheckConstraint("tipo IN ('productos','inventario_inicial','precios')", name="ck_importacion_tipo"),
+        CheckConstraint("tipo IN ('productos','inventario_inicial','precios','migracion')", name="ck_importacion_tipo"),
         CheckConstraint("estado IN ('cargado','mapeado','validado','aplicado','fallido')", name="ck_importacion_estado"),
     )
 

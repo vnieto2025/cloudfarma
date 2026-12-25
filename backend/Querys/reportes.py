@@ -527,6 +527,57 @@ class QuerysReportes(Querys):
                       "porcentaje": pct(int(x["descuento"]), int(x["bruto"]))} for x in filas]
         return {"filas": resultado}
 
+    # ---------- Piloto ----------
+
+    def medicion_piloto(self, f):
+        """ F4-04: cada dato por separado y por semana (lunes a domingo, hora de Bogotá); después se juntan """
+        def semana(columna):
+            return f"date_trunc('week', {columna} AT TIME ZONE '{ZONA}')::date"
+
+        def rango(tabla, columna):
+            return f"{tabla}.empresa_id = :e AND {tabla}.sede_id = {SEDES} AND {tabla}.{columna} >= :ti AND {tabla}.{columna} < :tf"
+        consultas = [
+            f"""SELECT {semana('v.finalizada_en')} AS semana, count(*) AS ventas, count(v.segundos_atencion) AS medidas,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY v.segundos_atencion) AS segundos
+                FROM venta v WHERE {VENTA} GROUP BY 1""",
+            f"""SELECT {semana('vp.creado_en')} AS semana, count(*) AS perdidas, count(*) FILTER (WHERE vp.resultado <> 'nada') AS recuperadas
+                FROM venta_perdida vp WHERE {rango('vp', 'creado_en')} GROUP BY 1""",
+            f"""SELECT {semana('v.finalizada_en')} AS semana, count(*) AS lineas,
+                       count(*) FILTER (WHERE pe.factor_unidades < ce.factor_unidades) AS fraccionadas,
+                       coalesce(sum(vl.unidades - dv.u) FILTER (WHERE pr.tipo = 'liquidacion'), 0) AS liquidadas,
+                       coalesce(sum(vl.total - dv.valor) FILTER (WHERE pr.tipo = 'liquidacion'), 0) AS liquidado
+                FROM venta_linea vl JOIN venta v ON v.id = vl.venta_id JOIN producto p ON p.id = vl.producto_id
+                JOIN presentacion pe ON pe.id = vl.presentacion_id LEFT JOIN presentacion ce ON ce.id = p.presentacion_cerrada_id
+                LEFT JOIN promocion pr ON pr.id = vl.promocion_id {DEVUELTO} WHERE {VENTA} GROUP BY 1""",
+            f"""SELECT {semana('m.ocurrido_en')} AS semana, -sum(m.unidades) AS vencidas FROM movimiento_inventario m
+                JOIN ajuste a ON a.id = m.documento_id WHERE {rango('m', 'ocurrido_en')} AND m.tipo = 'merma' AND m.documento_tipo = 'ajuste'
+                AND a.motivo_codigo = 'vencido' GROUP BY 1""",
+            f"""SELECT {semana('a.creado_en')} AS semana, count(*) AS alertas,
+                       count(*) FILTER (WHERE a.vista_por IS NOT NULL OR a.resuelta_por IS NOT NULL) AS atendidas
+                FROM alerta a WHERE {rango('a', 'creado_en')} GROUP BY 1""",
+            # El reporte SISMED es de toda la droguería, no de una sede
+            f"""SELECT {semana('x.creado_en')} AS semana, count(*) AS sismed FROM sismed_archivo x
+                WHERE x.empresa_id = :e AND x.creado_en >= :ti AND x.creado_en < :tf GROUP BY 1""",
+        ]
+        semanas = {}
+        for consulta in consultas:
+            for x in self.sql(consulta, f):
+                semanas.setdefault(x["semana"], {}).update({k: v for k, v in x.items() if k != "semana"})
+        enteros = ["ventas", "perdidas", "recuperadas", "liquidadas", "liquidado", "vencidas", "fraccionadas", "alertas", "atendidas", "sismed"]
+        resultado = [{"semana": f"{d.day} de {MESES[d.month - 1]} de {d.year}", **{k: int(x.get(k) or 0) for k in enteros},
+                      "segundos": round(x["segundos"]) if x.get("segundos") is not None else None,
+                      "recuperado": pct(x.get("recuperadas") or 0, x.get("perdidas") or 0), "fraccion": pct(x.get("fraccionadas") or 0, x.get("lineas") or 0),
+                      "_lineas": x.get("lineas") or 0} for d, x in sorted(semanas.items())]
+        total = {k: sum(r[k] for r in resultado) for k in (*enteros, "_lineas")}
+        mediana = self.sql(f"SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY v.segundos_atencion) AS s FROM venta v WHERE {VENTA}", f)[0]["s"]
+        segundos = round(mediana) if mediana is not None else None
+        return {"filas": resultado, "totales": {"segundos": segundos, "recuperado": pct(total["recuperadas"], total["perdidas"]),
+                                                "fraccion": pct(total["fraccionadas"], total["_lineas"])}, "resumen": [
+            {"titulo": "Segundos por venta (mediana)", "valor": segundos, "tipo": "entero"},
+            {"titulo": "Ventas perdidas recuperadas", "valor": pct(total["recuperadas"], total["perdidas"]), "tipo": "porcentaje"},
+            {"titulo": "Vendido en liquidación", "valor": total["liquidado"], "tipo": "dinero"},
+            {"titulo": "Alertas atendidas", "valor": pct(total["atendidas"], total["alertas"]), "tipo": "porcentaje"}]}
+
     # ---------- Apoyo de la pantalla ----------
 
     def usuarios(self):

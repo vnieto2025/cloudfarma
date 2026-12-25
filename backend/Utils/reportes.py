@@ -213,6 +213,19 @@ REPORTES = {
                      col("unidades", "Unidades", "entero", True), col("neto", "Vendido", "dinero", True),
                      col("descuento", "Descuento otorgado", "dinero", True), col("porcentaje", "% de descuento", "porcentaje")],
     },
+    # ---------- Piloto (F4-04): los cinco diferenciadores y la velocidad de la caja, semana por semana ----------
+    "medicion_piloto": {
+        "grupo": "ventas", "nombre": "Medición del piloto",
+        "descripcion": "Velocidad de la caja, ventas perdidas, liquidación, venta fraccionada, alertas y SISMED por semana",
+        "permisos": ["reportes.todos"], "filtros": ["fechas", "sede"],
+        "columnas": [col("semana", "Semana"), col("ventas", "Ventas", "entero", True), col("segundos", "Segundos por venta", "entero"),
+                     col("perdidas", "Ventas perdidas", "entero", True), col("recuperadas", "Recuperadas", "entero", True),
+                     col("recuperado", "Recuperado", "porcentaje"), col("liquidadas", "Unidades liquidadas", "entero", True),
+                     col("liquidado", "Vendido en liquidación", "dinero", True), col("vencidas", "Unidades vencidas dadas de baja", "entero", True),
+                     col("fraccionadas", "Líneas fraccionadas", "entero", True), col("fraccion", "% fraccionado", "porcentaje"),
+                     col("alertas", "Alertas", "entero", True), col("atendidas", "Alertas atendidas", "entero", True),
+                     col("sismed", "Archivos SISMED", "entero", True)],
+    },
     # ---------- Cumplimiento (cada uno en su pantalla, con su permiso) ----------
     "temperatura": {"grupo": "cumplimiento", "nombre": "Planilla de temperatura", "descripcion": "Tomas del mes por área",
                     "permisos": ["temperatura.ver"], "ruta": {"name": "temperatura"}},

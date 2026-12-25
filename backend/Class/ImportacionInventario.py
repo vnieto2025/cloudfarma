@@ -6,7 +6,7 @@ Crea un solo documento `ajuste` de tipo carga_inicial con sus movimientos.
 import re
 from datetime import date, datetime
 from Utils.tools import CustomException, clean_text, normalize_text, nuevo_id, fecha_local
-from Utils.archivos import generar_csv, generar_xlsx, respuesta_archivo
+from Utils.archivos import leer_pesos, generar_csv, generar_xlsx, respuesta_archivo
 from Utils.imagenes import guardar_bytes
 from Utils.inventario import ServicioInventario
 from Models.importacion_model import ImportacionModel
@@ -61,6 +61,15 @@ class ImportacionInventario(Importacion):
 
     TIPO = "inventario_inicial"
     CAMPOS = CAMPOS_INVENTARIO
+    # La migración completa la ubicación que falte según la condición del producto
+    SUGERIR_UBICACION = False
+
+    def sugerida(self, producto, ubicaciones: list):
+        """ Refrigerado a nevera, controlado a control especial y lo demás a la primera ubicación ambiente de venta """
+        condicion = "refrigerado" if producto.refrigerado else "control_especial" if producto.tipo_venta == "controlado" else "ambiente"
+        padres = {u.padre_id for u in ubicaciones}
+        return min((u for u in ubicaciones if u.condicion == condicion and u.vendible and u.id not in padres),
+                   key=lambda u: (u.prioridad_venta, u.codigo), default=None)
 
     def plantilla(self, data: dict):
         titulos = [t for t, _, _ in CAMPOS_INVENTARIO.values()]
@@ -115,7 +124,14 @@ class ImportacionInventario(Importacion):
                 falla("producto", f"«{producto.nombre}» es un servicio: no tiene inventario.")
                 producto = None
             ubicacion = ubicaciones.get((fila.get("ubicacion") or "").upper())
-            if not ubicacion:
+            if self.SUGERIR_UBICACION and not fila.get("ubicacion"):
+                ubicacion = self.sugerida(producto, list(ubicaciones.values())) if producto else None
+                if producto and not ubicacion:
+                    falla("ubicacion", f"No hay una ubicación para «{producto.nombre}» en {sede.nombre}: crea la nevera o el gabinete de "
+                                       "control especial en Ubicaciones, o escribe el código.")
+                elif ubicacion:
+                    advertencias.append(f"Sin ubicación: quedará en {ubicacion.nombre} ({ubicacion.codigo}).")
+            elif not ubicacion:
                 falla("ubicacion", f"La ubicación «{fila.get('ubicacion') or ''}» no existe en {sede.nombre}.")
             vence = None
             if fila.get("vence"):
@@ -147,9 +163,8 @@ class ImportacionInventario(Importacion):
                     falla("ubicacion", error.message)
             costo = None
             if fila.get("costo"):
-                try:
-                    costo = int(float(re.sub(r"[$\s.]", "", fila["costo"]).replace(",", ".")))
-                except ValueError:
+                costo = leer_pesos(fila["costo"])
+                if costo is None or costo < 0:
                     falla("costo", f"El costo «{fila['costo']}» no es un número.")
             elif producto:
                 advertencias.append("Sin costo: no tendrá costo promedio hasta la primera compra.")

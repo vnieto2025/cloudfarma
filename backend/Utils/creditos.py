@@ -213,6 +213,18 @@ class ServicioCreditos:
         self.db.flush()
         return credito
 
+    def crear_inicial(self, cliente_id, sede_id, documento: str, valor: int, vence: date, fecha: date = None) -> CreditoModel:
+        """ Lo que el cliente ya debía en el sistema anterior (F4-01 tarea 8.1): una sola cuota, que puede estar vencida """
+        credito = CreditoModel({"id": nuevo_id(), "empresa_id": self.empresa_id, "sede_id": sede_id, "cliente_id": cliente_id,
+                                "usuario_id": self.ctx["usuario_id"], "documento_anterior": documento, "fecha_anterior": fecha, "valor": valor,
+                                "interes_bp": 0, "interes_valor": 0, "total": valor, "plan": "libre", "cuotas": 1, "vence_en": vence})
+        self.db.add(credito)
+        self.db.flush()
+        self.db.add(CuotaModel({"id": nuevo_id(), "empresa_id": self.empresa_id, "credito_id": credito.id, "numero": 1, "vence_en": vence,
+                                "valor": valor}))
+        self.db.flush()
+        return credito
+
     # ---------- Abonos y saldo a favor ----------
 
     def abonar(self, credito, valor: int, origen: str, metodo=None, referencia=None, turno=None, devolucion_id=None) -> AbonoModel:
@@ -224,7 +236,7 @@ class ServicioCreditos:
         if turno and metodo:
             self.db.add(MovimientoCajaModel({"id": nuevo_id(), "empresa_id": self.empresa_id, "turno_id": turno.id, "metodo_pago_id": metodo.id,
                                              "tipo": "abono", "valor": valor, "venta_id": credito.venta_id,
-                                             "motivo": f"Abono al crédito de la venta", "usuario_id": self.ctx["usuario_id"]}))
+                                             "motivo": "Abono al crédito de la venta" if credito.venta_id else "Abono a un saldo inicial", "usuario_id": self.ctx["usuario_id"]}))
         self.db.flush()
         return abono
 

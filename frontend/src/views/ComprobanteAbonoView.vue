@@ -34,7 +34,7 @@ function fecha(valor) {
       <p v-if="datos.anulado" class="c anulado">Abono anulado</p>
       <p class="c">{{ fecha(datos.fecha) }}</p>
       <p class="c">Cliente: {{ datos.cliente }}</p>
-      <p v-if="datos.venta" class="c">Venta: {{ datos.venta }}</p>
+      <p v-if="datos.venta" class="c">{{ datos.venta.startsWith('Saldo inicial') ? '' : 'Venta: ' }}{{ datos.venta }}</p>
       <hr>
       <p class="fila total"><span>Abono</span><strong>{{ formatMoney(datos.valor) }}</strong></p>
       <p v-if="datos.metodo" class="fila"><span>Pagado con</span><span>{{ datos.metodo }}</span></p>

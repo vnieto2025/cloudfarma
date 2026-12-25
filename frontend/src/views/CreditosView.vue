@@ -105,7 +105,7 @@ const enlaceWhatsapp = computed(() => {
   const empresa = auth.usuario?.empresa?.nombre || 'la droguería'
   const cuota = c.proxima ? ` La próxima cuota es de ${formatMoney(c.proxima.pendiente)} y vence el ${dia(c.proxima.vence_en)}.` : ''
   const texto = `Hola, ${c.cliente.nombre.split(' ')[0]}. Le recordamos desde ${empresa} que tiene un saldo de ${formatMoney(c.saldo)} `
-    + `por la compra ${c.venta.numero || ''}.${cuota} Gracias.`
+    + `${c.venta.id ? `por la compra ${c.venta.numero || ''}` : `por la cuenta ${(c.venta.numero || '').replace('Saldo inicial · ', '')}`}.${cuota} Gracias.`
   return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`
 })
 

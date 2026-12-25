@@ -4,7 +4,7 @@ de precios (si no viene, la de por defecto). Cada cambio queda en historial_prec
 """
 import re
 from Utils.tools import CustomException, normalize_text
-from Utils.archivos import generar_csv, generar_xlsx, respuesta_archivo
+from Utils.archivos import pesos_enteros, generar_csv, generar_xlsx, respuesta_archivo
 from Utils.imagenes import guardar_bytes
 from Models.importacion_model import ImportacionModel
 from Models.producto_model import ProductoModel
@@ -86,13 +86,8 @@ class ImportacionPrecios(Importacion):
                         falla("presentacion", f"«{encontrados[0].nombre}» tiene varias presentaciones: indica cuál.")
             else:
                 falla("producto", "Falta el código o el nombre del producto.")
-            precio = None
-            limpio = re.sub(r"[$\s.]", "", fila.get("precio") or "").replace(",", ".")
-            try:
-                precio = int(float(limpio))
-                if precio < 0:
-                    raise ValueError
-            except ValueError:
+            precio = pesos_enteros(fila.get("precio"))
+            if precio is None or precio < 0:
                 falla("precio", f"El precio «{fila.get('precio') or ''}» no es un número.")
             lista = defecto
             if fila.get("lista"):

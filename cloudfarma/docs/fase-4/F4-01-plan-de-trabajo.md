@@ -192,13 +192,15 @@ Documento: [15 Arquitectura](../15-arquitectura.md), [19 Requisitos](../19-requi
 
 ## Bloque 8 · Puesta en marcha del piloto y cierre de fase
 
+**Estado: listo (2026-12-25); falta probar con la exportación real de un sistema viejo.** Decisiones en ADR-047; pruebas en `backend/tests/test_migracion.py` y el recorrido `e2e/piloto.py`. Guías en [guias/](../guias/README.md), plan en [F4-04](F4-04-plan-del-piloto.md) y cierre en [F4-05](F4-05-cierre-de-fase.md).
+
 | # | Tarea |
 |---|---|
 | 8.1 | **Migración asistida**: importar clientes, proveedores, inventario inicial por lote y saldos de cartera desde Excel, con las plantillas ya hechas y un reporte de errores único. Probar con la exportación de al menos un sistema viejo de una droguería piloto [POR VERIFICAR] |
 | 8.2 | **Lista de puesta en marcha** de la droguería (como el asistente de RestaurantERP): datos de la empresa, sedes, usuarios y roles, terminales, numeración, métodos de pago, catálogo, inventario inicial, ubicaciones, áreas de temperatura |
 | 8.3 | **Guía de usuario** corta por rol (cajero, regente, bodega, administrador, contador), a partir de [GUIA-PRUEBAS-MANUALES.md](../../../GUIA-PRUEBAS-MANUALES.md) |
 | 8.4 | **Plan del piloto**: qué se mide en cada droguería (los cinco diferenciadores del roadmap: equivalencias con ventas perdidas, liquidación automática, presentaciones con cajas abiertas, alertas inteligentes y SISMED, más la velocidad de la caja) y cómo se recoge |
-| 8.5 | **Cierre de fase**: F4-02 con la evidencia de cada bloque, la revisión de seguridad, la carga y los pendientes |
+| 8.5 | **Cierre de fase**: [F4-05](F4-05-cierre-de-fase.md) con la evidencia de cada bloque, la revisión de seguridad, la carga y los pendientes |
 
 **Pruebas:**
 - La migración de una droguería de ejemplo deja el inventario, la cartera y el arqueo inicial cuadrados.

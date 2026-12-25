@@ -32,6 +32,7 @@ const router = createRouter({
           meta: { permisos: ['config.empresa', 'config.usuarios', 'config.terminales', 'catalogo.precios', 'facturacion.ver'] },
           children: [
             { path: '', name: 'configuracion', redirect: () => primeraPestana(useAuthStore()) },
+            { path: 'puesta-en-marcha', name: 'config-puesta-en-marcha', component: () => import('@/views/config/ConfigPuestaEnMarcha.vue'), meta: { permisos: ['config.empresa'] } },
             { path: 'empresa', name: 'config-empresa', component: () => import('@/views/config/ConfigEmpresa.vue'), meta: { permisos: ['config.empresa'] } },
             { path: 'sedes', name: 'config-sedes', component: () => import('@/views/config/ConfigSedes.vue'), meta: { permisos: ['config.empresa'] } },
             { path: 'terminales', name: 'config-terminales', component: () => import('@/views/config/ConfigTerminales.vue'), meta: { permisos: ['config.terminales'] } },

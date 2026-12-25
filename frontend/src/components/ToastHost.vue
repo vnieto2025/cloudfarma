@@ -63,6 +63,7 @@ const toast = useToastStore()
   cursor: pointer;
   padding: 0 var(--space-1);
   min-width: 2rem;
+  color: inherit;
 }
 
 @keyframes enter {

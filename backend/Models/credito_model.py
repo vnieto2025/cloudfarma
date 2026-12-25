@@ -8,13 +8,15 @@ ORIGENES_SALDO = {"devolucion": "Devolución", "venta": "Usado en una venta", "d
                   "sobrante_credito": "Sobrante de un crédito ya pagado"}
 
 
-# Crédito a un cliente (11-02): nace de una venta (RN-CRE-01) y no se edita. Su saldo es total − abonos válidos.
+# Crédito a un cliente (11-02): nace de una venta (RN-CRE-01), o de la migración con lo que ya debía (documento_anterior), y no se edita. Su saldo es total − abonos válidos.
 # Plan en cuotas (número y periodicidad) o abonos libres con fecha límite (RN-CRE-02); interés opcional (apagado por defecto)
 class CreditoModel(DeEmpresa, BASE):
 
     __tablename__ = "credito"
     __table_args__ = (
         UniqueConstraint("empresa_id", "venta_id", name="uq_credito_venta"),
+        UniqueConstraint("empresa_id", "cliente_id", "documento_anterior", name="uq_credito_documento_anterior"),
+        CheckConstraint("(venta_id IS NULL) = (documento_anterior IS NOT NULL)", name="ck_credito_origen"),
         CheckConstraint("valor > 0 AND interes_valor >= 0 AND total = valor + interes_valor", name="ck_credito_valores"),
         CheckConstraint("plan IN ('cuotas','libre')", name="ck_credito_plan"),
         CheckConstraint("periodicidad IS NULL OR periodicidad IN ('semanal','quincenal','mensual')", name="ck_credito_periodicidad"),
@@ -24,7 +26,9 @@ class CreditoModel(DeEmpresa, BASE):
 
     sede_id = Column(Uuid, ForeignKey("sede.id"), nullable=False)
     cliente_id = Column(Uuid, ForeignKey("cliente.id"), nullable=False)
-    venta_id = Column(Uuid, ForeignKey("venta.id"), nullable=False)
+    venta_id = Column(Uuid, ForeignKey("venta.id"))
+    documento_anterior = Column(Text)  # saldo inicial: número del documento en el sistema anterior
+    fecha_anterior = Column(Date)
     usuario_id = Column(Uuid, ForeignKey("usuario.id"), nullable=False)
     valor = Column(BigInteger, nullable=False)
     interes_bp = Column(SmallInteger, nullable=False, default=0, server_default="0")

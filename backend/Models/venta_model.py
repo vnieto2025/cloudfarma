@@ -1,6 +1,6 @@
 from Config.db import BASE
 from Models.base import DeEmpresa
-from sqlalchemy import Column, Text, Boolean, BigInteger, DateTime, Uuid, ForeignKey, CheckConstraint, Index, UniqueConstraint, text
+from sqlalchemy import Column, Text, Boolean, BigInteger, Integer, DateTime, Uuid, ForeignKey, CheckConstraint, Index, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 
 ESTADOS_VENTA = ["borrador", "en_espera", "descartada", "finalizada", "anulada", "con_devolucion"]
@@ -41,6 +41,7 @@ class VentaModel(DeEmpresa, BASE):
     clave_idempotencia = Column(Text)
     creada_sin_conexion = Column(Boolean, nullable=False, default=False, server_default="false")
     token_publico = Column(Text)
+    segundos_atencion = Column(Integer)  # del primer producto al cobro; vacío si la venta estuvo en espera
     comprobante_canal = Column(Text)
     comprobante_destino = Column(Text)
     finalizada_en = Column(DateTime(timezone=True))

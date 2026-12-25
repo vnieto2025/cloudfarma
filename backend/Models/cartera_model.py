@@ -57,12 +57,15 @@ class CuentaPorPagarModel(DeEmpresa, BASE):
     __tablename__ = "cuenta_por_pagar"
     __table_args__ = (
         UniqueConstraint("empresa_id", "compra_id", name="uq_cuenta_por_pagar_compra"),
+        UniqueConstraint("empresa_id", "proveedor_id", "factura_anterior", name="uq_cuenta_por_pagar_anterior"),
+        CheckConstraint("(compra_id IS NULL) = (factura_anterior IS NOT NULL)", name="ck_cuenta_por_pagar_origen"),
         CheckConstraint("valor > 0", name="ck_cuenta_por_pagar_valor"),
         CheckConstraint("pronto_pago_bp >= 0", name="ck_cuenta_por_pagar_pronto_pago"),
         Index("cuenta_por_pagar_proveedor", "empresa_id", "proveedor_id"),
     )
 
-    compra_id = Column(Uuid, ForeignKey("compra.id"), nullable=False)
+    compra_id = Column(Uuid, ForeignKey("compra.id"))
+    factura_anterior = Column(Text)  # saldo inicial de la migración: factura registrada en el sistema anterior
     proveedor_id = Column(Uuid, ForeignKey("proveedor.id"), nullable=False)
     sede_id = Column(Uuid, ForeignKey("sede.id"), nullable=False)
     valor = Column(BigInteger, nullable=False)  # total de la factura menos retenciones

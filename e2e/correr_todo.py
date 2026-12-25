@@ -26,7 +26,7 @@ FRONTEND = RAIZ / "frontend"
 PYTHON_BACKEND = BACKEND / "env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 RECORRIDOS = ["ingreso", "plataforma", "catalogo", "inventario", "operaciones", "caja", "caja_cliente", "caja_formula", "turnos", "devolucion",
               "facturacion", "sin_conexion", "tablet", "compras", "compras_xml", "clientes", "creditos", "cartera", "gastos", "promociones",
-              "tablero", "controlados", "temperatura", "sismed", "reportes", "accesibilidad", "tablet_completo", "tablet_webkit", "produccion"]
+              "tablero", "controlados", "temperatura", "sismed", "reportes", "accesibilidad", "tablet_completo", "tablet_webkit", "produccion", "piloto"]
 CREAR = threading.Lock()  # sembrar cambia el rol cf_app, que es de todo el servidor: de a una
 
 

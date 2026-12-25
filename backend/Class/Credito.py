@@ -41,11 +41,22 @@ class Credito:
         return {d.venta_id: numero_visible(d) for d in self.querys.scoped(DocumentoVentaModel).filter(
             DocumentoVentaModel.venta_id.in_(list(venta_ids)), DocumentoVentaModel.documento_origen_id.is_(None)).all()}
 
+    @staticmethod
+    def numero(credito, documentos: dict):
+        """ Documento de la venta, o el del sistema anterior si es un saldo inicial """
+        return f"Saldo inicial · {credito.documento_anterior}" if credito.documento_anterior else documentos.get(credito.venta_id)
+
+    @staticmethod
+    def fecha(credito):
+        """ Un saldo inicial muestra la fecha del documento viejo, no la de la migración """
+        return to_local_inicio(credito.fecha_anterior) if credito.fecha_anterior else credito.creado_en
+
     def filas(self, data: dict) -> tuple:
         query = self.querys.scoped(CreditoModel).join(ClienteModel, ClienteModel.id == CreditoModel.cliente_id)
         texto = clean_text(data.get("q"))
         if texto:
-            query = query.filter(or_(ClienteModel.nombre.ilike(f"%{texto}%"), ClienteModel.documento.ilike(f"%{texto}%")))
+            query = query.filter(or_(ClienteModel.nombre.ilike(f"%{texto}%"), ClienteModel.documento.ilike(f"%{texto}%"),
+                                     CreditoModel.documento_anterior.ilike(f"%{texto}%")))
         if data.get("cliente_id"):
             query = query.filter(CreditoModel.cliente_id == como_uuid(data["cliente_id"]))
         creditos = query.with_entities(CreditoModel, ClienteModel).order_by(CreditoModel.creado_en.desc()).limit(2000).all()
@@ -58,7 +69,7 @@ class Credito:
             e = estado(c, cuotas.get(c.id, []), pagado.get(c.id, 0), hoy)
             filas.append({
                 "id": c.id, "cliente_id": cliente.id, "cliente": cliente.nombre, "telefono": cliente.telefono,
-                "venta_id": c.venta_id, "venta": documentos.get(c.venta_id), "fecha": c.creado_en, "plan": texto_plan(c),
+                "venta_id": c.venta_id, "venta": self.numero(c, documentos), "fecha": self.fecha(c), "plan": texto_plan(c),
                 "total": c.total, "pagado": e["pagado"], "saldo": e["saldo"], "estado": e["estado"], "estado_nombre": e["estado_nombre"],
                 "proxima": {"numero": e["proxima"]["numero"], "vence_en": e["proxima"]["vence_en"], "valor": e["proxima"]["pendiente"]}
                 if e["proxima"] else None, "vence_en": c.vence_en, "dias_mora": e["dias_mora"],
@@ -116,12 +127,13 @@ class Credito:
             UsuarioModel.id.in_({a.usuario_id for a in abonos} | {x.usuario_id for x in anulaciones.values()} | {c.usuario_id})).all()}
         pagado = sum(a.valor for a in abonos if a.id not in anulaciones)
         e = estado(c, self.servicio.cuotas([c.id]).get(c.id, []), pagado)
-        venta = self.db.get(VentaModel, c.venta_id)
+        venta = self.db.get(VentaModel, c.venta_id) if c.venta_id else None
         return {
             "id": c.id, "cliente": {"id": cliente.id, "nombre": cliente.nombre, "telefono": cliente.telefono, "documento": cliente.documento,
                                     "tipo_documento": cliente.tipo_documento, "cupo_credito": cliente.cupo_credito},
-            "venta": {"id": c.venta_id, "numero": self.documentos([c.venta_id]).get(c.venta_id), "fecha": venta.finalizada_en, "total": venta.total},
-            "fecha": c.creado_en, "registro": usuarios.get(c.usuario_id), "plan": c.plan, "plan_texto": texto_plan(c), "cuotas_numero": c.cuotas,
+            "venta": {"id": c.venta_id, "numero": self.numero(c, self.documentos([c.venta_id])),
+                      "fecha": venta.finalizada_en if venta else self.fecha(c), "total": venta.total if venta else c.total},
+            "fecha": self.fecha(c), "registro": usuarios.get(c.usuario_id), "plan": c.plan, "plan_texto": texto_plan(c), "cuotas_numero": c.cuotas,
             "periodicidad": c.periodicidad, "valor": c.valor, "interes_pct": c.interes_bp / 100, "interes_valor": c.interes_valor,
             "total": c.total, "vence_en": c.vence_en, "con_supervisor": bool(c.autorizacion_id), **e,
             "abonos": [{
@@ -142,7 +154,7 @@ class Credito:
             "cliente_id": cliente.id, "nombre": cliente.nombre, "cupo": cliente.cupo_credito, "usado": usado,
             "disponible": max(cliente.cupo_credito - usado, 0), "saldo_favor": self.servicio.saldo_favor(cliente.id),
             "en_mora": any(e["estado"] == "en_mora" for _, e in pendientes),
-            "creditos": [{"id": c.id, "venta": documentos.get(c.venta_id), "fecha": c.creado_en, "plan": texto_plan(c), "total": c.total,
+            "creditos": [{"id": c.id, "venta": self.numero(c, documentos), "fecha": self.fecha(c), "plan": texto_plan(c), "total": c.total,
                           "saldo": e["saldo"], "estado": e["estado"], "estado_nombre": e["estado_nombre"],
                           "proxima": {"vence_en": e["proxima"]["vence_en"], "valor": e["proxima"]["pendiente"]} if e["proxima"] else None}
                          for c, e in pendientes],
@@ -233,7 +245,7 @@ class Credito:
         metodo = self.db.get(MetodoPagoModel, abono.metodo_pago_id) if abono.metodo_pago_id else None
         pagado = self.servicio.pagado([credito.id]).get(credito.id, 0)
         anulado = bool(self.querys.scoped(AbonoAnulacionModel).filter(AbonoAnulacionModel.abono_id == abono.id).first())
-        venta = self.documentos([credito.venta_id]).get(credito.venta_id)
+        venta = self.numero(credito, self.documentos([credito.venta_id]))
         datos = {"empresa": empresa.nombre_comercial, "nit": f"{empresa.nit}-{empresa.dv}" if empresa.dv is not None else empresa.nit,
                  "sede": sede.nombre if sede else None, "fecha": abono.creado_en, "cliente": cliente.nombre, "venta": venta,
                  "valor": abono.valor, "metodo": metodo.nombre if metodo else ORIGENES_ABONO.get(abono.origen),
@@ -266,7 +278,7 @@ def texto_abono(d: dict) -> str:
     lineas += ["-" * 42, "COMPROBANTE DE ABONO".center(42) + ("\n" + "*** ANULADO ***".center(42) if d["anulado"] else ""),
                f"Fecha: {fecha}", f"Cliente: {d['cliente']}"[:42]]
     if d.get("venta"):
-        lineas.append(f"Crédito de la venta {d['venta']}")
+        lineas.append(d["venta"][:42] if d["venta"].startswith("Saldo inicial") else f"Crédito de la venta {d['venta']}")
     lineas += ["-" * 42, f"{'Abono (' + d['metodo'] + ')':<28}{pesos(d['valor']):>14}"[:42], f"{'Saldo del crédito':<28}{pesos(d['saldo']):>14}",
                "-" * 42, "Consulte este abono en:", d["enlace"]]
     return "\n".join(lineas)

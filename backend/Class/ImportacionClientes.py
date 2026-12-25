@@ -8,7 +8,7 @@ Las autorizaciones de datos que traiga el archivo quedan con canal «importacion
 solo se importa si quien importa puede asignar cupos (clientes.cupo).
 """
 from Utils.tools import Tools, CustomException, clean_text, normalize_text, nuevo_id
-from Utils.archivos import leer_tabla, generar_xlsx, respuesta_archivo
+from Utils.archivos import leer_tabla, pesos_enteros, generar_xlsx, respuesta_archivo
 from Utils.imagenes import decodificar
 from Utils.clientes import TIPOS_DOCUMENTO
 from Utils import nit as nits
@@ -66,6 +66,35 @@ class ImportacionClientes:
         nombre = str(data.get("nombre") or "")
         formato = "xlsx" if nombre.lower().endswith(".xlsx") else "csv"
         titulos, filas = leer_tabla(decodificar(data.get("archivo"), "El archivo"), formato, MAX_FILAS)
+        validos, errores, _, mapeo = self.revisar_filas(titulos, filas)
+        creados = 0
+        if aplicar:
+            if not validos:
+                raise CustomException("No hay filas correctas para importar. Revisa los errores.", 409, {"errores": errores[:500]})
+            for v in validos:
+                self.crear(v)
+                creados += 1
+            self.querys.audit("cliente.importar", "cliente", None, despues={"archivo": clean_text(nombre)[:120], "creados": creados,
+                                                                            "con_error": len({e["fila"] for e in errores})}, commit=False)
+            self.db.commit()
+        return {"filas": len(filas), "correctas": len(validos) if not aplicar else creados, "creados": creados,
+                "con_error": len({e["fila"] for e in errores}), "errores": errores[:500],
+                "columnas": {CAMPOS[c][0]: str(titulos[i]) for i, c in mapeo.items()},
+                "vista": [{k: v for k, v in x.items() if not k.startswith("_") and k not in ("lista_precios_id",)} for x in validos[:20]]
+                if not aplicar else []}
+
+    def crear(self, v: dict):
+        cliente = ClienteModel({**v, "id": nuevo_id(), "empresa_id": self.ctx["empresa_id"]})
+        self.db.add(cliente)
+        self.db.flush()
+        for finalidad, otorgada in v["_autorizaciones"].items():
+            self.db.add(AutorizacionDatosModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "cliente_id": cliente.id,
+                                                "finalidad": finalidad, "otorgada": otorgada, "canal": "importacion",
+                                                "usuario_id": self.ctx["usuario_id"]}))
+        return cliente
+
+    def revisar_filas(self, titulos: list, filas: list) -> tuple:
+        """ (clientes por crear, errores, filas de clientes que ya existen, columnas relacionadas) """
         mapeo = {int(k): v for k, v in proponer(titulos, CAMPOS).items()}
         faltan = [CAMPOS[c][0] for c, (_, obligatorio, _) in CAMPOS.items() if obligatorio and c not in mapeo.values()]
         if faltan:
@@ -74,7 +103,7 @@ class ImportacionClientes:
         existentes = {(c.tipo_documento, c.documento) for c in self.querys.scoped(ClienteModel).with_entities(
             ClienteModel.tipo_documento, ClienteModel.documento).all()}
         puede_cupo = bool(self.ctx["permisos"].get("clientes.cupo"))
-        errores, validos, vistos = [], [], set()
+        errores, validos, vistos, repetidas = [], [], set(), []
         for numero, fila in filas:
             valores = {campo: texto(fila[i]) if i < len(fila) else None for i, campo in mapeo.items()}
             fila_errores = []
@@ -110,13 +139,13 @@ class ImportacionClientes:
                     error("tipo_cliente", f"No existe el tipo de cliente «{valores['tipo_cliente']}».")
             cupo = 0
             if valores.get("cupo"):
-                digitos = "".join(ch for ch in str(valores["cupo"]).split(",")[0] if ch.isdigit())
-                if not digitos:
+                valor_cupo = pesos_enteros(valores["cupo"])
+                if valor_cupo is None or valor_cupo < 0:
                     error("cupo", "El cupo debe ser un valor en pesos.")
                 elif not puede_cupo:
                     error("cupo", "No tienes permiso para asignar cupos: deja la columna vacía.")
                 else:
-                    cupo = int(digitos)
+                    cupo = valor_cupo
             autorizaciones = {}
             for campo, finalidad in (("autoriza_comprobante", "comprobante"), ("autoriza_promociones", "promociones")):
                 valor = normalize_text(valores.get(campo) or "")
@@ -127,6 +156,7 @@ class ImportacionClientes:
             clave = (tipo, documento)
             if not fila_errores and clave in existentes:
                 error("documento", "Ya existe un cliente con ese documento: no se modifica.")
+                repetidas.append(numero)
             elif not fila_errores and clave in vistos:
                 error("documento", "Ese documento está repetido en el archivo.")
             if fila_errores:
@@ -137,25 +167,4 @@ class ImportacionClientes:
                             "correo": correo, "direccion": clean_text(valores.get("direccion")), "municipio": clean_text(valores.get("municipio")),
                             "tipo_persona": "juridica" if tipo in ("NIT", "NIE") and len(documento) >= 9 and documento[0] in "89" else "natural",
                             "lista_precios_id": lista.id if lista else None, "cupo_credito": cupo, "_autorizaciones": autorizaciones})
-        creados = 0
-        if aplicar:
-            if not validos:
-                raise CustomException("No hay filas correctas para importar. Revisa los errores.", 409, {"errores": errores[:500]})
-            for v in validos:
-                autorizaciones = v.pop("_autorizaciones")
-                cliente = ClienteModel({**v, "id": nuevo_id(), "empresa_id": self.ctx["empresa_id"]})
-                self.db.add(cliente)
-                self.db.flush()
-                for finalidad, otorgada in autorizaciones.items():
-                    self.db.add(AutorizacionDatosModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "cliente_id": cliente.id,
-                                                        "finalidad": finalidad, "otorgada": otorgada, "canal": "importacion",
-                                                        "usuario_id": self.ctx["usuario_id"]}))
-                creados += 1
-            self.querys.audit("cliente.importar", "cliente", None, despues={"archivo": clean_text(nombre)[:120], "creados": creados,
-                                                                            "con_error": len({e["fila"] for e in errores})}, commit=False)
-            self.db.commit()
-        return {"filas": len(filas), "correctas": len(validos) if not aplicar else creados, "creados": creados,
-                "con_error": len({e["fila"] for e in errores}), "errores": errores[:500],
-                "columnas": {CAMPOS[c][0]: str(titulos[i]) for i, c in mapeo.items()},
-                "vista": [{k: v for k, v in x.items() if not k.startswith("_") and k not in ("lista_precios_id",)} for x in validos[:20]]
-                if not aplicar else []}
+        return validos, errores, repetidas, mapeo

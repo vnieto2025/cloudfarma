@@ -24,6 +24,12 @@ from Utils.tools import fecha_local
 CANALES = ["impreso", "qr", "whatsapp", "correo", "ninguno"]
 
 
+
+def segundos_validos(valor):
+    """ Tiempo de atención que midió la caja. Más de una hora no es una atención: quedó una venta abierta """
+    return int(valor) if valor not in (None, "") and 0 < int(valor) <= 3600 else None
+
+
 class Venta:
     """ Venta en el servidor (F2-01 §0.1 y §3.7). Borrador y en espera son "ventas abiertas" de la caja: guardan el carrito
         y no mueven nada. Finalizar hace TODO en una transacción: totales recalculados, salida de inventario con bloqueo
@@ -370,7 +376,8 @@ class Venta:
                   "recibido_efectivo": recibido, "cambio": cambio, "pide_factura": data.get("pide_factura") is True,
                   "clave_idempotencia": self.ctx["idempotencia"].strip(), "token_publico": self.token_para(data, sin_conexion), "carrito": None,
                   "comprobante_canal": canal, "comprobante_destino": clean_text(data.get("comprobante", {}).get("destino")),
-                  "finalizada_en": vendida_en or now(), "terminal_id": self.ctx["terminal"]["id"], "creada_sin_conexion": sin_conexion}
+                  "finalizada_en": vendida_en or now(), "terminal_id": self.ctx["terminal"]["id"], "creada_sin_conexion": sin_conexion,
+                  "segundos_atencion": segundos_validos(data.get("segundos_atencion"))}
         if venta:
             for k, v in campos.items():
                 setattr(venta, k, v)

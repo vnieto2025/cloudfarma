@@ -10,6 +10,7 @@ const auth = useAuthStore()
 const router = useRouter()
 
 const PESTANAS = [
+  { nombre: 'Puesta en marcha', ruta: 'config-puesta-en-marcha', permisos: ['config.empresa'] },
   { nombre: 'Empresa', ruta: 'config-empresa', permisos: ['config.empresa'] },
   { nombre: 'Sedes y cajas', ruta: 'config-sedes', permisos: ['config.empresa'] },
   { nombre: 'Terminales', ruta: 'config-terminales', permisos: ['config.terminales'] },

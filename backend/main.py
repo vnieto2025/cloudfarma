@@ -51,6 +51,7 @@ from Router.Controlado import controlado_router
 from Router.Llave import llave_router
 from Router.Soporte import soporte_router
 from Router.Estado import estado_router
+from Router.PuestaEnMarcha import puesta_en_marcha_router
 
 # Sin APP_ENV es producción: la documentación no queda pública y se exige una clave de firma de verdad
 EN_PRODUCCION = os.getenv("APP_ENV", "production") == "production"
@@ -138,6 +139,7 @@ app.include_router(reportes_router)
 app.include_router(llave_router)
 app.include_router(soporte_router)
 app.include_router(estado_router)
+app.include_router(puesta_en_marcha_router)
 
 
 class Archivos(StaticFiles):

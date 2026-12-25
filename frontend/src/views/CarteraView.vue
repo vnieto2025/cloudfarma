@@ -278,7 +278,7 @@ onMounted(cargar)
                     @keydown.enter="router.replace({ name: 'cartera', query: { t: 'por_pagar', c: c.id } })">
                   <td><strong>{{ c.proveedor }}</strong></td>
                   <td class="nowrap">{{ c.factura }}</td>
-                  <td class="nowrap">{{ dia(c.recibida) }}</td>
+                  <td class="nowrap">{{ c.saldo_inicial ? 'Saldo inicial' : dia(c.recibida) }}</td>
                   <td class="nowrap">{{ dia(c.vence_en) }}</td>
                   <td class="num">{{ formatMoney(c.total) }}</td>
                   <td class="num"><strong>{{ formatMoney(c.saldo) }}</strong></td>

@@ -1,7 +1,8 @@
 import csv
 import io
+import re
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
@@ -19,6 +20,29 @@ TIPOS = {
 # Una hoja de cálculo ejecuta como fórmula el texto que empieza así: un cliente llamado "=HYPERLINK(...)" no debe poder hacerlo
 INICIOS_DE_FORMULA = ("=", "+", "-", "@", "\t", "\r")
 ANCHO_MAXIMO = 45
+
+
+MILES = re.compile(r"\d{1,3}([.,])\d{3}(\1\d{3})*")
+
+
+def leer_pesos(valor):
+    """ Dinero escrito como «$ 1.850.000», «1850000», «8.900,50» o «8900.50». None si no es un número. Un solo separador seguido de
+        grupos de tres cifras es de miles; si hay de los dos, el último es el decimal """
+    limpio = re.sub(r"[$\s]", "", str(valor if valor is not None else ""))
+    signo, limpio = (-1, limpio[1:]) if limpio.startswith("-") else (1, limpio)
+    if MILES.fullmatch(limpio):
+        limpio = re.sub(r"[.,]", "", limpio)
+    elif "." in limpio and "," in limpio:
+        decimal = max(limpio.rfind("."), limpio.rfind(","))
+        limpio = re.sub(r"[.,]", "", limpio[:decimal]) + "." + limpio[decimal + 1:]
+    else:
+        limpio = limpio.replace(",", ".")
+    return signo * Decimal(limpio) if re.fullmatch(r"\d+(\.\d+)?", limpio) else None
+
+
+def pesos_enteros(valor):
+    numero = leer_pesos(valor)
+    return None if numero is None else int(numero.to_integral_value(ROUND_HALF_UP))
 
 
 def texto_csv(valor):
@@ -66,7 +90,20 @@ def celda_excel(hoja, valor):
 
 
 def generar_xlsx(titulo_hoja: str, titulos: list, filas: list):
+    return generar_libro([(titulo_hoja, titulos, filas)])
+
+
+def generar_libro(hojas: list):
+    """ Un Excel con varias hojas: [(nombre, títulos, filas)] """
     libro = Workbook(write_only=True)
+    for titulo_hoja, titulos, filas in hojas:
+        _escribir_hoja(libro, titulo_hoja, titulos, filas)
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
+
+
+def _escribir_hoja(libro, titulo_hoja: str, titulos: list, filas: list):
     hoja = libro.create_sheet(titulo_hoja[:31])
     hoja.freeze_panes = "A2"
     anchos = [len(titulo) for titulo in titulos]
@@ -83,9 +120,22 @@ def generar_xlsx(titulo_hoja: str, titulos: list, filas: list):
     hoja.append(encabezado)
     for fila in filas:
         hoja.append([celda_excel(hoja, valor) for valor in fila])
-    salida = io.BytesIO()
-    libro.save(salida)
-    return salida.getvalue()
+
+
+def leer_libro(contenido: bytes, max_filas: int) -> list:
+    """ Todas las hojas de un Excel: [(nombre, títulos, filas no vacías con el número que ve la persona)]. Las vacías no salen """
+    try:
+        libro = load_workbook(io.BytesIO(contenido), read_only=True, data_only=True)
+        crudas = [(h.title, list(enumerate(_hasta_el_limite(h.iter_rows(values_only=True), max_filas), start=1))) for h in libro.worksheets]
+    except CustomException:
+        raise
+    except Exception:
+        raise CustomException("No se pudo leer el archivo de Excel. Guárdalo de nuevo como .xlsx o usa la plantilla.")
+    return [(nombre, list(filas[0][1]), _con_datos(filas[1:])) for nombre, filas in crudas if filas]
+
+
+def _con_datos(crudas) -> list:
+    return [(numero, list(fila)) for numero, fila in crudas if any(str(v).strip() for v in fila if v is not None)]
 
 
 def leer_tabla(contenido: bytes, formato: str, max_filas: int):
@@ -103,8 +153,7 @@ def leer_tabla(contenido: bytes, formato: str, max_filas: int):
         crudas = list(enumerate(_hasta_el_limite(_filas_csv(contenido), max_filas), start=1))
     if not crudas:
         raise CustomException("El archivo está vacío.")
-    filas = [(numero, list(fila)) for numero, fila in crudas[1:] if any(str(v).strip() for v in fila if v is not None)]
-    return list(crudas[0][1]), filas
+    return list(crudas[0][1]), _con_datos(crudas[1:])
 
 
 def _hasta_el_limite(filas, max_filas):

@@ -203,7 +203,7 @@ class Producto:
         producto.firma_equivalencia = firma([(p["nombre"], p["valor"], p["unidad"]) for p in principios],
                                             producto.forma_farmaceutica, producto.liberacion)
         self.db.flush()
-        despues = self.ficha(producto)
+        despues = self.ficha(producto) if antes else None  # al crear no se compara nada
         if antes:
             claves = ["nombre", "categoria_id", "laboratorio_id", "forma_farmaceutica", "tipo_venta", "registro_invima",
                       "registro_invima_vence", "refrigerado", "uso_cronico", "fraccionable", "impuesto_id", "principios"]

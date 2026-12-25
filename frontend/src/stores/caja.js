@@ -26,6 +26,7 @@ export const useCajaStore = defineStore('caja', () => {
   const reloj = ref(momentoActual()) // las promociones por día u hora cambian con la hora de la caja
   if (typeof window !== 'undefined') setInterval(() => { reloj.value = momentoActual() }, 60000)
 
+  let inicioAtencion = null // primer producto de la venta (F4-04: velocidad de la caja)
   const ventaId = ref(nuevaClave())
   const lineas = ref([]) // { key, producto_id, presentacion_id, cantidad, lote_id, elegido, descuento }
   // Descuento al total de la venta (F3-01 tarea 5.7): { tipo, valor, motivo }. Se reparte entre las líneas como en el servidor
@@ -331,6 +332,7 @@ export const useCajaStore = defineStore('caja', () => {
       return { ok: true }
     }
     const key = nuevaClave()
+    if (!lineas.value.length) inicioAtencion = Date.now()
     lineas.value.push({ key, producto_id: producto.id, presentacion_id: presentacion.id, cantidad, lote_id, elegido: Boolean(lote_id) })
     seleccion.value = lineas.value.length - 1
     resaltar(key)
@@ -453,6 +455,7 @@ export const useCajaStore = defineStore('caja', () => {
   }
 
   function limpiar() {
+    inicioAtencion = null
     ventaId.value = nuevaClave()
     lineas.value = []
     descuentoTotal.value = null
@@ -469,6 +472,7 @@ export const useCajaStore = defineStore('caja', () => {
   }
 
   function restaurar(id, carrito) {
+    inicioAtencion = null // estuvo en espera o viene de otra pestaña: su tiempo no mide la atención
     ventaId.value = id
     lineas.value = (carrito?.lineas || []).filter((l) => porId.value.has(l.producto_id)).map((l) => ({ ...l, key: l.key || nuevaClave() }))
     listaId.value = carrito?.lista_precios_id || listaId.value
@@ -549,6 +553,7 @@ export const useCajaStore = defineStore('caja', () => {
   // ---------- Cobro ----------
 
   let claveCobro = null
+  let segundosCobro = null // se fija con la llave: un reintento manda exactamente el mismo cuerpo
   let cuerpoCobro = ''
 
   function formulasParaCobrar() {
@@ -594,7 +599,9 @@ export const useCajaStore = defineStore('caja', () => {
     if (firma !== cuerpoCobro) {
       claveCobro = nuevaClave()
       cuerpoCobro = firma
+      segundosCobro = inicioAtencion ? Math.round((Date.now() - inicioAtencion) / 1000) : null
     }
+    if (segundosCobro) cuerpo.segundos_atencion = segundosCobro
     clearTimeout(temporizador)
     cobrando = true
     // Un respaldo que ya salió termina antes de finalizar (si no, llegaría después y la venta ya no estaría abierta)

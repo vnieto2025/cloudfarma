@@ -232,3 +232,42 @@ def test_filtros_y_favoritos(rp):
     assert datos(post(cliente, "/reportes/favorito", {"clave": "margen", "favorito": True}, token=regente))["favoritos"] == ["margen"]
     assert "margen" in datos(post(cliente, "/reportes/catalogo", token=regente))["favoritos"]
     assert datos(post(cliente, "/reportes/favorito", {"clave": "margen", "favorito": False}, token=regente))["favoritos"] == []
+
+
+def test_medicion_del_piloto_por_semana(rp):
+    c = rp
+    empresa, sede = empresa_de("regente@lasalud.demo")[0], None
+    with admin_engine.begin() as cx:
+        ventas = cx.execute(text("SELECT id, sede_id FROM venta WHERE empresa_id = :e AND (finalizada_en AT TIME ZONE 'America/Bogota')::date = :d "
+                                 "ORDER BY finalizada_en, id"), {"e": empresa, "d": DIA}).all()
+        sede = ventas[0][1]
+        for (venta_id, _), segundos in zip(ventas, (20, 40, None)):
+            cx.execute(text("UPDATE venta SET segundos_atencion = :s WHERE id = :v"), {"s": segundos, "v": venta_id})
+        for resultado in ("nada", "equivalente", "equivalente", "parcial"):
+            cx.execute(text("INSERT INTO venta_perdida (id, empresa_id, sede_id, producto_id, unidades, resultado, usuario_id, creado_en) SELECT gen_random_uuid(), "
+                            ":e, :s, :p, 1, :r, usuario_id, finalizada_en FROM venta WHERE id = :v"),
+                       {"e": empresa, "s": sede, "p": c["aceta"]["id"], "r": resultado, "v": ventas[0][0]})
+    admin = token_de(c["client"], "admin@lasalud.demo")
+    r = del_dia(c, "medicion_piloto", token=admin)
+    assert len(r["filas"]) == 1
+    fila = r["filas"][0]
+    assert (fila["ventas"], fila["segundos"], fila["perdidas"], fila["recuperadas"], fila["recuperado"]) == (3, 30, 4, 3, 75.0)
+    # Una de las tres líneas se vendió por tableta
+    assert fila["fraccionadas"] == 1 and fila["fraccion"] == 33.3 and fila["liquidadas"] == 0
+    assert r["totales"]["segundos"] == 30 and r["totales"]["perdidas"] == 4 and r["totales"]["recuperado"] == 75.0
+    lunes = DIA - timedelta(days=DIA.weekday())
+    assert fila["semana"].startswith(f"{lunes.day} de ") and fila["semana"].endswith(str(lunes.year))
+    assert st(post(c["client"], "/reportes/ejecutar", {"clave": "medicion_piloto"}, token=c["cajero"])) == 403
+
+
+def test_la_caja_manda_cuanto_tardo_la_atencion(rp):
+    c = rp
+    lineas = [{"presentacion_id": c["pres"](c["aceta"], "Unidad"), "cantidad": 1}]
+
+    def vender(**extra):
+        total = datos(post(c["client"], "/venta/cotizar", {"lineas": lineas}, token=c["cajero"]))["total"]
+        v = datos(post_idem(c["client"], "/venta/finalizar", {**venta(c, lineas, pago(c, total)), **extra}, c["cajero"]))
+        with admin_engine.connect() as cx:
+            return cx.execute(text("SELECT segundos_atencion FROM venta WHERE id = :v"), {"v": v["venta_id"]}).scalar()
+    # Más de una hora no es una atención: era una venta olvidada
+    assert [vender(segundos_atencion=25), vender(), vender(segundos_atencion=9000)] == [25, None, None]

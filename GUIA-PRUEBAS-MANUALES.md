@@ -1,6 +1,6 @@
 # Guía para probar CloudFarma a mano
 
-Estado: fases 1, 2 y 3 terminadas (diciembre 2026). Todo corre en tu equipo con datos de ejemplo; la facturación
+Estado: fases 1 a 4 construidas (diciembre 2026). Todo corre en tu equipo con datos de ejemplo; la facturación
 electrónica usa un proveedor **simulado** (nada llega a la DIAN).
 
 ## 1. Arrancar
@@ -195,6 +195,16 @@ Nadie se autoriza a sí mismo.
   pasos). Desde ahí se ven documentos y numeraciones.
 - **Auditoría**: quién hizo qué, sesiones activas y cierre remoto.
 
+### Puesta en marcha y migración (admin)
+
+- **Configuración → Puesta en marcha**: qué falta para vender. Con San Jorge o una droguería recién registrada se ve casi vacía.
+- **Descargar plantilla**, llena unas filas (deja un precio con letras para ver el error) y **Subir y revisar**: no guarda nada.
+  Mira el resumen por hoja, el cuadre y «Qué corregir»; corrige, sube otra vez y **Cargar**.
+- Vuelve a subir el mismo archivo: todo sale en «Ya estaban».
+- Los saldos traídos aparecen en Créditos y en Cartera como «Saldo inicial»: abona uno y paga otro.
+- **Reportes → Ventas → Medición del piloto**: segundos por venta, ventas perdidas recuperadas, liquidación y alertas por semana.
+- Guías cortas por rol en `cloudfarma/docs/guias/`.
+
 ### Llaves, diagnóstico y soporte
 
 1. Las llaves solo funcionan si `PUBLIC_URL` en `backend/.env` es `http://localhost:5174` y abres esa misma dirección. Con una IP de la red no existen.
@@ -210,7 +220,7 @@ Nadie se autoriza a sí mismo.
 - **Registrar una droguería nueva**: en la pantalla de ingreso, «Registrar mi droguería» (el enlace de confirmación queda en
   `correos_dev.jsonl`).
 
-## 6. Aún no existe (fase 4)
+## 6. Aún no existe
 
 Los reportes programados por correo o WhatsApp llegan en F2. El proveedor real de facturación electrónica tampoco
 está conectado.

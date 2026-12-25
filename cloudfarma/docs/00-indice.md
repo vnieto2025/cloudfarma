@@ -66,6 +66,11 @@
 | [fase-3/F3-02-cierre-de-fase.md](fase-3/F3-02-cierre-de-fase.md) | Cierre de la fase 3: evidencia, seguridad, carga y pendientes |
 | [fase-4/README.md](fase-4/README.md) | Alcance de la fase 4 (farmacia y piloto) |
 | [fase-4/F4-01-plan-de-trabajo.md](fase-4/F4-01-plan-de-trabajo.md) | Plan por bloques de la fase 4: controlados, temperatura, SISMED, reportes, tablet, producción y piloto |
+| [fase-4/F4-02-despliegue-y-respaldos.md](fase-4/F4-02-despliegue-y-respaldos.md) | Hosting, instalación, respaldos y consola de soporte |
+| [fase-4/F4-03-revision-de-seguridad.md](fase-4/F4-03-revision-de-seguridad.md) | Revisión de seguridad antes del piloto |
+| [fase-4/F4-04-plan-del-piloto.md](fase-4/F4-04-plan-del-piloto.md) | Plan del piloto: requisitos, medición y decisión |
+| [fase-4/F4-05-cierre-de-fase.md](fase-4/F4-05-cierre-de-fase.md) | Cierre de la fase 4 |
+| [guias/README.md](guias/README.md) | Guías de usuario por rol |
 
 ## Nota sobre referencias
 

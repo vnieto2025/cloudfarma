@@ -21,15 +21,6 @@ const datos = ref(null)
 const sugerencia = ref(false)
 const terminal = terminalGuardada()
 
-const PASOS = [
-  { titulo: 'Datos de la empresa y logo', detalle: 'NIT, razón social y parámetros principales.', ruta: 'config-empresa' },
-  { titulo: 'Emparejar la primera terminal', detalle: 'El computador o la tablet de la caja.', ruta: 'config-terminales' },
-  { titulo: 'Crear usuarios', detalle: 'Regente, cajeros, bodega y contador, cada uno con su rol.', ruta: 'config-usuarios' },
-  { titulo: 'Cargar productos', detalle: 'Desde el catálogo maestro o un archivo de Excel.', ruta: 'productos' },
-  { titulo: 'Cargar inventario inicial', detalle: 'Lotes, vencimientos y ubicaciones.', ruta: 'lotes' },
-]
-const pasos = computed(() => PASOS.filter((p) => router.hasRoute(p.ruta)))
-
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const diaPasado = DIAS[new Date().getDay()]
 
@@ -153,13 +144,8 @@ onMounted(() => cargar())
     <template v-else>
       <section v-if="datos.primeros_pasos && auth.can('config.empresa')" class="tarjeta bloque" aria-labelledby="t-pasos">
         <h2 id="t-pasos">Primeros pasos</h2>
-        <p class="muted">Aún no hay ventas. Deja la droguería lista para vender en este orden.</p>
-        <ol class="pasos">
-          <li v-for="(paso, i) in pasos" :key="paso.titulo">
-            <span class="numero" aria-hidden="true">{{ i + 1 }}</span>
-            <div><RouterLink :to="{ name: paso.ruta }" class="fuerte">{{ paso.titulo }}</RouterLink><p class="muted">{{ paso.detalle }}</p></div>
-          </li>
-        </ol>
+        <p class="muted">Aún no hay ventas. Trae los datos del sistema anterior y revisa qué falta para empezar a vender.</p>
+        <RouterLink class="btn primer-paso" :to="{ name: 'config-puesta-en-marcha' }">Ver la puesta en marcha</RouterLink>
       </section>
 
       <div class="kpis bloque">
@@ -698,37 +684,6 @@ h2 {
   font-size: 13px;
 }
 
-/* Primeros pasos */
-.pasos {
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pasos li {
-  display: flex;
-  gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--divisor);
-}
-
-.pasos p {
-  margin: 2px 0 0;
-  font-size: 13px;
-}
-
-.numero {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--verde-fondo);
-  color: var(--verde);
-  font: 700 13px var(--fuente-titulo);
-}
-
 .sr {
   position: absolute;
   width: 1px;
@@ -736,6 +691,11 @@ h2 {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Primeros pasos */
+.primer-paso {
+  margin-top: 12px;
 }
 
 /* Celular (F3-01 tarea 7.7): una columna; primero los indicadores y lo que pide atención */

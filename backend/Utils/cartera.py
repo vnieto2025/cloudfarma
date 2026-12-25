@@ -71,6 +71,14 @@ class ServicioCartera:
         self.db.add(cuenta)
         return cuenta
 
+    def crear_inicial(self, proveedor_id, sede_id, factura: str, valor: int, fecha: date, vence: date):
+        """ Lo que ya se le debía al proveedor en el sistema anterior (F4-01 tarea 8.1) """
+        cuenta = CuentaPorPagarModel({"id": nuevo_id(), "empresa_id": self.empresa_id, "factura_anterior": factura, "proveedor_id": proveedor_id,
+                                      "sede_id": sede_id, "valor": valor, "fecha_factura": fecha, "vence_en": vence})
+        self.db.add(cuenta)
+        self.db.flush()
+        return cuenta
+
     def anulados(self):
         return self.scoped(PagoProveedorAnulacionModel).with_entities(PagoProveedorAnulacionModel.pago_id)
 
@@ -91,7 +99,7 @@ class ServicioCartera:
 
     def estados(self, cuentas: list, hoy: date = None) -> dict:
         pagado = self.pagado([c.id for c in cuentas])
-        devuelto = self.devuelto([c.compra_id for c in cuentas])
+        devuelto = self.devuelto([c.compra_id for c in cuentas if c.compra_id])
         return {c.id: estado_cuenta(c, int(pagado.get(c.id, 0)), int(devuelto.get(c.compra_id, 0)), hoy) for c in cuentas}
 
     # ---------- Bancos ----------

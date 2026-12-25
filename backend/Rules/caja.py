@@ -56,6 +56,7 @@ def val_finalizar(params):
                    campo("string", "interés", str(credito["interes_pct"]) if credito.get("interes_pct") not in (None, "") else None, False,
                          limite={"min": 1, "max": 6})]
     reglas += [campo("bool", "sin conexión", params.get("sin_conexion"), False),
+               campo("int", "segundos de atención", params.get("segundos_atencion"), False),
                campo("string", "hora de la venta", params.get("vendida_en"), False, limite={"min": 10, "max": 40}),
                campo("string", "enlace del comprobante", params.get("token_publico"), False, limite={"min": 24, "max": 64})]
     reservado = params.get("numero_reservado")

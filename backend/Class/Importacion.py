@@ -11,7 +11,7 @@ import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from Utils.tools import Tools, CustomException, clean_text, normalize_text, nuevo_id
-from Utils.archivos import leer_tabla, generar_csv, generar_xlsx, respuesta_archivo
+from Utils.archivos import leer_tabla, pesos_enteros, generar_csv, generar_xlsx, respuesta_archivo
 from Utils.imagenes import decodificar, guardar_bytes, ruta_segura
 from Utils import codigos as cods
 from Querys.catalogo import CatalogoQuerys
@@ -72,6 +72,9 @@ def texto(valor):
         return None
     if isinstance(valor, float) and valor.is_integer():
         valor = int(valor)
+    elif isinstance(valor, float):
+        # Con coma decimal: el punto de «8900.5» se leería como separador de miles
+        valor = f"{valor:.2f}".replace(".", ",")
     return clean_text(str(valor))
 
 
@@ -248,11 +251,8 @@ class Importacion:
                     falla("factor", "Las unidades por presentación deben ser un entero de 1 o más.")
             precio = None
             if fila.get("precio"):
-                limpio = re.sub(r"[$\s.]", "", fila["precio"]).replace(",", ".")
-                try:
-                    precio = int(Decimal(limpio))
-                    assert precio >= 0
-                except (InvalidOperation, AssertionError):
+                precio = pesos_enteros(fila["precio"])
+                if precio is None or precio < 0:
                     falla("precio", f"El precio «{fila['precio']}» no es un número.")
             else:
                 advertencias.append("Sin precio: no se podrá vender hasta ponerlo.")
@@ -303,21 +303,9 @@ class Importacion:
         correctas = [r for r in resultados if not r["errores"]]
         for inicio in range(0, len(correctas), LOTE):
             for r in correctas[inicio:inicio + LOTE]:
-                datos = dict(r["datos"])
                 try:
                     with self.db.begin_nested():
-                        nombre_categoria = datos.pop("categoria_nombre", None)
-                        datos.pop("_refrigerado_texto", None)
-                        if nombre_categoria:
-                            llave = normalize_text(nombre_categoria)
-                            if llave not in categorias_creadas:
-                                categoria = CategoriaModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"],
-                                                            "nombre": clean_text(nombre_categoria), "grupo": "otro"})
-                                self.db.add(categoria)
-                                self.db.flush()
-                                categorias_creadas[llave] = categoria.id
-                            datos["categoria_id"] = categorias_creadas[llave]
-                        servicio.save(datos, commit=False, permitir_sin_invima=True)
+                        self.crear(servicio, dict(r["datos"]), categorias_creadas)
                     aplicadas += 1
                 except CustomException as error:
                     fallidas.append((r["fila"], "", error.message))
@@ -337,6 +325,23 @@ class Importacion:
         self.db.commit()
         return self.tools.output(200, f"Se importaron {aplicadas} productos." + (f" {importacion.filas_error} filas quedaron sin importar." if importacion.filas_error else ""),
                                  {"aplicadas": aplicadas, "con_error": importacion.filas_error, "errores_url": importacion.errores_url})
+
+    def crear(self, servicio, datos: dict, categorias_creadas: dict):
+        """ Un producto, con su categoría si es nueva. La categoría solo se recuerda cuando el producto quedó guardado """
+        nombre_categoria = datos.pop("categoria_nombre", None)
+        datos.pop("_refrigerado_texto", None)
+        llave = normalize_text(nombre_categoria) if nombre_categoria else None
+        if llave:
+            datos["categoria_id"] = categorias_creadas.get(llave)
+            if not datos["categoria_id"]:
+                categoria = CategoriaModel({"id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "nombre": clean_text(nombre_categoria),
+                                            "grupo": "otro"})
+                self.db.add(categoria)
+                self.db.flush()
+                datos["categoria_id"] = categoria.id
+        servicio.save(datos, commit=False, permitir_sin_invima=True)
+        if llave:
+            categorias_creadas[llave] = datos["categoria_id"]
 
     def list(self, data: dict):
         filas = self.querys.scoped(ImportacionModel).filter(ImportacionModel.tipo == self.TIPO).order_by(ImportacionModel.creado_en.desc()).limit(20).all()

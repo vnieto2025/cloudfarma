@@ -61,18 +61,20 @@ class Cartera:
     # ---------- Por pagar ----------
 
     def filas_pagar(self, data: dict) -> list:
-        query = self.querys.scoped(CuentaPorPagarModel).join(CompraModel, CompraModel.id == CuentaPorPagarModel.compra_id).join(
+        query = self.querys.scoped(CuentaPorPagarModel).outerjoin(CompraModel, CompraModel.id == CuentaPorPagarModel.compra_id).join(
             ProveedorModel, ProveedorModel.id == CuentaPorPagarModel.proveedor_id)
         texto = clean_text(data.get("q"))
         if texto:
-            query = query.filter(or_(ProveedorModel.nombre.ilike(f"%{texto}%"), CompraModel.factura_numero.ilike(f"%{texto}%")))
+            query = query.filter(or_(ProveedorModel.nombre.ilike(f"%{texto}%"), CompraModel.factura_numero.ilike(f"%{texto}%"),
+                                     CuentaPorPagarModel.factura_anterior.ilike(f"%{texto}%")))
         if data.get("proveedor_id"):
             query = query.filter(CuentaPorPagarModel.proveedor_id == como_uuid(data["proveedor_id"]))
         filas = query.with_entities(CuentaPorPagarModel, CompraModel, ProveedorModel).order_by(CuentaPorPagarModel.vence_en).limit(3000).all()
         estados = self.servicio.estados([c for c, _, _ in filas])
         return [{
-            "id": c.id, "compra_id": c.compra_id, "proveedor_id": p.id, "proveedor": p.nombre, "factura": compra.factura_numero,
-            "recibida": compra.creado_en, "fecha_factura": c.fecha_factura, "vence_en": c.vence_en, "total": compra.total, "valor": c.valor,
+            "id": c.id, "compra_id": c.compra_id, "proveedor_id": p.id, "proveedor": p.nombre, "factura": c.factura_anterior or compra.factura_numero,
+            "saldo_inicial": bool(c.factura_anterior), "recibida": compra.creado_en if compra else None, "fecha_factura": c.fecha_factura,
+            "vence_en": c.vence_en, "total": compra.total if compra else c.valor, "valor": c.valor,
             **estados[c.id]} for c, compra, p in filas]
 
     def indicadores_pagar(self, filas: list) -> dict:
@@ -110,7 +112,7 @@ class Cartera:
         return self.tools.output(200, "Cuenta por pagar.", self.detalle(cuenta))
 
     def detalle(self, c: CuentaPorPagarModel) -> dict:
-        compra = self.db.get(CompraModel, c.compra_id)
+        compra = self.db.get(CompraModel, c.compra_id) if c.compra_id else None
         proveedor = self.db.get(ProveedorModel, c.proveedor_id)
         pagos = self.querys.scoped(PagoProveedorModel).filter(PagoProveedorModel.cuenta_por_pagar_id == c.id).order_by(PagoProveedorModel.creado_en).all()
         anulaciones = {a.pago_id: a for a in self.querys.scoped(PagoProveedorAnulacionModel).filter(
@@ -120,8 +122,9 @@ class Cartera:
             UsuarioModel.id.in_({p.usuario_id for p in pagos} | {a.usuario_id for a in anulaciones.values()} or {None})).all()}
         return {
             "id": c.id, "compra_id": c.compra_id, "proveedor": {"id": proveedor.id, "nombre": proveedor.nombre, "nit": proveedor.nit},
-            "factura": compra.factura_numero, "fecha_factura": c.fecha_factura, "recibida": compra.creado_en, "vence_en": c.vence_en,
-            "total": compra.total, "retenciones": compra.retenciones, "valor": c.valor, **self.servicio.estados([c])[c.id],
+            "factura": c.factura_anterior or compra.factura_numero, "saldo_inicial": bool(c.factura_anterior), "fecha_factura": c.fecha_factura,
+            "recibida": compra.creado_en if compra else None, "vence_en": c.vence_en,
+            "total": compra.total if compra else c.valor, "retenciones": compra.retenciones if compra else 0, "valor": c.valor, **self.servicio.estados([c])[c.id],
             "pagos": [{
                 "id": p.id, "fecha": p.fecha, "registrado": p.creado_en, "valor": p.valor, "descuento": p.descuento, "cuenta": bancos.get(p.cuenta_bancaria_id),
                 "referencia": p.referencia, "usuario": usuarios.get(p.usuario_id), "soporte": p.soporte_tipo, "anulado": p.id in anulaciones,
@@ -161,20 +164,20 @@ class Cartera:
         if not soporte.get("archivo"):
             raise CustomException("Adjunta el soporte del pago (foto o PDF del comprobante).")
         ruta, tipo = guardar_soporte(decodificar(soporte["archivo"], "El soporte"), self.ctx["empresa_id"])
-        compra = self.db.get(CompraModel, cuenta.compra_id)
+        factura = cuenta.factura_anterior or self.db.get(CompraModel, cuenta.compra_id).factura_numero
         pago = PagoProveedorModel({
             "id": nuevo_id(), "empresa_id": self.ctx["empresa_id"], "cuenta_por_pagar_id": cuenta.id, "proveedor_id": proveedor.id,
             "cuenta_bancaria_id": banco.id, "valor": valor, "descuento": descuento, "fecha": dia, "referencia": clean_text(data.get("referencia")),
             "soporte": ruta, "soporte_tipo": tipo, "usuario_id": self.ctx["usuario_id"]})
         self.db.add(pago)
         self.db.flush()
-        self.servicio.mover(banco, "pago_proveedor", -valor, f"Pago a {proveedor.nombre} · factura {compra.factura_numero}", dia, pago.id)
+        self.servicio.mover(banco, "pago_proveedor", -valor, f"Pago a {proveedor.nombre} · factura {factura}", dia, pago.id)
         self.db.flush()
         saldo_banco = self.servicio.saldos([banco.id]).get(banco.id, 0)
         saldo = e["saldo"] - valor - descuento
         aviso = f"La cuenta {banco.nombre} quedó en {pesos(saldo_banco)}: revisa que el banco tenga el sobregiro." if saldo_banco < 0 else None
         self.querys.audit("cartera.pago.registrar", "cuenta_por_pagar", cuenta.id, despues={
-            "proveedor": proveedor.nombre, "factura": compra.factura_numero, "valor": valor, "descuento": descuento, "cuenta": banco.nombre,
+            "proveedor": proveedor.nombre, "factura": factura, "valor": valor, "descuento": descuento, "cuenta": banco.nombre,
             "saldo": saldo, "sobregiro": saldo_banco < 0}, commit=False)
         respuesta = idempotencia.guardar(self.db, self.ctx, 201, "Pago registrado." + (" Quedó pagada." if saldo <= 0 else ""),
                                          {"pago_id": pago.id, "saldo": saldo, "saldo_banco": saldo_banco, "aviso": aviso})
