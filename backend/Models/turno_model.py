@@ -8,6 +8,7 @@ class TurnoModel(DeEmpresa, BASE):
 
     __tablename__ = "turno"
     __table_args__ = (
+        Index("turno_sede_cierre", "sede_id", "cerrado_en"),
         CheckConstraint("estado IN ('abierto','por_cerrar','cerrado')", name="ck_turno_estado"),
         CheckConstraint("base >= 0", name="ck_turno_base"),
         Index("turno_caja_abierta", "caja_id", unique=True, postgresql_where=text("estado = 'abierto'")),

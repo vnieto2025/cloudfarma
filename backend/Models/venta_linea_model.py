@@ -1,6 +1,6 @@
 from Config.db import BASE
 from Models.base import DeEmpresa
-from sqlalchemy import Column, Text, Integer, BigInteger, Uuid, ForeignKey, CheckConstraint
+from sqlalchemy import Column, Text, Integer, BigInteger, Uuid, ForeignKey, CheckConstraint, Index
 from sqlalchemy.dialects.postgresql import JSONB
 
 
@@ -8,7 +8,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 class VentaLineaModel(DeEmpresa, BASE):
 
     __tablename__ = "venta_linea"
-    __table_args__ = (CheckConstraint("cantidad > 0 AND unidades > 0", name="ck_venta_linea_cantidad"),)
+    __table_args__ = (CheckConstraint("cantidad > 0 AND unidades > 0", name="ck_venta_linea_cantidad"), Index("venta_linea_venta", "venta_id"),
+                      Index("venta_linea_producto", "empresa_id", "producto_id"))
 
     venta_id = Column(Uuid, ForeignKey("venta.id"), nullable=False)
     numero = Column(Integer, nullable=False)

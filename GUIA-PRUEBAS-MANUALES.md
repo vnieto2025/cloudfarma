@@ -171,6 +171,15 @@ Nadie se autoriza a sí mismo.
   una lista por encima del máximo no se guarda y la caja no lo cobra (la Insulina de la demo tiene máximo de $105.000).
 - El formato de los archivos se ajusta en Configuración → Empresa («Formato de los archivos SISMED»), por verificar.
 
+### Reportes (regente, admin o contador)
+- **Más → Reportes**: buscador, chips por grupo y ★ para marcar favoritos (el chip «★ Favoritos» los junta).
+- Cada reporte tiene atajos (Hoy, 7 días, 30 días, Este mes, Mes pasado), sede, usuario, producto y, según el reporte,
+  agrupar, orden o días. Muestra indicadores, la tabla con el total y **Exportar a Excel** o **PDF** con las mismas filas.
+- La demo no trae historial de ventas: vende algo en la caja y míralo en «Ventas por producto» o «Margen» con el atajo Hoy.
+- Sin «Ver costos y márgenes» no aparecen las columnas de costo ni de margen, tampoco en el Excel. Un rol sin
+  «Ver en los reportes … todos los usuarios» ve solo sus propias ventas y turnos.
+- El contador (`contador@demo.co`, elige La Salud) ve los reportes de su permiso, sin el libro de controlados ni la auditoría.
+
 ### Configuración (admin)
 - Empresa (parámetros), sedes, terminales, impuestos, usuarios y roles (permisos por rol).
 - **Facturación**: cambiar de modo Básico a POS o factura electrónica con el proveedor simulado (pide el código de dos
@@ -186,8 +195,8 @@ Nadie se autoriza a sí mismo.
 
 ## 6. Aún no existe (fase 4)
 
-Reportes: todavía no están. El proveedor
-real de facturación electrónica tampoco está conectado.
+Los reportes programados por correo o WhatsApp llegan en F2. El proveedor real de facturación electrónica tampoco
+está conectado.
 
 ## 7. Si algo no funciona
 

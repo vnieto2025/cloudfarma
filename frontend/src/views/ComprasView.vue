@@ -293,6 +293,8 @@ async function segunRuta() {
     form.value = null
     if (route.query.c) await verCompra(route.query.c)
     await cargarLista()
+    // Desde Reportes → Sugerencia de compra
+    if (route.query.sugerido) sugerencia.value = true
   }
 }
 

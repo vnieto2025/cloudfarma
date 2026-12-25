@@ -41,6 +41,7 @@ from Router.Promocion import promocion_router
 from Router.Tablero import tablero_router
 from Router.Temperatura import temperatura_router
 from Router.Sismed import sismed_router
+from Router.Reportes import reportes_router
 from Router.Caja import caja_router
 from Router.Cliente import cliente_router
 from Router.Formula import formula_router
@@ -122,6 +123,7 @@ app.include_router(promocion_router)
 app.include_router(tablero_router)
 app.include_router(temperatura_router)
 app.include_router(sismed_router)
+app.include_router(reportes_router)
 
 
 class Archivos(StaticFiles):

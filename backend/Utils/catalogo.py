@@ -80,6 +80,7 @@ PERMISOS = {
     "facturacion.cambiar_modo": ("facturacion", "accion", False, "Cambiar el modo de operación y declarar régimen"),
     "reportes.ver": ("reportes", "modulo", False, "Ver reportes"),
     "reportes.exportar": ("reportes", "accion", False, "Exportar"),
+    "reportes.todos": ("reportes", "visibilidad", False, "Ver en los reportes las ventas, turnos y cierres de todos los usuarios"),
 }
 
 D, S = "directo", "con_supervisor"
@@ -119,7 +120,7 @@ PLANTILLAS = {
     }},
     "contador": {"nombre": "Contador", "permisos": {
         "catalogo.ver": D, "inventario.ver": D, "ver.costos": D, "ver.utilidad": D, "ver.otras_sedes": D,
-        "reportes.ver": D, "reportes.exportar": D, "compras.ver": D, "creditos.ver": D, "clientes.ver": D,
+        "reportes.ver": D, "reportes.exportar": D, "reportes.todos": D, "compras.ver": D, "creditos.ver": D, "clientes.ver": D,
         "cartera.ver": D, "gastos.ver": D, "promociones.ver": D, "temperatura.ver": D, "sismed.ver": D,
     }},
 }

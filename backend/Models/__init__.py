@@ -81,3 +81,4 @@ from Models.libro_cierre_model import LibroCierreModel  # noqa: F401
 from Models.area_condicion_model import AreaCondicionModel  # noqa: F401
 from Models.toma_condicion_model import TomaCondicionModel, TomaAnulacionModel  # noqa: F401
 from Models.sismed_model import SismedExclusionModel, SismedArchivoModel  # noqa: F401
+from Models.reporte_favorito_model import ReporteFavoritoModel  # noqa: F401

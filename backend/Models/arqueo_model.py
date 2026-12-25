@@ -1,6 +1,6 @@
 from Config.db import BASE
 from Models.base import DeEmpresa
-from sqlalchemy import Column, Boolean, BigInteger, Uuid, ForeignKey
+from sqlalchemy import Column, Boolean, BigInteger, Uuid, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import JSONB
 
 
@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 class ArqueoModel(DeEmpresa, BASE):
 
     __tablename__ = "arqueo"
+    __table_args__ = (Index("arqueo_turno", "turno_id"),)
 
     turno_id = Column(Uuid, ForeignKey("turno.id"), nullable=False)
     metodo_pago_id = Column(Uuid, ForeignKey("metodo_pago.id"), nullable=False)

@@ -1,6 +1,6 @@
 from Config.db import BASE
 from Models.base import DeEmpresa
-from sqlalchemy import Column, Text, BigInteger, Uuid, ForeignKey, CheckConstraint
+from sqlalchemy import Column, Text, BigInteger, Uuid, ForeignKey, CheckConstraint, Index
 
 TIPOS_MOVIMIENTO_CAJA = ["base", "venta", "cambio", "devolucion", "ingreso", "retiro", "apertura_cajon", "abono", "gasto", "anulacion_gasto", "reembolso_caja_menor"]
 
@@ -10,6 +10,7 @@ class MovimientoCajaModel(DeEmpresa, BASE):
 
     __tablename__ = "movimiento_caja"
     __table_args__ = (
+        Index("movimiento_caja_turno", "turno_id"),
         CheckConstraint("tipo IN ('base','venta','cambio','devolucion','ingreso','retiro','apertura_cajon','abono','gasto','anulacion_gasto','reembolso_caja_menor')", name="ck_movimiento_caja_tipo"),
     )
 

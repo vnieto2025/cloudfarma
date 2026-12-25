@@ -17,6 +17,7 @@ class DevolucionModel(DeEmpresa, BASE):
         CheckConstraint("medio IN ('mismos_medios','efectivo','saldo_favor','abono_credito')", name="ck_devolucion_medio"),
         CheckConstraint("total >= 0", name="ck_devolucion_total"),
         Index("devolucion_venta", "venta_id"),
+        Index("devolucion_sede_fecha", "sede_id", "creado_en"),
     )
 
     venta_id = Column(Uuid, ForeignKey("venta.id"), nullable=False)

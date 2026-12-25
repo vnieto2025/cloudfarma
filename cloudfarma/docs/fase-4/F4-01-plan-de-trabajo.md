@@ -123,6 +123,8 @@ Documento: [11-12 SISMED](../modulos/11-12-sismed.md), [17 Normativa](../17-norm
 
 ## Bloque 5 · Reportes esenciales
 
+**Estado: listo (2026-12-25).** Decisiones en ADR-044; pruebas en `backend/tests/test_reportes.py`, el recorrido `e2e/reportes.py` y la medición en `backend/pruebas_carga.py`. Con 6.000 productos y 90 días de ventas, el reporte más lento tardó 251 ms en el p95 (meta propuesta: 2 s, [POR VERIFICAR]). Los reportes programados siguen en F2.
+
 Documento: [11-13 Reportes](../modulos/11-13-reportes.md) · Boceto 23.
 
 | # | Tarea |

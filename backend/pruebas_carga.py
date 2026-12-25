@@ -1,6 +1,7 @@
 """
 Pruebas de carga de la fase 1 (F1-05 6.3): catálogo de 6.000 productos y 20.000 lotes; búsqueda por nombre < 200 ms en
-el servidor. Fase 3 (F3-01 bloque 7): 90 días de ventas (≈150 por día) y el tablero con sus alertas en menos de 1 s. Arma una base propia (DB_NAME_CARGA, por defecto cloudfarma_carga), la llena y mide las rutas más usadas
+el servidor. Fase 3 (F3-01 bloque 7): 90 días de ventas (≈150 por día) y el tablero con sus alertas en menos de 1 s. Fase 4
+(F4-01 tarea 5.7): cada reporte con los 90 días de ventas en menos de 2 s (p95). Arma una base propia (DB_NAME_CARGA, por defecto cloudfarma_carga), la llena y mide las rutas más usadas
 a través de la aplicación (middleware, sesión, RLS y serialización incluidos).
 
 Uso:  env\\Scripts\\python pruebas_carga.py            (recrea la base y mide)
@@ -28,6 +29,8 @@ OBJETIVO_MS = 200
 DIAS_VENTAS = 90
 VENTAS_DIA = 150
 OBJETIVO_TABLERO_MS = 1000  # [POR VERIFICAR con los pilotos] el tablero no está en la caja: no aplica el p95 de 300 ms
+OBJETIVO_REPORTES_MS = 2000  # [POR VERIFICAR con los pilotos] un reporte de 90 días, de pantalla (no de caja)
+REPETICIONES_REPORTES = 15
 
 PRINCIPIOS = ["Acetaminofén", "Ibuprofeno", "Naproxeno", "Diclofenaco", "Loratadina", "Cetirizina", "Amoxicilina", "Azitromicina",
               "Cefalexina", "Ciprofloxacina", "Omeprazol", "Esomeprazol", "Ranitidina", "Metformina", "Glibenclamida", "Losartán",
@@ -125,8 +128,8 @@ def llenar():
 
 
 def llenar_ventas(c, azar, empresa, sede, usuario, productos, presentaciones, lotes, existencias):
-    """ 90 días de ventas finalizadas entre las 7 a. m. y las 9 p. m.; las de hoy con su lote y costo (para la utilidad), y
-        ventas perdidas para "Para revisar esta semana" """
+    """ 90 días de ventas finalizadas entre las 7 a. m. y las 9 p. m., cada línea con su lote y costo (utilidad del tablero y margen
+        de los reportes), y ventas perdidas para "Para revisar esta semana" """
     from datetime import datetime, timezone
     from sqlalchemy import text
     caja = c.execute(text("SELECT id FROM caja WHERE sede_id = :s LIMIT 1"), {"s": sede}).scalar()
@@ -153,7 +156,7 @@ def llenar_ventas(c, azar, empresa, sede, usuario, productos, presentaciones, lo
                 lid = uuid.uuid7()
                 lineas.append({"id": lid, "e": empresa, "v": vid, "n": numero, "p": producto["id"], "pr": pres["id"], "d": producto["n"], "c": cantidad,
                                "u": cantidad * 10, "pu": pres["pr"], "t": valor, "m": momento})
-                if dia == 0 and producto["id"] in lote_de:
+                if producto["id"] in lote_de:
                     mid = uuid.uuid7()
                     lote, ubicacion = lote_de[producto["id"]]
                     movimientos.append({"id": mid, "e": empresa, "s": sede, "p": producto["id"], "l": lote, "u": ubicacion, "q": -cantidad * 10,
@@ -206,10 +209,17 @@ def medir(codigo_muestra=None):
         ("Tablero", "/tablero/resumen", {}),
         ("Tablero recalculando alertas", "/tablero/resumen", {"recalcular": True}),
     ]
+    # Fase 4: cada reporte del motor con el rango más largo de ventas sembradas (90 días)
+    from Utils.reportes import REPORTES
+    desde = (date.today() - timedelta(days=DIAS_VENTAS - 1)).isoformat()
+    for clave, reporte in REPORTES.items():
+        if "ruta" not in reporte:
+            cuerpo = {"clave": clave, **({"desde": desde} if "fechas" in reporte["filtros"] else {})}
+            casos.append((f"Reporte: {reporte['nombre'][:31]}", "/reportes/ejecutar", cuerpo))
     filas = []
     for nombre, ruta, cuerpo in casos:
         tiempos = []
-        for _ in range(REPETICIONES):
+        for _ in range(REPETICIONES_REPORTES if ruta.startswith("/reportes") else REPETICIONES):
             inicio = time.perf_counter()
             r = client.post(ruta, json=cuerpo, headers={"accept": "application/json", "Authorization": f"Bearer {token}"})
             tiempos.append((time.perf_counter() - inicio) * 1000)
@@ -218,7 +228,8 @@ def medir(codigo_muestra=None):
         filas.append((nombre, statistics.median(tiempos), tiempos[int(len(tiempos) * 0.95) - 1]))
     print(f"\n{'Caso':40} {'mediana':>10} {'p95':>10}")
     for nombre, mediana, p95 in filas:
-        marca = "" if p95 < OBJETIVO_MS or any(x in nombre for x in ("Lotes", "Catálogo", "Tablero")) else "  ← sobre 200 ms"
+        marca = "" if p95 < OBJETIVO_MS or any(x in nombre for x in ("Lotes", "Catálogo", "Tablero", "Reporte")) else "  ← sobre 200 ms"
+        marca = "  ← sobre 2 s" if nombre.startswith("Reporte") and p95 >= OBJETIVO_REPORTES_MS else marca
         print(f"{nombre:40} {mediana:8.0f} ms {p95:8.0f} ms{marca}")
     busquedas = [f for f in filas if f[0].startswith(("Buscar", "Escanear"))]
     ok = all(p95 < OBJETIVO_MS for _, _, p95 in busquedas)
@@ -231,6 +242,11 @@ def medir(codigo_muestra=None):
     if tablero:
         bien = all(p95 < OBJETIVO_TABLERO_MS for _, _, p95 in tablero)
         print(f"Tablero < {OBJETIVO_TABLERO_MS} ms (p95):", "SÍ" if bien else "NO")
+        ok = ok and bien
+    reportes = [f for f in filas if f[0].startswith("Reporte")]
+    if reportes:
+        bien = all(p95 < OBJETIVO_REPORTES_MS for _, _, p95 in reportes)
+        print(f"Reportes de 90 días < {OBJETIVO_REPORTES_MS} ms (p95):", "SÍ" if bien else "NO", f"(el más lento: {max(p for _, _, p in reportes):.0f} ms)")
         ok = ok and bien
     return ok
 
